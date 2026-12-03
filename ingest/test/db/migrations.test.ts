@@ -52,6 +52,20 @@ describe.skipIf(!hasDb)('migrations', () => {
     expect(viaMigrations).toEqual(viaFile);
   }, 120_000);
 
+  it('leave no foreign key without an index that starts with its first column', async () => {
+    await dropSchema(pool); await migrate(pool);
+    const r = await pool.request().query(`
+      SELECT OBJECT_NAME(f.parent_object_id) + '.' + c.name AS fk_column
+      FROM sys.foreign_key_columns fc
+      JOIN sys.foreign_keys f ON f.object_id = fc.constraint_object_id
+      JOIN sys.columns c ON c.object_id = fc.parent_object_id AND c.column_id = fc.parent_column_id
+      WHERE fc.constraint_column_id = 1 AND OBJECT_SCHEMA_NAME(f.parent_object_id) = N'intellidoc'
+        AND NOT EXISTS (SELECT 1 FROM sys.index_columns ic
+                        WHERE ic.object_id = fc.parent_object_id AND ic.column_id = fc.parent_column_id AND ic.key_ordinal = 1 AND ic.is_included_column = 0)
+      ORDER BY 1`);
+    expect(r.recordset.map((x) => x['fk_column'])).toEqual([]);
+  }, 120_000);
+
   it('are recorded, and a second run applies nothing', async () => {
     await dropSchema(pool);
     const all = listMigrations();
