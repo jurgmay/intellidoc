@@ -137,4 +137,8 @@ describe.skipIf(!cs)('MssqlCostingStore', { timeout: 120_000 }, () => {
     await store.update(id, input({ name: 'Versioned', validFrom: '2035-01-01', comments: 'one', rowVersion: old }), 'ann');
     await expect(store.update(id, input({ name: 'Versioned', validFrom: '2035-01-01', comments: 'two', rowVersion: old }), 'bob')).rejects.toBeInstanceOf(ConflictError);
   });
+  it('the charge table and the application’s list of charges are the same, in the same order', async () => {
+    const rows = (await pool.request().query(`SELECT charge_code, label, charge_group FROM intellidoc.charge WHERE charge_code <> N'ENVELOPE' ORDER BY sort_order`)).recordset as { charge_code: string; label: string; charge_group: string }[];
+    expect(rows.map((r) => ({ code: r.charge_code, label: r.label, group: r.charge_group }))).toEqual(CHARGES.map((c) => ({ code: c.code, label: c.label, group: c.group })));
+  });
 });
