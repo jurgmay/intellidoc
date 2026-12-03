@@ -16,7 +16,7 @@ Do this on the server, in an Administrator terminal.
 1. Install **Node 22** (20.6 or newer is needed) and **Ghostscript** (set `GS_PATH` in both `.env` files if `gswin64c` is not on the PATH). Install git and clone the repository.
 2. In each of `api`, `ingest`, `web` and `deploy`: `npm install`.
 3. Build the web app: in `web`, `npm run build` (creates `web/dist`, which the API serves).
-4. Create the database (`db/intellidoc_core_schema.sql`, then the reference import) and copy `api/.env.example` to `api/.env` and the matching file to `ingest/.env`, then fill them in: `INTELLIDOC_DB`, `INTELLIDOC_SECRET_KEY`, `WATCH_DIR`, `COMPOSE_OUT_DIR`, `MRDF_OUT_DIR`, the mail server, and the Entra sign-in values (`docs/auth.md`).
+4. Create the database (in `ingest`, with `INTELLIDOC_DB` set to an account that may create the schema: `npm run db:migrate`, then the reference import; see `db/README.md`) and copy `api/.env.example` to `api/.env` and the matching file to `ingest/.env`, then fill them in: `INTELLIDOC_DB`, `INTELLIDOC_SECRET_KEY`, `WATCH_DIR`, `COMPOSE_OUT_DIR`, `MRDF_OUT_DIR`, the mail server, and the Entra sign-in values (`docs/auth.md`).
 5. In `deploy`: `node service.mjs print` shows what will be installed, then `npm run install-services`. It checks that the `.env` files, `web/dist` and `tsx` are there first, installs both services (start: automatic), sets Windows to restart them a minute after any failure, and starts them.
 
 Put IIS or nginx in front for https (see `docs/auth.md`), forwarding to `127.0.0.1:3001`.
@@ -30,7 +30,7 @@ From `deploy` (Administrator terminal), `npm run start-services`, `stop-services
 
 - **Logs** are in `deploy\services\daemon`: `*.out.log` (what the program prints) and `*.err.log`, rolled automatically. The watcher's log lines are the same ones you see with `npm run watch`.
 - **The database schema was renamed from `idoc` to `intellidoc`.** A database built before that change still has the `idoc` schema and will not work with this version: rebuild it (`npm run settings:export` first to keep your Settings, then `npm run db:rebuild`; an old `db/local_settings.sql` is read correctly). There is no in-place rename for a database holding live data yet. Everyone is signed out once, because the session cookie names changed too.
-- **Updating**: stop both services, `git pull`, `npm install` where `package.json` changed, `npm run build` in `web`, then start them. Run any database change listed in the release notes first.
+- **Updating**: stop both services, `git pull`, `npm install` where `package.json` changed, `npm run build` in `web`, then take a backup and run `npm run db:migrate` in `ingest` to apply any database changes (see `db/README.md`; use an account that may change the schema), then start the services.
 - **Changing a service's options**: `npm run uninstall-services` then `npm run install-services`. Changes to `.env` only need a restart.
 - **Stopping**: Windows cannot ask a program to finish its current file, so stopping the watcher part-way through an import or compose ends it immediately. The task is marked Abandoned the next time the watcher starts and is picked up again. Where you can, stop when the Activity screen shows nothing running.
 - If the database is not reachable when the server boots (for example SQL Server is still starting), the programs stop and Windows starts them again a minute later until it is.

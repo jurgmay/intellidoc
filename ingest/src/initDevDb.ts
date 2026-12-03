@@ -1,5 +1,6 @@
 import sql from 'mssql';
 import { assertScratchDatabase, dropSchema, longTimeout, runScript, schemaExists } from './mssql/devDb.js';
+import { migrate } from './mssql/migrate.js';
 
 /**
  * Creates the intellidoc schema plus the TEST reference data (db/test_seed.sql) in a scratch database so the folder
@@ -21,7 +22,7 @@ try {
     else { await dropSchema(pool); console.log('Dropped existing intellidoc schema'); }
   }
   if (!process.exitCode) {
-    await runScript(pool, 'intellidoc_core_schema.sql');
+    await migrate(pool);
     if (testData) await runScript(pool, 'test_seed.sql');
     console.log(`Created intellidoc schema${testData ? ' and test reference data' : ' (no test data)'} in "${name}"`);
   }
