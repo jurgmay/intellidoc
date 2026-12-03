@@ -55,7 +55,7 @@ describe.skipIf(!cs)('MssqlCustomerStore', { timeout: 120_000 }, () => {
     await expect(store.get(sub)).rejects.toBeInstanceOf(NotFoundError);
     await expect(store.addBrand(sub, 'Nope', 'tester')).rejects.toBeInstanceOf(NotFoundError);
     await store.updateAccount(sub, { code: 'PARENT-1', name: 'Sub one', isDeleted: true }, 'tester');
-    expect((await store.get(id)).accounts).toEqual([{ id: sub, code: 'PARENT-1', name: 'Sub one', isDeleted: true }]);
+    expect((await store.get(id)).accounts).toEqual([{ id: sub, code: 'PARENT-1', name: 'Sub one', isDeleted: true, rowVersion: expect.stringMatching(/^0x[0-9A-F]{16}$/) }]);
   });
 
   it('one tree: sub-accounts at any depth belong to the customer that holds the settings', async () => {
