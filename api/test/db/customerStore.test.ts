@@ -5,7 +5,7 @@ import { MssqlCustomerStore } from '../../src/customers/mssqlStore.js';
 import { FLAGS, type EnvelopeInput, type InsertInput } from '../../src/customers/types.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../src/errors.js';
 
-/** Runs against the scratch database named in INTELLIDOC_TEST_DB. It DROPS and recreates the idoc schema. */
+/** Runs against the scratch database named in INTELLIDOC_TEST_DB. It DROPS and recreates the intellidoc schema. */
 const cs = process.env['INTELLIDOC_TEST_DB'];
 describe.skipIf(!cs)('MssqlCustomerStore', { timeout: 120_000 }, () => {
   let pool: sql.ConnectionPool; let store: MssqlCustomerStore;
@@ -16,7 +16,7 @@ describe.skipIf(!cs)('MssqlCustomerStore', { timeout: 120_000 }, () => {
     await resetAndSeed(pool); store = new MssqlCustomerStore(pool);
     const lk = await store.lookups();
     rateId = lk.postalRates[0]!.id; envelopeId = lk.envelopeStock[0]!.id;
-    otherStockId = (await pool.request().query(`INSERT INTO idoc.stock_item (description, is_envelope, is_insert) OUTPUT INSERTED.stock_item_id AS id VALUES (N'A leaflet', 0, 1)`)).recordset[0].id;
+    otherStockId = (await pool.request().query(`INSERT INTO intellidoc.stock_item (description, is_envelope, is_insert) OUTPUT INSERTED.stock_item_id AS id VALUES (N'A leaflet', 0, 1)`)).recordset[0].id;
   });
   afterAll(async () => { await pool?.close(); });
   const env = (over: Partial<EnvelopeInput> = {}): EnvelopeInput => ({ brandId: null, deliveryBand: '2nd Class', postalRateId: rateId, stockItemId: envelopeId, reference: null, externalName: null, isOversticker: false, ...over });
@@ -61,8 +61,8 @@ describe.skipIf(!cs)('MssqlCustomerStore', { timeout: 120_000 }, () => {
     const id = await store.create({ code: 'TREE', name: 'Tree' }, 'tester');
     const sub = await store.addAccount(id, { code: 'TREE-1', name: 'Level one' }, 'tester');
     // a sub-account two levels down, as the importer would create it (parent is another sub-account, still inheriting)
-    await pool.request().input('p', sub).query(`INSERT INTO idoc.account (account_code, name, parent_account_id, inherits_settings) VALUES (N'TREE-2', N'Level two', @p, 1)`);
-    const owners = (await pool.request().query(`SELECT a.account_code AS code, o.account_code AS owner FROM idoc.v_account_owner v JOIN idoc.account a ON a.account_id = v.account_id JOIN idoc.account o ON o.account_id = v.owner_account_id WHERE a.account_code LIKE N'TREE%' ORDER BY a.account_code`)).recordset;
+    await pool.request().input('p', sub).query(`INSERT INTO intellidoc.account (account_code, name, parent_account_id, inherits_settings) VALUES (N'TREE-2', N'Level two', @p, 1)`);
+    const owners = (await pool.request().query(`SELECT a.account_code AS code, o.account_code AS owner FROM intellidoc.v_account_owner v JOIN intellidoc.account a ON a.account_id = v.account_id JOIN intellidoc.account o ON o.account_id = v.owner_account_id WHERE a.account_code LIKE N'TREE%' ORDER BY a.account_code`)).recordset;
     expect(owners).toEqual([{ code: 'TREE', owner: 'TREE' }, { code: 'TREE-1', owner: 'TREE' }, { code: 'TREE-2', owner: 'TREE' }]);
     expect((await store.get(id)).accounts.map((a) => a.code)).toEqual(['TREE-1', 'TREE-2']);
     expect((await store.list('TREE', false)).find((c) => c.code === 'TREE')!.accountCount).toBe(2);
@@ -89,7 +89,7 @@ describe.skipIf(!cs)('MssqlCustomerStore', { timeout: 120_000 }, () => {
   });
 
   it('an account can only inherit settings from a parent', async () => {
-    await expect(pool.request().query(`INSERT INTO idoc.account (account_code, name, inherits_settings) VALUES (N'NO-PARENT', N'No parent', 1)`)).rejects.toThrow(/ck_account_inherits/);
+    await expect(pool.request().query(`INSERT INTO intellidoc.account (account_code, name, inherits_settings) VALUES (N'NO-PARENT', N'No parent', 1)`)).rejects.toThrow(/ck_account_inherits/);
   });
 
   it('a customer becomes a sub-account of its parent and back, keeping its own settings and taking its accounts along', async () => {
@@ -109,9 +109,9 @@ describe.skipIf(!cs)('MssqlCustomerStore', { timeout: 120_000 }, () => {
     await expect(store.get(kid)).rejects.toBeInstanceOf(NotFoundError);                              // no longer a customer
     expect((await store.list('SA-', false)).map((r) => r.code)).toEqual(expect.not.arrayContaining(['SA-KID']));
     expect((await store.get(top)).accounts.map((a) => a.code)).toEqual(['SA-KID', 'SA-KID-1']);       // its accounts moved up with it
-    const owners = (await pool.request().query(`SELECT a.account_code AS code, o.account_code AS owner FROM idoc.v_account_owner v JOIN idoc.account a ON a.account_id = v.account_id JOIN idoc.account o ON o.account_id = v.owner_account_id WHERE a.account_code LIKE N'SA-KID%' ORDER BY a.account_code`)).recordset;
+    const owners = (await pool.request().query(`SELECT a.account_code AS code, o.account_code AS owner FROM intellidoc.v_account_owner v JOIN intellidoc.account a ON a.account_id = v.account_id JOIN intellidoc.account o ON o.account_id = v.owner_account_id WHERE a.account_code LIKE N'SA-KID%' ORDER BY a.account_code`)).recordset;
     expect(owners).toEqual([{ code: 'SA-KID', owner: 'SA-TOP' }, { code: 'SA-KID-1', owner: 'SA-TOP' }]);
-    const inv = (await pool.request().input('a', kid).query('SELECT invoicing_account_id AS i FROM idoc.v_account_invoicing WHERE account_id = @a')).recordset[0];
+    const inv = (await pool.request().input('a', kid).query('SELECT invoicing_account_id AS i FROM intellidoc.v_account_invoicing WHERE account_id = @a')).recordset[0];
     expect(inv.i).toBe(top);                                                                         // invoiced with the parent unless set otherwise
     expect((await store.history(kid, 1))[0]!.summary).toBe('Became a sub-account of SA-TOP: settings now come from SA-TOP');
     expect((await store.history(top, 1))[0]!.summary).toBe('Account SA-KID "Sub kid" became a sub-account of this customer');
@@ -279,7 +279,7 @@ describe.skipIf(!cs)('MssqlCustomerStore', { timeout: 120_000 }, () => {
     await store.updateDetails(id, input('101'), 'tester');
     expect((await store.get(id)).pendingFrom).toBe(first);
     expect(await store.applyDuePending()).toBe(0);
-    await pool.request().input('i', id).query(`UPDATE idoc.account SET pending_job_number_from = '2020-01-01' WHERE account_id = @i`);
+    await pool.request().input('i', id).query(`UPDATE intellidoc.account SET pending_job_number_from = '2020-01-01' WHERE account_id = @i`);
     expect(await store.applyDuePending()).toBeGreaterThanOrEqual(1);
     expect(await store.get(id)).toMatchObject({ misJobNumber: '101', pendingJobNumber: null, pendingFrom: null });
     expect((await store.history(id, 5))[0]).toMatchObject({ changedBy: 'system', summary: 'Job number: "100" → "101" (the pending job number took effect)' });
@@ -303,8 +303,8 @@ describe.skipIf(!cs)('MssqlCustomerStore', { timeout: 120_000 }, () => {
     expect((await store.get(id)).pendingFrom!.endsWith('-01')).toBe(true);
     expect((await store.get(id)).jobNumberRolloverDay).toBe(1);
     expect((await store.history(id, 10)).map((h) => h.summary)).toEqual(expect.arrayContaining(['Job number rollover day: 1 → 21', 'Job number rollover day: 21 → 1']));
-    await expect(pool.request().input('i', id).query('UPDATE idoc.account SET job_number_rollover_day = 29 WHERE account_id = @i')).rejects.toThrow(/ck_account_rollday/);
-    await expect(pool.request().input('i', id).query('UPDATE idoc.account SET job_number_rollover_day = 0 WHERE account_id = @i')).rejects.toThrow(/ck_account_rollday/);
+    await expect(pool.request().input('i', id).query('UPDATE intellidoc.account SET job_number_rollover_day = 29 WHERE account_id = @i')).rejects.toThrow(/ck_account_rollday/);
+    await expect(pool.request().input('i', id).query('UPDATE intellidoc.account SET job_number_rollover_day = 0 WHERE account_id = @i')).rejects.toThrow(/ck_account_rollday/);
   });
 
   it('a failed change leaves no half-written history', async () => {

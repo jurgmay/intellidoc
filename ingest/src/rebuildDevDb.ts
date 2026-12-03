@@ -3,13 +3,13 @@ import { fileURLToPath } from 'node:url';
 
 /**
  * Wipes the scratch database and rebuilds it with your real data, in four steps that stop at the first failure:
- *   1. drop and recreate the idoc schema (DESTROYS everything in INTELLIDOC_DB)
+ *   1. drop and recreate the intellidoc schema (DESTROYS everything in INTELLIDOC_DB)
  *   2. load the FileMaker reference export from <folder>
  *   3. give every stock item without a code its unique 5-digit code
  *   4. apply your own Settings from db/local_settings.sql, if that file exists (npm run settings:export writes it)
- *   npm run db:rebuild -- <folder> [--start=10001]       (PowerShell: the -- is swallowed, so just: npm run db:rebuild C:\idoc-import)
+ *   npm run db:rebuild -- <folder> [--start=10001]       (PowerShell: the -- is swallowed, so just: npm run db:rebuild C:\intellidoc-import)
  * With --no-test-data step 1 leaves out the test accounts, stock and prices (db/test_seed.sql), so only your imported data is there.
- *   npm run db:rebuild:real C:\idoc-import               (the same, without needing the flag)
+ *   npm run db:rebuild:real C:\intellidoc-import               (the same, without needing the flag)
  */
 const args = process.argv.slice(2);
 const dir = args.find((a) => !a.startsWith('--'));

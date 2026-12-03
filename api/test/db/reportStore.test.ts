@@ -9,7 +9,7 @@ import { buildXml, FakePdf, type PackSpec } from '../../../ingest/test/helpers.j
 import { buildMarginReport, buildUsageReport } from '../../src/reports/aggregate.js';
 import { MssqlReportStore } from '../../src/reports/mssqlStore.js';
 
-/** Runs against the scratch database named in INTELLIDOC_TEST_DB. It DROPS and recreates the idoc schema. */
+/** Runs against the scratch database named in INTELLIDOC_TEST_DB. It DROPS and recreates the intellidoc schema. */
 const cs = process.env['INTELLIDOC_TEST_DB'];
 describe.skipIf(!cs)('MssqlReportStore', { timeout: 120_000 }, () => {
   // The ingest code has its own copy of the mssql package, so it gets its own connection (mixing the two breaks parameter types).
@@ -27,9 +27,9 @@ describe.skipIf(!cs)('MssqlReportStore', { timeout: 120_000 }, () => {
     const ref = await loadReferenceData(ipool);
     const { xml, pages } = buildXml([person('Ann', 'Lee'), person('Ann', 'Lee'), person('Bob', 'Lee'), person('Cat', 'Lee', { brand: 'Other brand' })]);
     await ingest(xml, 'job-usage.xml', 'job-usage.pdf', { ref, pdf: new FakePdf(pages), repo });
-    invoicing = await scalar(`SELECT TOP 1 invoicing_account_id AS n FROM idoc.mailpiece`);
+    invoicing = await scalar(`SELECT TOP 1 invoicing_account_id AS n FROM intellidoc.mailpiece`);
     // the UK day the mailpieces were produced on, worked out independently of the view
-    today = (await pool.request().query(`SELECT CONVERT(NVARCHAR(10), CAST(MIN(created_at) AT TIME ZONE N'UTC' AT TIME ZONE N'GMT Standard Time' AS DATE), 23) AS d FROM idoc.mailpiece`)).recordset[0].d;
+    today = (await pool.request().query(`SELECT CONVERT(NVARCHAR(10), CAST(MIN(created_at) AT TIME ZONE N'UTC' AT TIME ZONE N'GMT Standard Time' AS DATE), 23) AS d FROM intellidoc.mailpiece`)).recordset[0].d;
   });
   afterAll(async () => { await pool?.close(); await ipool?.close(); });
 
@@ -39,9 +39,9 @@ describe.skipIf(!cs)('MssqlReportStore', { timeout: 120_000 }, () => {
 
   it('counts mailpieces, packs and sheets for the day, by brand and by format and service', async () => {
     const r = await report();
-    expect(r.totals.mailpieces).toBe(await scalar(`SELECT COUNT(*) AS n FROM idoc.mailpiece`));
-    expect(r.totals.packs).toBe(await scalar(`SELECT COUNT(*) AS n FROM idoc.pack`));
-    expect(r.totals.sheets).toBe(await scalar(`SELECT SUM(sheet_count) AS n FROM idoc.mailpiece`));
+    expect(r.totals.mailpieces).toBe(await scalar(`SELECT COUNT(*) AS n FROM intellidoc.mailpiece`));
+    expect(r.totals.packs).toBe(await scalar(`SELECT COUNT(*) AS n FROM intellidoc.pack`));
+    expect(r.totals.sheets).toBe(await scalar(`SELECT SUM(sheet_count) AS n FROM intellidoc.mailpiece`));
     expect(r.brands.map((b) => b.brand).sort()).toEqual(['Other brand', 'Remus']);
     expect(r.brands.find((b) => b.brand === 'Remus')!.mailpieces).toBe(2); // Ann Lee x2 merge into one, plus Bob Lee
     expect(r.postage.every((p) => p.format !== 'Unknown')).toBe(true);
@@ -50,9 +50,9 @@ describe.skipIf(!cs)('MssqlReportStore', { timeout: 120_000 }, () => {
   });
 
   it('adds up production and postage sell for priced mailpieces, and counts the unpriced ones', async () => {
-    const all = await scalar(`SELECT COUNT(*) AS n FROM idoc.mailpiece`);
-    await pool.request().query(`UPDATE idoc.mailpiece SET production_sell = 0.5, postage_sell = 1.25, priced_at = SYSUTCDATETIME()`);
-    await pool.request().query(`UPDATE TOP (1) idoc.mailpiece SET priced_at = NULL, production_sell = NULL, postage_sell = NULL`);
+    const all = await scalar(`SELECT COUNT(*) AS n FROM intellidoc.mailpiece`);
+    await pool.request().query(`UPDATE intellidoc.mailpiece SET production_sell = 0.5, postage_sell = 1.25, priced_at = SYSUTCDATETIME()`);
+    await pool.request().query(`UPDATE TOP (1) intellidoc.mailpiece SET priced_at = NULL, production_sell = NULL, postage_sell = NULL`);
     const t = (await report()).totals;
     expect(t.unpriced).toBe(1);
     expect(t.productionSell).toBeCloseTo((all - 1) * 0.5, 4);
@@ -61,10 +61,10 @@ describe.skipIf(!cs)('MssqlReportStore', { timeout: 120_000 }, () => {
   });
 
   it('adds up the costs and the margin for the margin report', async () => {
-    await pool.request().query(`UPDATE idoc.mailpiece SET production_cost = 0.2, postage_cost = 1.0 WHERE priced_at IS NOT NULL`);
+    await pool.request().query(`UPDATE intellidoc.mailpiece SET production_cost = 0.2, postage_cost = 1.0 WHERE priced_at IS NOT NULL`);
     const f = (await store.marginLines({ invoicingAccountId: invoicing, from: today, to: today }))!;
     const m = buildMarginReport(f.account, today, today, f.lines).totals;
-    const priced = await scalar(`SELECT COUNT(priced_at) AS n FROM idoc.mailpiece`);
+    const priced = await scalar(`SELECT COUNT(priced_at) AS n FROM intellidoc.mailpiece`);
     expect(m.productionCost).toBeCloseTo(priced * 0.2, 4);
     expect(m.postageCost).toBeCloseTo(priced * 1.0, 4);
     expect(m.margin).toBeCloseTo(priced * (1.75 - 1.2), 4);
@@ -72,13 +72,13 @@ describe.skipIf(!cs)('MssqlReportStore', { timeout: 120_000 }, () => {
 
   it('leaves out cancelled mailpieces and cancelled batches, and keeps the brand name as at production', async () => {
     const before = (await report()).totals.mailpieces;
-    await pool.request().query(`UPDATE TOP (1) idoc.mailpiece SET is_cancelled = 1 WHERE brand_name = N'Remus'`);
+    await pool.request().query(`UPDATE TOP (1) intellidoc.mailpiece SET is_cancelled = 1 WHERE brand_name = N'Remus'`);
     expect((await report()).totals.mailpieces).toBe(before - 1);
-    const batchId = await scalar(`SELECT TOP 1 b.batch_id AS n FROM idoc.batch b JOIN idoc.mailpiece m ON m.batch_id = b.batch_id WHERE m.brand_name = N'Other brand'`);
+    const batchId = await scalar(`SELECT TOP 1 b.batch_id AS n FROM intellidoc.batch b JOIN intellidoc.mailpiece m ON m.batch_id = b.batch_id WHERE m.brand_name = N'Other brand'`);
     await repo.recordBatchEvent(batchId, 'Cancelled');
     const r = await report();
     expect(r.brands.map((b) => b.brand)).toEqual(['Remus']);
-    await pool.request().query(`UPDATE idoc.brand SET name = name + N' (renamed)'`);
+    await pool.request().query(`UPDATE intellidoc.brand SET name = name + N' (renamed)'`);
     expect((await report()).brands.map((b) => b.brand)).toEqual(['Remus']);
   });
 });

@@ -29,6 +29,7 @@ New services run as **Local System**, which cannot see mapped drives or most net
 From `deploy` (Administrator terminal), `npm run start-services`, `stop-services`, `restart-services`, or add `-- api` / `-- watcher` for one service. The normal Services app works too.
 
 - **Logs** are in `deploy\services\daemon`: `*.out.log` (what the program prints) and `*.err.log`, rolled automatically. The watcher's log lines are the same ones you see with `npm run watch`.
+- **The database schema was renamed from `idoc` to `intellidoc`.** A database built before that change still has the `idoc` schema and will not work with this version: rebuild it (`npm run settings:export` first to keep your Settings, then `npm run db:rebuild`; an old `db/local_settings.sql` is read correctly). There is no in-place rename for a database holding live data yet. Everyone is signed out once, because the session cookie names changed too.
 - **Updating**: stop both services, `git pull`, `npm install` where `package.json` changed, `npm run build` in `web`, then start them. Run any database change listed in the release notes first.
 - **Changing a service's options**: `npm run uninstall-services` then `npm run install-services`. Changes to `.env` only need a restart.
 - **Stopping**: Windows cannot ask a program to finish its current file, so stopping the watcher part-way through an import or compose ends it immediately. The task is marked Abandoned the next time the watcher starts and is picked up again. Where you can, stop when the Activity screen shows nothing running.

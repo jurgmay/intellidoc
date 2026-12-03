@@ -33,9 +33,9 @@ export class Repricer {
     if (scope.from) { req.input('from', sql.Date, scope.from); w.push(`CAST(m.created_at AT TIME ZONE N'UTC' AT TIME ZONE N'GMT Standard Time' AS DATE) >= @from`); }
     if (scope.to) { req.input('to', sql.Date, scope.to); w.push(`CAST(m.created_at AT TIME ZONE N'UTC' AT TIME ZONE N'GMT Standard Time' AS DATE) <= @to`); }
     const c = (await req.query(`
-      WITH tree (account_id) AS (SELECT account_id FROM idoc.account WHERE account_id = @a
-        UNION ALL SELECT x.account_id FROM idoc.account AS x INNER JOIN tree AS t ON x.parent_account_id = t.account_id)
-      SELECT COUNT(*) AS n, SUM(CASE WHEN m.priced_at IS NOT NULL THEN 1 ELSE 0 END) AS priced FROM idoc.mailpiece AS m WHERE ${w.join(' AND ')}`)).recordset[0] as { n: number; priced: number | null };
+      WITH tree (account_id) AS (SELECT account_id FROM intellidoc.account WHERE account_id = @a
+        UNION ALL SELECT x.account_id FROM intellidoc.account AS x INNER JOIN tree AS t ON x.parent_account_id = t.account_id)
+      SELECT COUNT(*) AS n, SUM(CASE WHEN m.priced_at IS NOT NULL THEN 1 ELSE 0 END) AS priced FROM intellidoc.mailpiece AS m WHERE ${w.join(' AND ')}`)).recordset[0] as { n: number; priced: number | null };
     const would = await priceMailpieces(pool, { ...scope, onlyUnpriced: !scope.overwrite }, true);
     return { inScope: c.n, alreadyPriced: c.priced ?? 0, wouldPrice: would.priced, noModel: would.noModel, unknownColours: would.unknownColours };
   }

@@ -5,13 +5,13 @@ import { connect as connectIngest, resetAndSeed } from '../../../ingest/test/db/
 import { MssqlPostalStore } from '../../src/postal/mssqlStore.js';
 import { ConflictError, NotFoundError } from '../../src/errors.js';
 
-/** Runs against the scratch database named in INTELLIDOC_TEST_DB. It DROPS and recreates the idoc schema. */
+/** Runs against the scratch database named in INTELLIDOC_TEST_DB. It DROPS and recreates the intellidoc schema. */
 const cs = process.env['INTELLIDOC_TEST_DB'];
 describe.skipIf(!cs)('MssqlPostalStore', { timeout: 120_000 }, () => {
   let pool: sql.ConnectionPool; let ipool: Awaited<ReturnType<typeof connectIngest>>; let store: MssqlPostalStore;
   let provider: number; let service: number; let formatId: number;
   const scalar = async (q: string): Promise<number> => (await pool.request().query(q)).recordset[0].n as number;
-  const history = async (): Promise<string[]> => ((await pool.request().query(`SELECT summary FROM idoc.audit_log WHERE entity = N'postal' ORDER BY audit_id`)).recordset as { summary: string }[]).map((r) => r.summary);
+  const history = async (): Promise<string[]> => ((await pool.request().query(`SELECT summary FROM intellidoc.audit_log WHERE entity = N'postal' ORDER BY audit_id`)).recordset as { summary: string }[]).map((r) => r.summary);
   const rate = { minWeightG: 0, maxWeightG: 100, validFrom: '2026-01-01', validTo: null as string | null, cost: 0.6, sellPrice: 0.7 };
   const rows = async (): Promise<{ id: number; validFrom: string; validTo: string | null; cost: number | null; usedBy: number }[]> =>
     (await store.overview()).providers.find((p) => p.id === provider)!.services.find((s) => s.id === service)!.rates;
@@ -20,7 +20,7 @@ describe.skipIf(!cs)('MssqlPostalStore', { timeout: 120_000 }, () => {
     pool = new sql.ConnectionPool(cs!); await pool.connect();
     await assertScratchDatabase(pool, /test|scratch|tmp/i);
     ipool = await connectIngest(); await resetAndSeed(ipool); store = new MssqlPostalStore(pool);
-    formatId = await scalar('SELECT TOP 1 postal_format_id AS n FROM idoc.postal_format ORDER BY rank_order');
+    formatId = await scalar('SELECT TOP 1 postal_format_id AS n FROM intellidoc.postal_format ORDER BY rank_order');
     provider = await store.createProvider('PS Courier', 'tester');
     service = await store.createService(provider, { formatId, name: 'PS Express', serviceCode: 'PSX', isSignedFor: false, isTracked: true, isRecorded: false }, 'tester');
   });
@@ -39,9 +39,9 @@ describe.skipIf(!cs)('MssqlPostalStore', { timeout: 120_000 }, () => {
   });
   it('a dated change ends the old row, starts a new one and carries the customer adjustments over', async () => {
     const old = (await rows())[0]!.id;
-    const acc = await scalar(`INSERT INTO idoc.account (account_code, name) OUTPUT INSERTED.account_id AS n VALUES (N'PS_ACC', N'PS_ACC')`);
-    const model = await scalar(`INSERT INTO idoc.costing_model (account_id, name, valid_from) OUTPUT INSERTED.costing_model_id AS n VALUES (${acc}, N'm', '2026-01-01')`);
-    await pool.request().query(`INSERT INTO idoc.costing_model_postage (costing_model_id, postal_rate_id, adjustment) VALUES (${model}, ${old}, 0.05)`);
+    const acc = await scalar(`INSERT INTO intellidoc.account (account_code, name) OUTPUT INSERTED.account_id AS n VALUES (N'PS_ACC', N'PS_ACC')`);
+    const model = await scalar(`INSERT INTO intellidoc.costing_model (account_id, name, valid_from) OUTPUT INSERTED.costing_model_id AS n VALUES (${acc}, N'm', '2026-01-01')`);
+    await pool.request().query(`INSERT INTO intellidoc.costing_model_postage (costing_model_id, postal_rate_id, adjustment) VALUES (${model}, ${old}, 0.05)`);
     const n = await store.priceChange(service, { effectiveFrom: '2099-01-01', changes: [{ rateId: old, cost: 0.9, sellPrice: 1 }] }, 'tester');
     expect(n).toBe(1);
     const all = await rows();
@@ -49,7 +49,7 @@ describe.skipIf(!cs)('MssqlPostalStore', { timeout: 120_000 }, () => {
     const fresh = all.find((r) => r.validFrom === '2099-01-01')!;
     expect(fresh).toMatchObject({ cost: 0.9, validTo: null });
     expect(all.find((r) => r.id === old)).toMatchObject({ validTo: '2098-12-31', usedBy: 1 });
-    expect(await scalar(`SELECT adjustment AS n FROM idoc.costing_model_postage WHERE costing_model_id = ${model} AND postal_rate_id = ${fresh.id}`)).toBeCloseTo(0.05);
+    expect(await scalar(`SELECT adjustment AS n FROM intellidoc.costing_model_postage WHERE costing_model_id = ${model} AND postal_rate_id = ${fresh.id}`)).toBeCloseTo(0.05);
     await expect(store.priceChange(service, { effectiveFrom: '2099-06-01', changes: [{ rateId: old, cost: 1, sellPrice: 1 }] }, 'tester')).rejects.toBeInstanceOf(ConflictError);
     await expect(store.priceChange(service, { effectiveFrom: '2020-01-01', changes: [{ rateId: fresh.id, cost: 1, sellPrice: 1 }] }, 'tester')).rejects.toThrow();
   });

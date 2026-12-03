@@ -1,4 +1,4 @@
-/** Every charge a costing model can carry. The codes match the CHECK on idoc.costing_model_rate. */
+/** Every charge a costing model can carry. The codes match the CHECK on intellidoc.costing_model_rate. */
 export const CHARGES = [
   { code: 'HPOD', label: 'H-POD processing' },
   { code: 'PROCESSING', label: 'Processing' },

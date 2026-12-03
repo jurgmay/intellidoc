@@ -8,10 +8,10 @@ describe.skipIf(!hasDb)('local settings file', { timeout: 120_000 }, () => {   /
   let pool: sql.ConnectionPool;
   beforeAll(async () => { pool = await connect(); await resetAndSeed(pool); });
   afterAll(async () => { await pool?.close(); });
-  const row = async () => (await pool.request().query('SELECT * FROM idoc.settings WHERE settings_id = 1')).recordset[0] as Record<string, unknown>;
+  const row = async () => (await pool.request().query('SELECT * FROM intellidoc.settings WHERE settings_id = 1')).recordset[0] as Record<string, unknown>;
 
   it('exports the current settings, and applying that file after a reset brings them back', async () => {
-    await pool.request().query(`UPDATE idoc.settings SET page_width_mm = 297, mark_seq_font_pt = 9.5, auto_compose = 1, alert_recipients = N'o''neil@latcham.co.uk', mrdf_ocr_rotation_deg = 90 WHERE settings_id = 1`);
+    await pool.request().query(`UPDATE intellidoc.settings SET page_width_mm = 297, mark_seq_font_pt = 9.5, auto_compose = 1, alert_recipients = N'o''neil@latcham.co.uk', mrdf_ocr_rotation_deg = 90 WHERE settings_id = 1`);
     const before = await row();
     const text = await exportSettingsSql(pool);
     await resetAndSeed(pool);
@@ -20,7 +20,7 @@ describe.skipIf(!hasDb)('local settings file', { timeout: 120_000 }, () => {   /
     expect(await row()).toEqual(before);
   });
   it('keeps the next batch code across a rebuild', async () => {
-    await pool.request().query('ALTER SEQUENCE idoc.batch_code_seq RESTART WITH 8123');
+    await pool.request().query('ALTER SEQUENCE intellidoc.batch_code_seq RESTART WITH 8123');
     const text = await exportSettingsSql(pool);
     expect(text).toContain('RESTART WITH 8123;');
     await resetAndSeed(pool);
@@ -29,6 +29,6 @@ describe.skipIf(!hasDb)('local settings file', { timeout: 120_000 }, () => {   /
     expect(Number(cur)).toBe(8123);
   });
   it('names the column when the file has one the schema no longer has', async () => {
-    await expect(applySettingsSql(pool, 'UPDATE idoc.settings SET gone_column = 1 WHERE settings_id = 1;')).rejects.toThrow(/"gone_column".*no longer has/);
+    await expect(applySettingsSql(pool, 'UPDATE intellidoc.settings SET gone_column = 1 WHERE settings_id = 1;')).rejects.toThrow(/"gone_column".*no longer has/);
   });
 });

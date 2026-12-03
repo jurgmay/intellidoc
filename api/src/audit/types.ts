@@ -1,6 +1,6 @@
 export const MAX_AUDIT = 300;
 
-/** What happened to the batch, from `idoc.batch_event`. Times are UTC ISO strings with a Z. */
+/** What happened to the batch, from `intellidoc.batch_event`. Times are UTC ISO strings with a Z. */
 export interface AuditEvent { type: string; at: string; by: string | null; note: string | null }
 export interface AuditPack {
   packId: number; packGuid: string; jobGuid: string; position: number; sequence: number | null; startPage: number; pageCount: number;

@@ -20,15 +20,15 @@ export class MssqlReferenceStore implements ReferenceStore {
   }
   private async audit(t: sql.Transaction, by: string, summary: string): Promise<void> {
     await new sql.Request(t).input('by', sql.NVarChar(200), by).input('s', sql.NVarChar(1000), summary.slice(0, 1000))
-      .query(`INSERT INTO idoc.audit_log (changed_by, entity, entity_id, summary) VALUES (@by, N'reference', 0, @s)`);
+      .query(`INSERT INTO intellidoc.audit_log (changed_by, entity, entity_id, summary) VALUES (@by, N'reference', 0, @s)`);
   }
 
   private async paperRows(t: sql.Transaction | null, id?: number): Promise<PaperView[]> {
     const req = t ? new sql.Request(t) : this.pool.request();
     if (id !== undefined) req.input('i', sql.Int, id);
     const rows = (await req.query(`
-      SELECT p.paper_id, p.name, p.batch_name, p.paper_code, (SELECT COUNT(*) FROM idoc.option_set AS o WHERE o.paper_id = p.paper_id) AS used_by
-      FROM idoc.paper AS p ${id !== undefined ? 'WHERE p.paper_id = @i' : ''} ORDER BY p.name`)).recordset as R[];
+      SELECT p.paper_id, p.name, p.batch_name, p.paper_code, (SELECT COUNT(*) FROM intellidoc.option_set AS o WHERE o.paper_id = p.paper_id) AS used_by
+      FROM intellidoc.paper AS p ${id !== undefined ? 'WHERE p.paper_id = @i' : ''} ORDER BY p.name`)).recordset as R[];
     return rows.map((r) => ({ id: r.paper_id, name: r.name, batchName: r.batch_name, paperCode: r.paper_code ?? null, usedBy: Number(r.used_by) }));
   }
   async papers(): Promise<PaperView[]> { return this.paperRows(null); }
@@ -37,7 +37,7 @@ export class MssqlReferenceStore implements ReferenceStore {
       const old = (await this.paperRows(t, id))[0]; if (!old) throw new NotFoundError('Paper not found');
       const line = D.describePaperChange(old, input); if (!line) return;
       await new sql.Request(t).input('i', sql.Int, id).input('b', sql.NVarChar(100), input.batchName).input('c', sql.NVarChar(50), input.paperCode)
-        .query('UPDATE idoc.paper SET batch_name = @b, paper_code = @c WHERE paper_id = @i');
+        .query('UPDATE intellidoc.paper SET batch_name = @b, paper_code = @c WHERE paper_id = @i');
       await this.audit(t, by, line);
     });
   }
@@ -45,7 +45,7 @@ export class MssqlReferenceStore implements ReferenceStore {
     await this.tx(async (t) => {
       const old = (await this.paperRows(t, id))[0]; if (!old) throw new NotFoundError('Paper not found');
       if (old.usedBy > 0) throw paperInUse(old.name, old.usedBy);
-      await new sql.Request(t).input('i', sql.Int, id).query('DELETE FROM idoc.paper WHERE paper_id = @i');
+      await new sql.Request(t).input('i', sql.Int, id).query('DELETE FROM intellidoc.paper WHERE paper_id = @i');
       await this.audit(t, by, D.describePaperDeleted(old.name));
     });
   }
@@ -54,8 +54,8 @@ export class MssqlReferenceStore implements ReferenceStore {
     const req = t ? new sql.Request(t) : this.pool.request();
     const rows = (await req.query(`
       SELECT f.postal_format_id, f.name, f.rank_order, f.max_weight_g, f.max_thickness_mm, f.max_sheets, f.max_length_mm, f.max_width_mm,
-             (SELECT COUNT(*) FROM idoc.postal_service AS s WHERE s.postal_format_id = f.postal_format_id) AS used_by
-      FROM idoc.postal_format AS f ORDER BY f.rank_order`)).recordset as R[];
+             (SELECT COUNT(*) FROM intellidoc.postal_service AS s WHERE s.postal_format_id = f.postal_format_id) AS used_by
+      FROM intellidoc.postal_format AS f ORDER BY f.rank_order`)).recordset as R[];
     return rows.map((r) => ({ id: r.postal_format_id, name: r.name, rank: r.rank_order, maxWeightG: r.max_weight_g, maxThicknessMm: num(r.max_thickness_mm), maxSheets: num(r.max_sheets), maxLengthMm: Number(r.max_length_mm), maxWidthMm: Number(r.max_width_mm), usedBy: Number(r.used_by) }));
   }
   async formats(): Promise<FormatView[]> { return this.formatRows(null); }
@@ -66,65 +66,65 @@ export class MssqlReferenceStore implements ReferenceStore {
       const line = D.describeFormatChange(f, input); if (!line) return;
       await new sql.Request(t).input('i', sql.Int, id).input('w', sql.Int, input.maxWeightG).input('th', sql.Decimal(6, 2), input.maxThicknessMm).input('s', sql.Int, input.maxSheets)
         .input('mw', sql.Decimal(7, 2), input.maxLengthMm).input('mh', sql.Decimal(7, 2), input.maxWidthMm)
-        .query('UPDATE idoc.postal_format SET max_weight_g = @w, max_thickness_mm = @th, max_sheets = @s, max_length_mm = @mw, max_width_mm = @mh WHERE postal_format_id = @i');
+        .query('UPDATE intellidoc.postal_format SET max_weight_g = @w, max_thickness_mm = @th, max_sheets = @s, max_length_mm = @mw, max_width_mm = @mh WHERE postal_format_id = @i');
       await this.audit(t, by, line);
     });
   }
 
   async anonymous(): Promise<string[]> {
-    return ((await this.pool.request().query('SELECT normalised_text FROM idoc.anonymous_addressee ORDER BY normalised_text')).recordset as R[]).map((r) => r.normalised_text as string);
+    return ((await this.pool.request().query('SELECT normalised_text FROM intellidoc.anonymous_addressee ORDER BY normalised_text')).recordset as R[]).map((r) => r.normalised_text as string);
   }
   async addAnonymous(text: string, by: string): Promise<string> {
     await this.tx(async (t) => {
-      const have = (await new sql.Request(t).input('n', sql.NVarChar(200), text).query('SELECT 1 AS x FROM idoc.anonymous_addressee WHERE normalised_text = @n')).recordset.length;
+      const have = (await new sql.Request(t).input('n', sql.NVarChar(200), text).query('SELECT 1 AS x FROM intellidoc.anonymous_addressee WHERE normalised_text = @n')).recordset.length;
       if (have) throw new ConflictError(`${text} is already on the list.`);
-      await new sql.Request(t).input('n', sql.NVarChar(200), text).query('INSERT INTO idoc.anonymous_addressee (normalised_text) VALUES (@n)');
+      await new sql.Request(t).input('n', sql.NVarChar(200), text).query('INSERT INTO intellidoc.anonymous_addressee (normalised_text) VALUES (@n)');
       await this.audit(t, by, D.describeAnonymousAdded(text));
     });
     return text;
   }
   async deleteAnonymous(text: string, by: string): Promise<void> {
     await this.tx(async (t) => {
-      const r = await new sql.Request(t).input('n', sql.NVarChar(200), text).query('DELETE FROM idoc.anonymous_addressee WHERE normalised_text = @n');
+      const r = await new sql.Request(t).input('n', sql.NVarChar(200), text).query('DELETE FROM intellidoc.anonymous_addressee WHERE normalised_text = @n');
       if (!r.rowsAffected[0]) throw new NotFoundError('Not on the list');
       await this.audit(t, by, D.describeAnonymousDeleted(text));
     });
   }
 
   async insertSizes(): Promise<InsertSizeView[]> {
-    const rows = (await this.pool.request().query(`SELECT z.insert_size_id, z.name, z.width_mm, z.height_mm, (SELECT COUNT(*) FROM idoc.stock_item s WHERE s.insert_size_id = z.insert_size_id) AS used FROM idoc.insert_size z ORDER BY z.name`)).recordset as R[];
+    const rows = (await this.pool.request().query(`SELECT z.insert_size_id, z.name, z.width_mm, z.height_mm, (SELECT COUNT(*) FROM intellidoc.stock_item s WHERE s.insert_size_id = z.insert_size_id) AS used FROM intellidoc.insert_size z ORDER BY z.name`)).recordset as R[];
     return rows.map((r) => ({ id: r.insert_size_id, name: r.name, widthMm: num(r.width_mm), heightMm: num(r.height_mm), usedBy: r.used }));
   }
   async addInsertSize(name: string, by: string): Promise<InsertSizeView> {
     return this.tx(async (t) => {
-      if ((await new sql.Request(t).input('n', sql.NVarChar(30), name).query('SELECT 1 AS x FROM idoc.insert_size WHERE name = @n')).recordset.length) throw new ConflictError(`${name} is already on the list.`);
-      const id = (await new sql.Request(t).input('n', sql.NVarChar(30), name).query('INSERT INTO idoc.insert_size (name) OUTPUT INSERTED.insert_size_id AS id VALUES (@n)')).recordset[0].id as number;
+      if ((await new sql.Request(t).input('n', sql.NVarChar(30), name).query('SELECT 1 AS x FROM intellidoc.insert_size WHERE name = @n')).recordset.length) throw new ConflictError(`${name} is already on the list.`);
+      const id = (await new sql.Request(t).input('n', sql.NVarChar(30), name).query('INSERT INTO intellidoc.insert_size (name) OUTPUT INSERTED.insert_size_id AS id VALUES (@n)')).recordset[0].id as number;
       await this.audit(t, by, D.describeInsertSizeAdded(name));
       return { id, name, widthMm: null, heightMm: null, usedBy: 0 };
     });
   }
   async updateInsertSize(id: number, input: InsertSizeInput, by: string): Promise<void> {
     await this.tx(async (t) => {
-      const z = (await new sql.Request(t).input('i', sql.Int, id).query('SELECT name, width_mm, height_mm FROM idoc.insert_size WHERE insert_size_id = @i')).recordset[0] as R | undefined;
+      const z = (await new sql.Request(t).input('i', sql.Int, id).query('SELECT name, width_mm, height_mm FROM intellidoc.insert_size WHERE insert_size_id = @i')).recordset[0] as R | undefined;
       if (!z) throw new NotFoundError('Size not found');
       const line = D.describeInsertSizeChange({ name: z.name, widthMm: num(z.width_mm), heightMm: num(z.height_mm) }, input); if (!line) return;
       await new sql.Request(t).input('i', sql.Int, id).input('w', sql.Decimal(7, 2), input.widthMm).input('h', sql.Decimal(7, 2), input.heightMm)
-        .query('UPDATE idoc.insert_size SET width_mm = @w, height_mm = @h WHERE insert_size_id = @i');
+        .query('UPDATE intellidoc.insert_size SET width_mm = @w, height_mm = @h WHERE insert_size_id = @i');
       await this.audit(t, by, line);
     });
   }
   async deleteInsertSize(id: number, by: string): Promise<void> {
     await this.tx(async (t) => {
-      const z = (await new sql.Request(t).input('i', sql.Int, id).query('SELECT name, (SELECT COUNT(*) FROM idoc.stock_item s WHERE s.insert_size_id = @i) AS used FROM idoc.insert_size WHERE insert_size_id = @i')).recordset[0] as R | undefined;
+      const z = (await new sql.Request(t).input('i', sql.Int, id).query('SELECT name, (SELECT COUNT(*) FROM intellidoc.stock_item s WHERE s.insert_size_id = @i) AS used FROM intellidoc.insert_size WHERE insert_size_id = @i')).recordset[0] as R | undefined;
       if (!z) throw new NotFoundError('Size not found');
       if (z.used > 0) throw new ConflictError(`${z.name} is used by ${z.used} insert${z.used === 1 ? '' : 's'}, so it cannot be removed. Change those inserts first.`);
-      await new sql.Request(t).input('i', sql.Int, id).query('DELETE FROM idoc.insert_size WHERE insert_size_id = @i');
+      await new sql.Request(t).input('i', sql.Int, id).query('DELETE FROM intellidoc.insert_size WHERE insert_size_id = @i');
       await this.audit(t, by, D.describeInsertSizeDeleted(z.name));
     });
   }
 
   async history(limit: number): Promise<HistoryEntry[]> {
-    const rows = (await this.pool.request().input('n', sql.Int, limit).query(`SELECT TOP (@n) audit_id, changed_at, changed_by, summary FROM idoc.audit_log WHERE entity = N'reference' ORDER BY audit_id DESC`)).recordset as R[];
+    const rows = (await this.pool.request().input('n', sql.Int, limit).query(`SELECT TOP (@n) audit_id, changed_at, changed_by, summary FROM intellidoc.audit_log WHERE entity = N'reference' ORDER BY audit_id DESC`)).recordset as R[];
     return rows.map((r) => ({ id: Number(r.audit_id), changedAt: (r.changed_at as Date).toISOString(), changedBy: r.changed_by, summary: r.summary }));
   }
 }

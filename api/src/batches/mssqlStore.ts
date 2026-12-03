@@ -16,8 +16,8 @@ export class MssqlBatchStore implements BatchStore {
   async search(q: BatchQuery): Promise<BatchResult> {
     const label = ((await this.pool.request().input('a', sql.Int, q.accountId).query(`
       WITH t (account_id, label) AS (
-        SELECT account_id, CAST(name AS NVARCHAR(1000)) FROM idoc.account WHERE parent_account_id IS NULL AND is_deleted = 0
-        UNION ALL SELECT a.account_id, CAST(t.label + N' > ' + a.name AS NVARCHAR(1000)) FROM idoc.account a JOIN t ON a.parent_account_id = t.account_id WHERE a.is_deleted = 0)
+        SELECT account_id, CAST(name AS NVARCHAR(1000)) FROM intellidoc.account WHERE parent_account_id IS NULL AND is_deleted = 0
+        UNION ALL SELECT a.account_id, CAST(t.label + N' > ' + a.name AS NVARCHAR(1000)) FROM intellidoc.account a JOIN t ON a.parent_account_id = t.account_id WHERE a.is_deleted = 0)
       SELECT label FROM t WHERE account_id = @a`)).recordset[0] as { label: string } | undefined)?.label;
     if (label === undefined) throw new NotFoundError('That account does not exist.');
 
@@ -34,14 +34,14 @@ export class MssqlBatchStore implements BatchStore {
              b.fulfilment_department AS department, pp.name + N' ' + ps.name + N' (' + pf.name + N')' AS service,
              si.stock_code AS envelope_code, si.description AS envelope_description, br.name AS brand, inv.account_code AS invoicing_code, inv.name AS invoicing_name,
              s.in_scope, s.in_batch, s.cancelled, s.packs, s.pages, s.sheets, s.sell, s.unpriced
-      FROM idoc.batch b
-      JOIN idoc.job j ON j.job_id = b.job_id
-      JOIN idoc.account inv ON inv.account_id = b.invoicing_account_id
-      JOIN idoc.postal_service ps ON ps.postal_service_id = b.postal_service_id
-      JOIN idoc.postal_provider pp ON pp.postal_provider_id = ps.postal_provider_id
-      JOIN idoc.postal_format pf ON pf.postal_format_id = b.postal_format_id
-      JOIN idoc.stock_item si ON si.stock_item_id = b.outer_stock_item_id
-      LEFT JOIN idoc.brand br ON br.brand_id = b.brand_id
+      FROM intellidoc.batch b
+      JOIN intellidoc.job j ON j.job_id = b.job_id
+      JOIN intellidoc.account inv ON inv.account_id = b.invoicing_account_id
+      JOIN intellidoc.postal_service ps ON ps.postal_service_id = b.postal_service_id
+      JOIN intellidoc.postal_provider pp ON pp.postal_provider_id = ps.postal_provider_id
+      JOIN intellidoc.postal_format pf ON pf.postal_format_id = b.postal_format_id
+      JOIN intellidoc.stock_item si ON si.stock_item_id = b.outer_stock_item_id
+      LEFT JOIN intellidoc.brand br ON br.brand_id = b.brand_id
       CROSS APPLY (
         SELECT SUM(CASE WHEN m.is_cancelled = 0 AND t.account_id IS NOT NULL THEN 1 ELSE 0 END) AS in_scope,
                SUM(CASE WHEN m.is_cancelled = 0 THEN 1 ELSE 0 END) AS in_batch,
@@ -51,7 +51,7 @@ export class MssqlBatchStore implements BatchStore {
                SUM(CASE WHEN m.is_cancelled = 0 AND t.account_id IS NOT NULL THEN m.sheet_count ELSE 0 END) AS sheets,
                SUM(CASE WHEN m.is_cancelled = 0 AND t.account_id IS NOT NULL AND m.priced_at IS NOT NULL THEN m.production_sell + m.postage_sell ELSE 0 END) AS sell,
                SUM(CASE WHEN m.is_cancelled = 0 AND t.account_id IS NOT NULL AND m.priced_at IS NULL THEN 1 ELSE 0 END) AS unpriced
-        FROM idoc.mailpiece m LEFT JOIN tree t ON t.account_id = m.submitting_account_id
+        FROM intellidoc.mailpiece m LEFT JOIN tree t ON t.account_id = m.submitting_account_id
         WHERE m.batch_id = b.batch_id) s
       WHERE ${where.join(' AND ')}
       ORDER BY b.created_at DESC, b.batch_id DESC`)).recordset as Record<string, any>[]; // eslint-disable-line @typescript-eslint/no-explicit-any

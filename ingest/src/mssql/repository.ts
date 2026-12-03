@@ -42,14 +42,14 @@ class Dict {
 }
 
 /**
- * Persists an IngestResult into the idoc.* schema in ONE transaction (all rows or none).
+ * Persists an IngestResult into the intellidoc.* schema in ONE transaction (all rows or none).
  * The one-recipient-per-envelope rule is enforced again by the database (fk_pack_mailpiece_same_recipient).
  */
 export class MssqlRepository implements Repository, PdfTracker {
   constructor(private readonly pool: sql.ConnectionPool, private readonly onPriceError?: (jobId: number, e: unknown) => void) {}
 
   async packExists(guid: string): Promise<boolean> {
-    const r = await this.pool.request().input('g', sql.UniqueIdentifier, guid).query('SELECT 1 AS x FROM idoc.pack WHERE pack_guid = @g');
+    const r = await this.pool.request().input('g', sql.UniqueIdentifier, guid).query('SELECT 1 AS x FROM intellidoc.pack WHERE pack_guid = @g');
     return r.recordset.length > 0;
   }
 
@@ -57,12 +57,12 @@ export class MssqlRepository implements Repository, PdfTracker {
   async findAwaitingPdf(baseName: string): Promise<AwaitingJob | null> {
     const rows = (await this.pool.request().input('b', sql.NVarChar(260), baseName).query<{ job_id: number; xml_file_name: string; customer: string; pdf_alert_count: number }>(`
       SELECT TOP 1 j.job_id, j.xml_file_name, c.name AS customer, j.pdf_alert_count
-      FROM idoc.job AS j INNER JOIN idoc.account AS c ON c.account_id = j.account_id
+      FROM intellidoc.job AS j INNER JOIN intellidoc.account AS c ON c.account_id = j.account_id
       WHERE j.status = N'Awaiting PDF' AND LOWER(j.base_name) = LOWER(@b) ORDER BY j.job_id DESC`)).recordset;
     const j = rows[0];
     if (!j) return null;
     const packs = (await this.pool.request().input('j', sql.BigInt, j.job_id).query<{ pack_guid: string; start_page: number; end_page: number; page_count: number }>(
-      'SELECT CAST(pack_guid AS NVARCHAR(36)) AS pack_guid, start_page, end_page, page_count FROM idoc.pack WHERE job_id = @j')).recordset;
+      'SELECT CAST(pack_guid AS NVARCHAR(36)) AS pack_guid, start_page, end_page, page_count FROM intellidoc.pack WHERE job_id = @j')).recordset;
     return { jobId: j.job_id, xmlName: j.xml_file_name, customerName: j.customer, alertCount: j.pdf_alert_count,
       packs: packs.map((p) => ({ guid: p.pack_guid, startPage: p.start_page, endPage: p.end_page, pageCount: p.page_count })) };
   }
@@ -78,12 +78,12 @@ export class MssqlRepository implements Repository, PdfTracker {
       if (packInk.length > 0) {
         await new sql.Request(tx).input('j', sql.BigInt, jobId).input('ink', sql.NVarChar(sql.MAX), JSON.stringify(packInk)).query(`
           UPDATE p SET colour_pages = k.colour, mono_pages = k.mono, blank_pages = k.blank
-          FROM idoc.pack AS p
+          FROM intellidoc.pack AS p
           INNER JOIN OPENJSON(@ink) WITH (guid UNIQUEIDENTIFIER '$.guid', colour INT '$.colour', mono INT '$.mono', blank INT '$.blank') AS k ON k.guid = p.pack_guid
           WHERE p.job_id = @j`);
       }
       const r = await new sql.Request(tx).input('j', sql.BigInt, jobId).input('pg', sql.Int, pdfPages).query<{ pdf_alert_count: number }>(`
-        UPDATE idoc.job SET status = N'Received', pdf_received_at = SYSUTCDATETIME(), page_count = @pg, pdf_error = NULL
+        UPDATE intellidoc.job SET status = N'Received', pdf_received_at = SYSUTCDATETIME(), page_count = @pg, pdf_error = NULL
         OUTPUT INSERTED.pdf_alert_count WHERE job_id = @j AND status = N'Awaiting PDF'`);
       await tx.commit();
       if (r.recordset.length > 0) await this.price(jobId);
@@ -93,7 +93,7 @@ export class MssqlRepository implements Repository, PdfTracker {
 
   async markPdfRejected(jobId: number, message: string): Promise<void> {
     await this.pool.request().input('j', sql.BigInt, jobId).input('m', sql.NVarChar(2000), message.slice(0, 2000))
-      .query(`UPDATE idoc.job SET status = N'PDF Rejected', pdf_error = @m WHERE job_id = @j AND status = N'Awaiting PDF'`);
+      .query(`UPDATE intellidoc.job SET status = N'PDF Rejected', pdf_error = @m WHERE job_id = @j AND status = N'Awaiting PDF'`);
   }
 
   async listOverdue(waitMinutes: number, reminderMinutes: number): Promise<OverdueJob[]> {
@@ -102,7 +102,7 @@ export class MssqlRepository implements Repository, PdfTracker {
     }>(`
       SELECT j.job_id, j.base_name, j.xml_file_name, c.name AS customer, j.pack_count, j.page_count, j.export_date,
              DATEDIFF(MINUTE, j.export_date, SYSUTCDATETIME()) AS waiting, j.pdf_alert_count
-      FROM idoc.job AS j INNER JOIN idoc.account AS c ON c.account_id = j.account_id
+      FROM intellidoc.job AS j INNER JOIN intellidoc.account AS c ON c.account_id = j.account_id
       WHERE j.status = N'Awaiting PDF'
         AND j.export_date <= DATEADD(MINUTE, -@w, SYSUTCDATETIME())
         AND (j.pdf_last_alert_at IS NULL OR j.pdf_last_alert_at <= DATEADD(MINUTE, -@r, SYSUTCDATETIME()))
@@ -113,7 +113,7 @@ export class MssqlRepository implements Repository, PdfTracker {
 
   async markAlerted(jobId: number): Promise<void> {
     await this.pool.request().input('j', sql.BigInt, jobId)
-      .query('UPDATE idoc.job SET pdf_last_alert_at = SYSUTCDATETIME(), pdf_alert_count = pdf_alert_count + 1 WHERE job_id = @j');
+      .query('UPDATE intellidoc.job SET pdf_last_alert_at = SYSUTCDATETIME(), pdf_alert_count = pdf_alert_count + 1 WHERE job_id = @j');
   }
 
   /**
@@ -132,7 +132,7 @@ export class MssqlRepository implements Repository, PdfTracker {
         return r.query(text);
       };
       const cur = (await run(`SELECT b.current_status AS s, b.batch_code AS code, j.base_name AS job, j.status AS js, j.pdf_error AS err
-                              FROM idoc.batch b WITH (UPDLOCK, ROWLOCK) JOIN idoc.job j ON j.job_id = b.job_id WHERE b.batch_id = @b`, [['b', sql.BigInt, batchId]]))
+                              FROM intellidoc.batch b WITH (UPDLOCK, ROWLOCK) JOIN intellidoc.job j ON j.job_id = b.job_id WHERE b.batch_id = @b`, [['b', sql.BigInt, batchId]]))
         .recordset[0] as { s: string; code: number; job: string; js: string; err: string | null } | undefined;
       if (!cur) throw new Error(`Batch ${batchId} does not exist`);
       if (cur.s === 'Cancelled') throw new Error(`Batch ${batchId} is cancelled`);
@@ -142,9 +142,9 @@ export class MssqlRepository implements Repository, PdfTracker {
           ? `Batch ${cur.code} cannot be ${type.toLowerCase()} yet: the PDF for job "${cur.job}" has not arrived.`
           : `Batch ${cur.code} cannot be ${type.toLowerCase()}: the PDF for job "${cur.job}" was rejected${cur.err ? ` (${cur.err})` : ''}.`);
       }
-      await run(`INSERT INTO idoc.batch_event (batch_id, event_type, occurred_at, recorded_by, note)
+      await run(`INSERT INTO intellidoc.batch_event (batch_id, event_type, occurred_at, recorded_by, note)
                  VALUES (@b, @t, COALESCE(@at, SYSUTCDATETIME()), @by, @note);
-                 UPDATE idoc.batch SET current_status = @t WHERE batch_id = @b;`, [
+                 UPDATE intellidoc.batch SET current_status = @t WHERE batch_id = @b;`, [
         ['b', sql.BigInt, batchId], ['t', sql.NVarChar(30), type], ['at', sql.DateTime2, opts.at ?? null],
         ['by', sql.NVarChar(100), opts.by ?? null], ['note', sql.NVarChar(400), opts.note ?? null]]);
       await tx.commit();
@@ -153,7 +153,7 @@ export class MssqlRepository implements Repository, PdfTracker {
 
   async batchEvents(batchId: number): Promise<BatchEvent[]> {
     const r = await this.pool.request().input('b', sql.BigInt, batchId).query(
-      `SELECT event_type AS type, occurred_at AS at, recorded_by AS [by], note FROM idoc.batch_event WHERE batch_id = @b ORDER BY occurred_at, batch_event_id`);
+      `SELECT event_type AS type, occurred_at AS at, recorded_by AS [by], note FROM intellidoc.batch_event WHERE batch_id = @b ORDER BY occurred_at, batch_event_id`);
     return (r.recordset as { type: string; at: Date; by: string | null; note: string | null }[])
       .map((x) => ({ type: x.type as BatchEventType, at: x.at, by: x.by, note: x.note }));
   }
@@ -187,7 +187,7 @@ export class MssqlRepository implements Repository, PdfTracker {
 
     // ---- accounts (customer = the account that holds the settings; submitting account kept on the pack)
     const accountId = (code: string): Promise<number> => d.acct.get(code, async () => {
-      const a = await db.one<{ account_id: number }>('SELECT account_id FROM idoc.account WHERE account_code = @c AND is_deleted = 0', [['c', sql.NVarChar(100), code]]);
+      const a = await db.one<{ account_id: number }>('SELECT account_id FROM intellidoc.account WHERE account_code = @c AND is_deleted = 0', [['c', sql.NVarChar(100), code]]);
       if (!a) throw new ReferenceError_(`Unknown account ${code}`);
       return a.account_id;
     });
@@ -199,7 +199,7 @@ export class MssqlRepository implements Repository, PdfTracker {
     // ---- job
     const baseName = r.xmlName.replace(/\.xml$/i, '');
     const job = (await db.one<{ job_id: number }>(`
-      INSERT INTO idoc.job (account_id, base_name, xml_file_name, pdf_file_name, export_date, status, pack_count, page_count)
+      INSERT INTO intellidoc.job (account_id, base_name, xml_file_name, pdf_file_name, export_date, status, pack_count, page_count)
       OUTPUT INSERTED.job_id
       VALUES (@a, @b, @x, @p, SYSUTCDATETIME(), @status, @pc, @pg)`, [
       ['a', sql.Int, customerId], ['b', sql.NVarChar(260), baseName], ['x', sql.NVarChar(260), r.xmlName],
@@ -208,44 +208,44 @@ export class MssqlRepository implements Repository, PdfTracker {
 
     // ---- dictionaries
     const stockId = (code: string): Promise<number> => d.stock.get(code, async () => {
-      const s = await db.one<{ stock_item_id: number }>('SELECT stock_item_id FROM idoc.stock_item WHERE stock_code = @c', [['c', sql.NVarChar(50), code]]);
+      const s = await db.one<{ stock_item_id: number }>('SELECT stock_item_id FROM intellidoc.stock_item WHERE stock_code = @c', [['c', sql.NVarChar(50), code]]);
       if (!s) throw new ReferenceError_(`Unknown stock code ${code}`);
       return s.stock_item_id;
     });
     const keyId = (n: string): Promise<number> => d.key.get(n, async () => (await db.one<{ id: number }>(`
       DECLARE @id INT;
-      SELECT @id = passthrough_key_id FROM idoc.passthrough_key WITH (UPDLOCK, HOLDLOCK) WHERE name = @n;
-      IF @id IS NULL BEGIN INSERT INTO idoc.passthrough_key (name) VALUES (@n); SET @id = SCOPE_IDENTITY(); END
+      SELECT @id = passthrough_key_id FROM intellidoc.passthrough_key WITH (UPDLOCK, HOLDLOCK) WHERE name = @n;
+      IF @id IS NULL BEGIN INSERT INTO intellidoc.passthrough_key (name) VALUES (@n); SET @id = SCOPE_IDENTITY(); END
       SELECT @id AS id;`, [['n', sql.NVarChar(100), n]]))!.id);
     const valueId = (v: string): Promise<bigint | number> => d.val.get(v, async () => (await db.one<{ id: number }>(`
       DECLARE @id BIGINT;
-      SELECT @id = passthrough_value_id FROM idoc.passthrough_value WITH (UPDLOCK, HOLDLOCK) WHERE value = @v;
-      IF @id IS NULL BEGIN INSERT INTO idoc.passthrough_value (value) VALUES (@v); SET @id = SCOPE_IDENTITY(); END
+      SELECT @id = passthrough_value_id FROM intellidoc.passthrough_value WITH (UPDLOCK, HOLDLOCK) WHERE value = @v;
+      IF @id IS NULL BEGIN INSERT INTO intellidoc.passthrough_value (value) VALUES (@v); SET @id = SCOPE_IDENTITY(); END
       SELECT @id AS id;`, [['v', sql.NVarChar(400), v]]))!.id);
     const identTypeId = (n: string): Promise<number> => d.idt.get(n, async () => (await db.one<{ id: number }>(`
       DECLARE @id INT;
-      SELECT @id = identifier_type_id FROM idoc.identifier_type WITH (UPDLOCK, HOLDLOCK) WHERE name = @n;
-      IF @id IS NULL BEGIN INSERT INTO idoc.identifier_type (name) VALUES (@n); SET @id = SCOPE_IDENTITY(); END
+      SELECT @id = identifier_type_id FROM intellidoc.identifier_type WITH (UPDLOCK, HOLDLOCK) WHERE name = @n;
+      IF @id IS NULL BEGIN INSERT INTO intellidoc.identifier_type (name) VALUES (@n); SET @id = SCOPE_IDENTITY(); END
       SELECT @id AS id;`, [['n', sql.NVarChar(200), n]]))!.id);
     // Paper and brand arrive in the XML, so unknown values are created (paper batch_name defaults to the upper-cased name).
     const paperId = (name: string): Promise<number> => d.paper.get(name, async () => (await db.one<{ id: number }>(`
       DECLARE @id INT;
-      SELECT @id = paper_id FROM idoc.paper WITH (UPDLOCK, HOLDLOCK) WHERE name = @n;
-      IF @id IS NULL BEGIN INSERT INTO idoc.paper (name, batch_name) VALUES (@n, UPPER(@n)); SET @id = SCOPE_IDENTITY(); END
+      SELECT @id = paper_id FROM intellidoc.paper WITH (UPDLOCK, HOLDLOCK) WHERE name = @n;
+      IF @id IS NULL BEGIN INSERT INTO intellidoc.paper (name, batch_name) VALUES (@n, UPPER(@n)); SET @id = SCOPE_IDENTITY(); END
       SELECT @id AS id;`, [['n', sql.NVarChar(100), name]]))!.id);
     const brandId = (name: string | null): Promise<number | null> => name === null ? Promise.resolve(null) : d.brand.get(name, async () => (await db.one<{ id: number }>(`
       DECLARE @id INT;
-      SELECT @id = brand_id FROM idoc.brand WITH (UPDLOCK, HOLDLOCK) WHERE account_id = @a AND name = @n;
-      IF @id IS NULL BEGIN INSERT INTO idoc.brand (account_id, name) VALUES (@a, @n); SET @id = SCOPE_IDENTITY(); END
+      SELECT @id = brand_id FROM intellidoc.brand WITH (UPDLOCK, HOLDLOCK) WHERE account_id = @a AND name = @n;
+      IF @id IS NULL BEGIN INSERT INTO intellidoc.brand (account_id, name) VALUES (@a, @n); SET @id = SCOPE_IDENTITY(); END
       SELECT @id AS id;`, [['a', sql.Int, customerId], ['n', sql.NVarChar(200), name]]))!.id) as Promise<number>;
     const formatId = (name: string): Promise<number> => d.fmt.get(name, async () => {
-      const f = await db.one<{ postal_format_id: number }>('SELECT postal_format_id FROM idoc.postal_format WHERE name = @n', [['n', sql.NVarChar(50), name]]);
+      const f = await db.one<{ postal_format_id: number }>('SELECT postal_format_id FROM intellidoc.postal_format WHERE name = @n', [['n', sql.NVarChar(50), name]]);
       if (!f) throw new ReferenceError_(`Unknown postal format ${name}`);
       return f.postal_format_id;
     });
     const serviceId = (name: string, format: string, known?: number): Promise<number> => known !== undefined ? Promise.resolve(known) : d.svc.get(`${format}|${name}`, async () => {
       const rows = await db.rows<{ postal_service_id: number }>(
-        'SELECT postal_service_id FROM idoc.postal_service WHERE name = @n AND postal_format_id = (SELECT postal_format_id FROM idoc.postal_format WHERE name = @f)',
+        'SELECT postal_service_id FROM intellidoc.postal_service WHERE name = @n AND postal_format_id = (SELECT postal_format_id FROM intellidoc.postal_format WHERE name = @f)',
         [['n', sql.NVarChar(100), name], ['f', sql.NVarChar(50), format]]);
       if (rows.length !== 1) throw new ReferenceError_(`Postal service "${name}" for ${format}: ${rows.length === 0 ? 'not found' : 'ambiguous (several providers)'}`);
       return rows[0]!.postal_service_id;
@@ -254,22 +254,22 @@ export class MssqlRepository implements Repository, PdfTracker {
     // ---- source / address / option set
     const sourceId = (p: IngestPack): Promise<bigint | number> => d.src.get(p.parsed.source.guid, async () => (await db.one<{ id: number }>(`
       DECLARE @id BIGINT;
-      SELECT @id = source_id FROM idoc.source WITH (UPDLOCK, HOLDLOCK) WHERE source_guid = @g;
-      IF @id IS NULL BEGIN INSERT INTO idoc.source (source_guid, owner_account, owner_user) VALUES (@g, @oa, @ou); SET @id = SCOPE_IDENTITY(); END
+      SELECT @id = source_id FROM intellidoc.source WITH (UPDLOCK, HOLDLOCK) WHERE source_guid = @g;
+      IF @id IS NULL BEGIN INSERT INTO intellidoc.source (source_guid, owner_account, owner_user) VALUES (@g, @oa, @ou); SET @id = SCOPE_IDENTITY(); END
       SELECT @id AS id;`, [['g', sql.UniqueIdentifier, p.parsed.source.guid], ['oa', sql.NVarChar(100), p.parsed.source.ownerAccount], ['ou', sql.NVarChar(300), p.parsed.source.ownerUser]]))!.id);
     const addressId = (p: IngestPack): Promise<bigint | number> => d.addr.get(p.address.hash, async () => {
       const a = (await db.one<{ id: number; created: boolean }>(`
         DECLARE @id BIGINT, @created BIT = 0;
-        SELECT @id = address_id FROM idoc.address WITH (UPDLOCK, HOLDLOCK) WHERE address_hash = @h;
+        SELECT @id = address_id FROM intellidoc.address WITH (UPDLOCK, HOLDLOCK) WHERE address_hash = @h;
         IF @id IS NULL BEGIN
-          INSERT INTO idoc.address (address_hash, postcode, country_code) VALUES (@h, @pc, @cc);
+          INSERT INTO intellidoc.address (address_hash, postcode, country_code) VALUES (@h, @pc, @cc);
           SET @id = SCOPE_IDENTITY(); SET @created = 1;
-        END ELSE UPDATE idoc.address SET last_used = SYSUTCDATETIME() WHERE address_id = @id;
+        END ELSE UPDATE intellidoc.address SET last_used = SYSUTCDATETIME() WHERE address_id = @id;
         SELECT @id AS id, @created AS created;`, [
         ['h', sql.Char(64), p.address.hash], ['pc', sql.NVarChar(12), p.address.postcode], ['cc', sql.NChar(2), p.address.country.toUpperCase().slice(0, 2) || null]]))!;
       if (a.created) {
         for (const [i, text] of p.address.lines.entries()) {
-          await db.exec('INSERT INTO idoc.address_line (address_id, line_no, text) VALUES (@a, @n, @t)', [['a', sql.BigInt, a.id], ['n', sql.TinyInt, i + 1], ['t', sql.NVarChar(200), text]]);
+          await db.exec('INSERT INTO intellidoc.address_line (address_id, line_no, text) VALUES (@a, @n, @t)', [['a', sql.BigInt, a.id], ['n', sql.TinyInt, i + 1], ['t', sql.NVarChar(200), text]]);
         }
       }
       return a.id;
@@ -280,11 +280,11 @@ export class MssqlRepository implements Repository, PdfTracker {
         const pid = await paperId(o.paper);
         return (await db.one<{ id: number }>(`
           DECLARE @id INT;
-          SELECT @id = option_set_id FROM idoc.option_set WITH (UPDLOCK, HOLDLOCK)
+          SELECT @id = option_set_id FROM intellidoc.option_set WITH (UPDLOCK, HOLDLOCK)
            WHERE colour = @c AND delivery_method = @dm AND delivery_band = @db AND envelope_value = @ev
              AND ((envelope_code = @ec) OR (envelope_code IS NULL AND @ec IS NULL)) AND is_duplex = @du AND paper_id = @p;
           IF @id IS NULL BEGIN
-            INSERT INTO idoc.option_set (colour, delivery_method, delivery_band, envelope_value, envelope_code, is_duplex, paper_id)
+            INSERT INTO intellidoc.option_set (colour, delivery_method, delivery_band, envelope_value, envelope_code, is_duplex, paper_id)
             VALUES (@c, @dm, @db, @ev, @ec, @du, @p);
             SET @id = SCOPE_IDENTITY();
           END
@@ -304,9 +304,9 @@ export class MssqlRepository implements Repository, PdfTracker {
       const hit = snaps.get(code); if (hit) return hit;
       const up = await db.rows<{ account_id: number; account_code: string; name: string; depth: number }>(`
         WITH up AS (
-          SELECT account_id, account_code, name, parent_account_id, 0 AS depth FROM idoc.account WHERE account_code = @c
+          SELECT account_id, account_code, name, parent_account_id, 0 AS depth FROM intellidoc.account WHERE account_code = @c
           UNION ALL
-          SELECT a.account_id, a.account_code, a.name, a.parent_account_id, up.depth + 1 FROM idoc.account a JOIN up ON a.account_id = up.parent_account_id)
+          SELECT a.account_id, a.account_code, a.name, a.parent_account_id, up.depth + 1 FROM intellidoc.account a JOIN up ON a.account_id = up.parent_account_id)
         SELECT account_id, account_code, name, depth FROM up ORDER BY depth DESC OPTION (MAXRECURSION 100)`, [['c', sql.NVarChar(100), code]]);
       const self = up[up.length - 1];
       if (!self) throw new ReferenceError_(`Unknown account ${code}`);
@@ -321,7 +321,7 @@ export class MssqlRepository implements Repository, PdfTracker {
       const batch = r.batches.find((b) => b.key === m.batchKey)!;
       const sub = await accountSnapshot(first.accountCode); const inv = await accountSnapshot(m.invoicingCode);
       const row = (await db.one<{ id: number }>(`
-        INSERT INTO idoc.mailpiece (job_id, account_id, invoicing_account_id, address_id, batch_id, brand_id, account_envelope_id, postal_format_id, postal_rate_id,
+        INSERT INTO intellidoc.mailpiece (job_id, account_id, invoicing_account_id, address_id, batch_id, brand_id, account_envelope_id, postal_format_id, postal_rate_id,
                                     submitting_account_id, submitting_account_code, submitting_account_name, submitting_account_path, invoicing_account_code, invoicing_account_name, brand_name, outer_stock_code,
                                     delivery_band, pack_count, page_count, sheet_count, weight_g, thickness_mm, enclosing_route, match_key)
         OUTPUT INSERTED.mailpiece_id AS id
@@ -341,7 +341,7 @@ export class MssqlRepository implements Repository, PdfTracker {
       for (const p of m.packs) {
         const x = p.parsed;
         const row = (await db.one<{ id: number }>(`
-          INSERT INTO idoc.pack (pack_guid, job_id, account_id, submitting_account_id, source_id, address_id, option_set_id, brand_id, mailpiece_id,
+          INSERT INTO intellidoc.pack (pack_guid, job_id, account_id, submitting_account_id, source_id, address_id, option_set_id, brand_id, mailpiece_id,
                                  recipient_first_name, recipient_surname, page_count, start_page, end_page, sheet_count, status,
                                  delivery_point_suffix, attachment_count, release_date, document_sequence, batching_reference,
                                  is_match_excluded, match_exclusion_reason, match_key, colour_pages, mono_pages, blank_pages)
@@ -357,7 +357,7 @@ export class MssqlRepository implements Repository, PdfTracker {
           ['ex', sql.Bit, p.matchExclusion !== null], ['exr', sql.NVarChar(50), p.matchExclusion], ['mk', sql.Char(64), p.matchKey]]))!;
         const packId = row.id;
         for (const [k, v] of Object.entries(x.passthrough)) {
-          await db.exec('INSERT INTO idoc.pack_passthrough (pack_id, passthrough_key_id, passthrough_value_id) VALUES (@p, @k, @v)',
+          await db.exec('INSERT INTO intellidoc.pack_passthrough (pack_id, passthrough_key_id, passthrough_value_id) VALUES (@p, @k, @v)',
             [['p', sql.BigInt, packId], ['k', sql.Int, await keyId(k)], ['v', sql.BigInt, await valueId(v)]]);
         }
         const seen = new Set<string>();
@@ -365,13 +365,13 @@ export class MssqlRepository implements Repository, PdfTracker {
           const k = `${i.type}\u0000${i.value}`;
           if (seen.has(k)) continue;
           seen.add(k);
-          await db.exec('INSERT INTO idoc.pack_identifier (pack_id, identifier_type_id, value) VALUES (@p, @t, @v)',
+          await db.exec('INSERT INTO intellidoc.pack_identifier (pack_id, identifier_type_id, value) VALUES (@p, @t, @v)',
             [['p', sql.BigInt, packId], ['t', sql.Int, await identTypeId(i.type)], ['v', sql.NVarChar(200), i.value]]);
         }
         const ins = new Map<string, { qty: number; date: string }>();
         for (const i of x.inserts) { const e = ins.get(i.code); if (e) e.qty++; else ins.set(i.code, { qty: 1, date: i.publicationDate }); }
         for (const [code, v] of ins) {
-          await db.exec('INSERT INTO idoc.pack_insert (pack_id, stock_item_id, quantity, publication_date) VALUES (@p, @s, @q, @d)',
+          await db.exec('INSERT INTO intellidoc.pack_insert (pack_id, stock_item_id, quantity, publication_date) VALUES (@p, @s, @q, @d)',
             [['p', sql.BigInt, packId], ['s', sql.Int, await stockId(code)], ['q', sql.Int, v.qty], ['d', sql.NVarChar(30), v.date || null]]);
         }
       }
@@ -386,7 +386,7 @@ export class MssqlRepository implements Repository, PdfTracker {
     const insertIds = await Promise.all(b.inserts.map(async (i) => ({ id: await h.stockId(i.code), quantity: i.quantity })));
     const insertSetHash = sha(insertIds.length ? insertIds.map((i) => `${i.id}x${i.quantity}`).sort().join(',') : 'NO INSERTS');
     const row = (await db.one<{ id: number }>(`
-      INSERT INTO idoc.batch (job_id, account_id, invoicing_account_id, brand_id, outer_stock_item_id, postal_service_id, postal_format_id, paper_id, batching_value,
+      INSERT INTO intellidoc.batch (job_id, account_id, invoicing_account_id, brand_id, outer_stock_item_id, postal_service_id, postal_format_id, paper_id, batching_value,
                               enclosing_route, insert_set_hash, batch_key, fulfilment_department, mailpiece_count)
       OUTPUT INSERTED.batch_id AS id
       VALUES (@job, @acct, @inv, @brand, @env, @svc, @fmt, @paper, @bv, @route, @ish, @key, @dept, @n)`, [
@@ -394,9 +394,9 @@ export class MssqlRepository implements Repository, PdfTracker {
       ['svc', sql.Int, await h.serviceId(b.postalService, b.postalFormat, b.postalServiceId)], ['fmt', sql.Int, await h.formatId(b.postalFormat)],
       ['paper', sql.Int, await h.paperId(b.paper)], ['bv', sql.NVarChar(400), b.batchingValue], ['route', sql.NVarChar(20), b.route],
       ['ish', sql.Char(64), insertSetHash], ['key', sql.Char(64), b.key], ['dept', sql.NVarChar(30), DEPT[b.enclosing]], ['n', sql.Int, b.mailpieceIds.length]]))!;
-    await db.exec(`INSERT INTO idoc.batch_event (batch_id, event_type) VALUES (@b, N'Created')`, [['b', sql.BigInt, row.id]]);
+    await db.exec(`INSERT INTO intellidoc.batch_event (batch_id, event_type) VALUES (@b, N'Created')`, [['b', sql.BigInt, row.id]]);
     for (const i of insertIds) {
-      await db.exec('INSERT INTO idoc.batch_insert (batch_id, stock_item_id, quantity) VALUES (@b, @s, @q)', [['b', sql.BigInt, row.id], ['s', sql.Int, i.id], ['q', sql.Int, i.quantity]]);
+      await db.exec('INSERT INTO intellidoc.batch_insert (batch_id, stock_item_id, quantity) VALUES (@b, @s, @q)', [['b', sql.BigInt, row.id], ['s', sql.Int, i.id], ['q', sql.Int, i.quantity]]);
     }
     return row.id;
   }

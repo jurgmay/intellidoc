@@ -28,7 +28,7 @@ export class GhostscriptPageRenderer implements PageRenderer {
   async firstPage(pdfFileName: string, pageNumber: number): Promise<Uint8Array | null> {
     const file = await findSourcePdf(this.pdfDir, pdfFileName);
     if (!file) return null;
-    const dir = await mkdtemp(join(tmpdir(), 'idoc-page-'));
+    const dir = await mkdtemp(join(tmpdir(), 'intellidoc-page-'));
     try {
       const out = join(dir, 'page.jpg');
       try { await run(this.exe, ghostscriptPageArgs(file, out, pageNumber, this.dpi), { maxBuffer: 16 * 1024 * 1024 }); }

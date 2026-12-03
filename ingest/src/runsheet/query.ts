@@ -13,20 +13,20 @@ export async function loadRunSheetInputs(pool: sql.ConnectionPool, jobId: number
            b.fulfilment_department AS department, pf.name AS format_name, si.stock_code AS envelope_code, si.description AS envelope_description,
            ps.name AS service_name, ps.service_code, pp.name AS provider_name,
            o.paper_name, o.is_duplex, o.colour
-    FROM idoc.batch AS b
-    INNER JOIN idoc.job AS j ON j.job_id = b.job_id
-    LEFT JOIN idoc.brand AS br ON br.brand_id = b.brand_id
-    INNER JOIN idoc.account AS c ON c.account_id = b.invoicing_account_id -- the invoicing account holds the job number, name and return address
-    INNER JOIN idoc.postal_format AS pf ON pf.postal_format_id = b.postal_format_id
-    INNER JOIN idoc.stock_item AS si ON si.stock_item_id = b.outer_stock_item_id
-    INNER JOIN idoc.postal_service AS ps ON ps.postal_service_id = b.postal_service_id
-    INNER JOIN idoc.postal_provider AS pp ON pp.postal_provider_id = ps.postal_provider_id
+    FROM intellidoc.batch AS b
+    INNER JOIN intellidoc.job AS j ON j.job_id = b.job_id
+    LEFT JOIN intellidoc.brand AS br ON br.brand_id = b.brand_id
+    INNER JOIN intellidoc.account AS c ON c.account_id = b.invoicing_account_id -- the invoicing account holds the job number, name and return address
+    INNER JOIN intellidoc.postal_format AS pf ON pf.postal_format_id = b.postal_format_id
+    INNER JOIN intellidoc.stock_item AS si ON si.stock_item_id = b.outer_stock_item_id
+    INNER JOIN intellidoc.postal_service AS ps ON ps.postal_service_id = b.postal_service_id
+    INNER JOIN intellidoc.postal_provider AS pp ON pp.postal_provider_id = ps.postal_provider_id
     OUTER APPLY (
       SELECT TOP 1 pa.name AS paper_name, os.is_duplex, os.colour
-      FROM idoc.mailpiece AS m
-      INNER JOIN idoc.pack AS k ON k.mailpiece_id = m.mailpiece_id
-      INNER JOIN idoc.option_set AS os ON os.option_set_id = k.option_set_id
-      INNER JOIN idoc.paper AS pa ON pa.paper_id = os.paper_id
+      FROM intellidoc.mailpiece AS m
+      INNER JOIN intellidoc.pack AS k ON k.mailpiece_id = m.mailpiece_id
+      INNER JOIN intellidoc.option_set AS os ON os.option_set_id = k.option_set_id
+      INNER JOIN intellidoc.paper AS pa ON pa.paper_id = os.paper_id
       WHERE m.batch_id = b.batch_id ORDER BY m.mailpiece_id
     ) AS o
     WHERE b.job_id = @job ORDER BY b.batch_code`)).recordset;
@@ -35,18 +35,18 @@ export async function loadRunSheetInputs(pool: sql.ConnectionPool, jobId: number
   for (const [idx, b] of batches.entries()) {
     const mps = (await pool.request().input('b', sql.BigInt, b.batch_id).query<{ page_count: number; padding: number; max_weight_g: number | null }>(`
       SELECT m.page_count, r.max_weight_g,
-             (SELECT COUNT(*) FROM idoc.pack AS k WHERE k.mailpiece_id = m.mailpiece_id AND k.page_count % 2 = 1) AS padding
-      FROM idoc.mailpiece AS m LEFT JOIN idoc.postal_rate AS r ON r.postal_rate_id = m.postal_rate_id
+             (SELECT COUNT(*) FROM intellidoc.pack AS k WHERE k.mailpiece_id = m.mailpiece_id AND k.page_count % 2 = 1) AS padding
+      FROM intellidoc.mailpiece AS m LEFT JOIN intellidoc.postal_rate AS r ON r.postal_rate_id = m.postal_rate_id
       WHERE m.batch_id = @b AND m.is_cancelled = 0`)).recordset;
     const inserts = (await pool.request().input('b', sql.BigInt, b.batch_id).query<{ stock_code: string | null; description: string; quantity: number }>(`
       SELECT si.stock_code, si.description, bi.quantity
-      FROM idoc.batch_insert AS bi INNER JOIN idoc.stock_item AS si ON si.stock_item_id = bi.stock_item_id
+      FROM intellidoc.batch_insert AS bi INNER JOIN intellidoc.stock_item AS si ON si.stock_item_id = bi.stock_item_id
       WHERE bi.batch_id = @b ORDER BY si.stock_code`)).recordset;
     // The inserts linked to those used are listed with them
     const links = (await pool.request().input('b', sql.BigInt, b.batch_id).query<{ parent_code: string; stock_code: string; description: string }>(`
       SELECT p.stock_code AS parent_code, c.stock_code, c.description
-      FROM idoc.batch_insert AS bi INNER JOIN idoc.stock_item AS p ON p.stock_item_id = bi.stock_item_id
-      INNER JOIN idoc.stock_item AS c ON c.parent_stock_item_id = p.stock_item_id
+      FROM intellidoc.batch_insert AS bi INNER JOIN intellidoc.stock_item AS p ON p.stock_item_id = bi.stock_item_id
+      INNER JOIN intellidoc.stock_item AS c ON c.parent_stock_item_id = p.stock_item_id
       WHERE bi.batch_id = @b AND p.stock_code IS NOT NULL AND c.stock_code IS NOT NULL`)).recordset;
     const linked = new Map<string, { code: string; description: string }[]>();
     for (const l of links) linked.set(l.parent_code, [...(linked.get(l.parent_code) ?? []), { code: l.stock_code, description: l.description }]);

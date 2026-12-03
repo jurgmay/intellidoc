@@ -1,4 +1,4 @@
-/** Reference/configuration data the ingest needs. In production this is read from the idoc.* tables. */
+/** Reference/configuration data the ingest needs. In production this is read from the intellidoc.* tables. */
 export interface Settings {
   a4SheetWeightG: number;
   a4SheetThicknessMm: number;

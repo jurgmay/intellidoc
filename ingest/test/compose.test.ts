@@ -185,7 +185,7 @@ describe('composeBatch', () => {
 
   it.skipIf(!hasPdftotext)('prints the sequence number on the first page of each mailpiece only', async () => {
     const [f] = await run(new FakeGrey());
-    const dir = mkdtempSync(join(tmpdir(), 'idoc-compose-')); const file = join(dir, 'o.pdf'); writeFileSync(file, f!.bytes);
+    const dir = mkdtempSync(join(tmpdir(), 'intellidoc-compose-')); const file = join(dir, 'o.pdf'); writeFileSync(file, f!.bytes);
     const page = (n: number) => execFileSync('pdftotext', ['-f', String(n), '-l', String(n), file, '-'], { encoding: 'utf8' });
     expect(page(3)).toContain('1042/000001'); // mailpiece 2 is lighter so it is number 1 and comes first, after the 2 run sheet pages
     expect(page(3)).toContain('Page 5');

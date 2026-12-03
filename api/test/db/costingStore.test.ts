@@ -10,17 +10,17 @@ import { MssqlCostingStore } from '../../src/costing/mssqlStore.js';
 import { CHARGES, type ModelInput } from '../../src/costing/types.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../src/errors.js';
 
-/** Runs against the scratch database named in INTELLIDOC_TEST_DB. It DROPS and recreates the idoc schema. */
+/** Runs against the scratch database named in INTELLIDOC_TEST_DB. It DROPS and recreates the intellidoc schema. */
 const cs = process.env['INTELLIDOC_TEST_DB'];
 describe.skipIf(!cs)('MssqlCostingStore', { timeout: 120_000 }, () => {
   let pool: sql.ConnectionPool; let ipool: Awaited<ReturnType<typeof connectIngest>>; let store: MssqlCostingStore;
   let parent: number; let child: number; let sub: number; let stock: number; let rate1: number; let rate2: number;
   const scalar = async (q: string): Promise<number> => (await pool.request().query(q)).recordset[0].n as number;
   const acct = (code: string, parentId: number | null, extra = ''): Promise<number> => scalar(`
-    INSERT INTO idoc.account (account_code, name, parent_account_id${extra ? ', ' + extra.split('=')[0] : ''}) OUTPUT INSERTED.account_id AS n
+    INSERT INTO intellidoc.account (account_code, name, parent_account_id${extra ? ', ' + extra.split('=')[0] : ''}) OUTPUT INSERTED.account_id AS n
     VALUES (N'${code}', N'${code}', ${parentId ?? 'NULL'}${extra ? ', ' + extra.split('=')[1] : ''})`);
   const history = async (customer: number): Promise<string[]> =>
-    ((await pool.request().query(`SELECT summary FROM idoc.audit_log WHERE entity = N'customer' AND entity_id = ${customer} ORDER BY audit_id`)).recordset as { summary: string }[]).map((r) => r.summary);
+    ((await pool.request().query(`SELECT summary FROM intellidoc.audit_log WHERE entity = N'customer' AND entity_id = ${customer} ORDER BY audit_id`)).recordset as { summary: string }[]).map((r) => r.summary);
   const input = (over: Partial<ModelInput> = {}): ModelInput => ({
     name: 'Prices', validFrom: '2026-01-01', validTo: null, isActive: true, comments: null,
     charges: [{ code: 'HPOD', cost: 0.1, sellPrice: 0.2, adjustment: 0 }, { code: 'MONO_PAGE', cost: 0.0212, sellPrice: 0.0431, adjustment: -0.005 }],
@@ -34,8 +34,8 @@ describe.skipIf(!cs)('MssqlCostingStore', { timeout: 120_000 }, () => {
     parent = await acct('CS_PARENT', null);
     child = await acct('CS_CHILD', parent, `costing_mode=N'INHERIT'`);
     sub = await acct('CS_SUB', parent, 'inherits_settings=1');
-    stock = await scalar(`SELECT TOP 1 stock_item_id AS n FROM idoc.stock_item WHERE is_envelope = 1`);
-    const rates = (await pool.request().query(`SELECT TOP 2 postal_rate_id AS id FROM idoc.postal_rate ORDER BY postal_rate_id`)).recordset as { id: number }[];
+    stock = await scalar(`SELECT TOP 1 stock_item_id AS n FROM intellidoc.stock_item WHERE is_envelope = 1`);
+    const rates = (await pool.request().query(`SELECT TOP 2 postal_rate_id AS id FROM intellidoc.postal_rate ORDER BY postal_rate_id`)).recordset as { id: number }[];
     rate1 = rates[0]!.id; rate2 = rates[1]?.id ?? rates[0]!.id + 1;
   });
   afterAll(async () => { await pool?.close(); await ipool?.close(); });
@@ -114,9 +114,9 @@ describe.skipIf(!cs)('MssqlCostingStore', { timeout: 120_000 }, () => {
     const ref = await loadReferenceData(ipool);
     const { xml, pages } = buildXml([{ first: 'Dee', surname: 'Lee', lines: ['Dee Lee', '1 High Street', 'Town', 'AB1 2CD'] }]);
     await ingest(xml, 'job-cost-used.xml', 'job-cost-used.pdf', { ref, pdf: new FakePdf(pages), repo: new MssqlRepository(ipool) });
-    const customer = await scalar(`SELECT TOP 1 account_id AS n FROM idoc.mailpiece`);
+    const customer = await scalar(`SELECT TOP 1 account_id AS n FROM intellidoc.mailpiece`);
     const used = await store.create(customer, { name: 'Used', validFrom: '2000-01-01', validTo: null, isActive: true, copyFromId: null }, 'ann');
-    await pool.request().query(`UPDATE idoc.mailpiece SET costing_model_id = ${used}`);
+    await pool.request().query(`UPDATE intellidoc.mailpiece SET costing_model_id = ${used}`);
     expect((await store.overview(customer)).models.find((m) => m.id === used)!.mailpieceCount).toBeGreaterThan(0);
     await expect(store.remove(used, 'ann')).rejects.toThrow(/cannot be deleted/);
     const free = await store.create(parent, { name: 'Unused', validFrom: '2030-01-01', validTo: null, isActive: true, copyFromId: null }, 'ann');

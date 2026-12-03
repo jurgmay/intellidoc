@@ -35,7 +35,7 @@ const post = (body: unknown) => app.inject({ method: 'POST', url: '/api/reports/
 const pages = async (r: { rawPayload: Buffer }) => (await PDFDocument.load(r.rawPayload)).getPageCount();
 
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'idoc-audit-'));
+  dir = await mkdtemp(join(tmpdir(), 'intellidoc-audit-'));
   if (hasGs) {   // the customer's PDF as the watcher keeps it: with a time prefix
     const d = await PDFDocument.create(); d.addPage([595, 842]); d.addPage([595, 842]); const p3 = d.addPage([595, 842]); p3.drawText('Hello letter', { x: 50, y: 700, size: 30 });
     await writeFile(join(dir, '20260110090100_job-9.pdf'), await d.save());

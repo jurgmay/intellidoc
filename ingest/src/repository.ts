@@ -1,6 +1,6 @@
 import type { IngestResult } from './types.js';
 
-/** Persistence port. The MSSQL implementation maps onto the idoc.* schema (not included/tested here). */
+/** Persistence port. The MSSQL implementation maps onto the intellidoc.* schema (not included/tested here). */
 export interface Repository {
   packExists(guid: string): Promise<boolean>;
   /** Must be atomic: all rows or none. */

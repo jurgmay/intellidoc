@@ -9,7 +9,7 @@ import { buildXml, FakePdf, type PackSpec } from '../../../ingest/test/helpers.j
 import { NotFoundError } from '../../src/errors.js';
 import { MssqlJobStore } from '../../src/jobs/mssqlStore.js';
 
-/** Runs against the scratch database named in INTELLIDOC_TEST_DB. It DROPS and recreates the idoc schema. */
+/** Runs against the scratch database named in INTELLIDOC_TEST_DB. It DROPS and recreates the intellidoc schema. */
 const cs = process.env['INTELLIDOC_TEST_DB'];
 describe.skipIf(!cs)('MssqlJobStore', { timeout: 120_000 }, () => {
   let pool: sql.ConnectionPool; let ipool: Awaited<ReturnType<typeof connectIngest>>; let store: MssqlJobStore;
@@ -23,8 +23,8 @@ describe.skipIf(!cs)('MssqlJobStore', { timeout: 120_000 }, () => {
     const ref = await loadReferenceData(ipool);
     const { xml, pages } = buildXml([person('Ann', 'Lee'), person('Bob', 'Lee')]);
     await ingest(xml, 'job-list.xml', 'job-list.pdf', { ref, pdf: new FakePdf(pages), repo: new MssqlRepository(ipool) });
-    jobId = Number((await pool.request().query('SELECT TOP 1 job_id AS n FROM idoc.job ORDER BY job_id DESC')).recordset[0].n);
-    code = (await pool.request().query('SELECT TOP 1 a.account_code AS c FROM idoc.job j JOIN idoc.account a ON a.account_id = j.account_id')).recordset[0].c;
+    jobId = Number((await pool.request().query('SELECT TOP 1 job_id AS n FROM intellidoc.job ORDER BY job_id DESC')).recordset[0].n);
+    code = (await pool.request().query('SELECT TOP 1 a.account_code AS c FROM intellidoc.job j JOIN intellidoc.account a ON a.account_id = j.account_id')).recordset[0].c;
   });
   afterAll(async () => { await pool?.close(); await ipool?.close(); });
 
@@ -48,7 +48,7 @@ describe.skipIf(!cs)('MssqlJobStore', { timeout: 120_000 }, () => {
     expect(d0.batches.length).toBe(d0.batchCount);
     expect(d0.batches.every((b) => b.files.length === 0)).toBe(true);
     const b = d0.batches[0]!;
-    await pool.request().input('b', sql.BigInt, b.id).query(`INSERT INTO idoc.batch_file (batch_id, segment_number, file_name, mailpiece_count, page_count) VALUES (@b, 1, N'x_1.pdf', 2, 8)`);
+    await pool.request().input('b', sql.BigInt, b.id).query(`INSERT INTO intellidoc.batch_file (batch_id, segment_number, file_name, mailpiece_count, page_count) VALUES (@b, 1, N'x_1.pdf', 2, 8)`);
     const d1 = await store.get(jobId);
     expect(d1.composedBatchCount).toBe(1);
     expect(d1.batches.find((x) => x.id === b.id)!.files).toEqual([{ fileName: 'x_1.pdf', segment: 1, mailpieces: 2, pages: 8 }]);

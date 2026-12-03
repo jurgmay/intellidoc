@@ -19,7 +19,7 @@ const ls = async (d: string): Promise<string[]> => (await readdir(d)).sort();
 const put = async (name: string, body = 'x'): Promise<void> => { await writeFile(join(dirs.inbox, name), body); await utimes(join(dirs.inbox, name), 1000, 1000); };
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'idoc-watch-'));
+  root = await mkdtemp(join(tmpdir(), 'intellidoc-watch-'));
   dirs = { inbox: join(root, 'inbox'), processing: join(root, 'processing'), processed: join(root, 'processed'), duplicates: join(root, 'duplicates'), failed: join(root, 'failed') };
   t = 1_000_000; logs = []; calls = []; next = { kind: 'processed', summary: { ok: 1 } };
 });

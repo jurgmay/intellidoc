@@ -3,12 +3,12 @@ import type sql from 'mssql';
 import { connect, hasDb, resetAndSeed } from './setup.js';
 import { DbActivity } from '../../src/activity.js';
 
-/** Runs against INTELLIDOC_TEST_DB (it DROPS and recreates the idoc schema). */
+/** Runs against INTELLIDOC_TEST_DB (it DROPS and recreates the intellidoc schema). */
 describe.skipIf(!hasDb)('DbActivity', { timeout: 120_000 }, () => {
   let pool: sql.ConnectionPool; let a: DbActivity; const errors: string[] = [];
   beforeAll(async () => { pool = await connect(); await resetAndSeed(pool); a = new DbActivity(pool, (m) => errors.push(m)); });
   afterAll(async () => { await pool?.close(); });
-  const row = async (id: number) => (await pool.request().input('i', id).query('SELECT * FROM idoc.activity WHERE activity_id = @i')).recordset[0];
+  const row = async (id: number) => (await pool.request().input('i', id).query('SELECT * FROM intellidoc.activity WHERE activity_id = @i')).recordset[0];
 
   it('records a unit of work from start through progress to its end', async () => {
     const id = await a.start('Print files', 'Job 5: x.pdf', null, 3);
@@ -36,8 +36,8 @@ describe.skipIf(!hasDb)('DbActivity', { timeout: 120_000 }, () => {
   it('tidies: abandons work that stopped moving 10+ minutes ago and clears old finished rows, leaving live work alone', async () => {
     const stale = (await a.start('Import', 'stale.xml'))!, live = (await a.start('Import', 'live.xml'))!, old = (await a.start('Import', 'old.xml'))!;
     await a.finish(old, 'Done');
-    await pool.request().input('s', stale).input('o', old).query(`UPDATE idoc.activity SET updated_at = DATEADD(MINUTE, -30, SYSUTCDATETIME()) WHERE activity_id = @s;
-      UPDATE idoc.activity SET finished_at = DATEADD(DAY, -30, SYSUTCDATETIME()) WHERE activity_id = @o`);
+    await pool.request().input('s', stale).input('o', old).query(`UPDATE intellidoc.activity SET updated_at = DATEADD(MINUTE, -30, SYSUTCDATETIME()) WHERE activity_id = @s;
+      UPDATE intellidoc.activity SET finished_at = DATEADD(DAY, -30, SYSUTCDATETIME()) WHERE activity_id = @o`);
     await a.tidy(7);
     expect((await row(stale)).state).toBe('Abandoned');
     expect((await row(live)).state).toBe('Running');

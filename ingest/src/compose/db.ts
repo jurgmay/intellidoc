@@ -9,8 +9,8 @@ export interface ComposeSettings { autoCompose: boolean; maxPagesPerPdf: number;
 export async function loadComposeSettings(pool: sql.ConnectionPool): Promise<ComposeSettings> {
   const r = (await pool.request().query<Record<string, number>>(`SELECT CAST(auto_compose AS INT) AS auto_compose, max_pages_per_pdf, page_width_mm, page_height_mm, mark_seq_font_pt, mark_seq_left_mm, mark_seq_top_mm, mark_seq_width_mm, mark_seq_height_mm,
       mark_dm_left_mm, mark_dm_top_mm, mark_dm_width_mm, mark_dm_height_mm, mark_dot_x_mm, mark_dot_y_mm, mark_dot_diameter_mm,
-      mrdf_dm_left_mm, mrdf_dm_top_mm, mrdf_dm_width_mm, mrdf_dm_height_mm, mrdf_ocr_font_pt, mrdf_ocr_left_mm, mrdf_ocr_top_mm, mrdf_ocr_width_mm, mrdf_ocr_height_mm, mrdf_ocr_rotation_deg FROM idoc.settings WHERE settings_id = 1`)).recordset[0];
-  if (!r) throw new Error('idoc.settings has no row');
+      mrdf_dm_left_mm, mrdf_dm_top_mm, mrdf_dm_width_mm, mrdf_dm_height_mm, mrdf_ocr_font_pt, mrdf_ocr_left_mm, mrdf_ocr_top_mm, mrdf_ocr_width_mm, mrdf_ocr_height_mm, mrdf_ocr_rotation_deg FROM intellidoc.settings WHERE settings_id = 1`)).recordset[0];
+  if (!r) throw new Error('intellidoc.settings has no row');
   const n = (k: string): number => Number(r[k]);
   return {
     autoCompose: n('auto_compose') === 1, maxPagesPerPdf: n('max_pages_per_pdf'), pageSize: { widthMm: n('page_width_mm'), heightMm: n('page_height_mm') },
@@ -37,14 +37,14 @@ export interface BatchToCompose {
 
 /** Reads the job, its batches and, for each, the mailpieces and packs the planner needs. Read-only. */
 export async function loadJobToCompose(pool: sql.ConnectionPool, jobId: number): Promise<JobToCompose> {
-  const job = (await pool.request().input('j', sql.BigInt, jobId).query<{ status: string; pdf_file_name: string }>('SELECT status, pdf_file_name FROM idoc.job WHERE job_id = @j')).recordset[0];
+  const job = (await pool.request().input('j', sql.BigInt, jobId).query<{ status: string; pdf_file_name: string }>('SELECT status, pdf_file_name FROM intellidoc.job WHERE job_id = @j')).recordset[0];
   if (!job) throw new Error(`Job ${jobId} does not exist`);
   // The customer (the owner of the account tree the batch belongs to) holds the MRDF switch, account code and return address
   const batches = (await pool.request().input('j', sql.BigInt, jobId).query<{ batch_id: number; batch_code: number; current_status: string; paper_name: string | null; use_mrdf: boolean; account_code: string; return_address: string | null; logo1: string | null; logo2: string | null; archive: boolean; archive_customer_tag: string | null; archive_provider_tag: string | null; archive_directory_tag: string | null }>(
     `SELECT b.batch_id, b.batch_code, b.current_status, pa.name AS paper_name, o.is_use_mrdf AS use_mrdf, o.account_code, o.return_address, o.logo1, o.logo2,
        o.is_archive_mailpieces AS archive, o.archive_customer_tag, o.archive_provider_tag, o.archive_directory_tag
-     FROM idoc.batch AS b INNER JOIN idoc.paper AS pa ON pa.paper_id = b.paper_id
-     INNER JOIN idoc.v_account_owner AS v ON v.account_id = b.account_id INNER JOIN idoc.account AS o ON o.account_id = v.owner_account_id
+     FROM intellidoc.batch AS b INNER JOIN intellidoc.paper AS pa ON pa.paper_id = b.paper_id
+     INNER JOIN intellidoc.v_account_owner AS v ON v.account_id = b.account_id INNER JOIN intellidoc.account AS o ON o.account_id = v.owner_account_id
      WHERE b.job_id = @j ORDER BY b.batch_code`)).recordset;
 
   const rows = (await pool.request().input('j', sql.BigInt, jobId).query<{
@@ -52,14 +52,14 @@ export async function loadJobToCompose(pool: sql.ConnectionPool, jobId: number):
     pack_id: number; start_page: number; end_page: number; owner_account: string; owner_user: string; release_date: Date; document_sequence: number; option_colour: string;
   }>(`
     SELECT m.batch_id, m.mailpiece_id, m.sequence_number, m.is_cancelled,
-           COALESCE((SELECT a.colour_mode FROM idoc.v_account_owner AS o INNER JOIN idoc.account AS a ON a.account_id = o.owner_account_id WHERE o.account_id = m.submitting_account_id), N'ORIGINAL') AS colour_mode,
-           COALESCE((SELECT TOP 1 a.is_address_matching FROM idoc.v_account_setting_source AS s INNER JOIN idoc.account AS a ON a.account_id = s.source_account_id
+           COALESCE((SELECT a.colour_mode FROM intellidoc.v_account_owner AS o INNER JOIN intellidoc.account AS a ON a.account_id = o.owner_account_id WHERE o.account_id = m.submitting_account_id), N'ORIGINAL') AS colour_mode,
+           COALESCE((SELECT TOP 1 a.is_address_matching FROM intellidoc.v_account_setting_source AS s INNER JOIN intellidoc.account AS a ON a.account_id = s.source_account_id
                      WHERE s.account_id = m.account_id AND s.setting = N'matching' ORDER BY s.depth), 0) AS is_address_matching,
            p.pack_id, p.start_page, p.end_page, src.owner_account, src.owner_user, p.release_date, p.document_sequence, os.colour AS option_colour
-    FROM idoc.mailpiece AS m
-    INNER JOIN idoc.pack AS p ON p.mailpiece_id = m.mailpiece_id
-    INNER JOIN idoc.option_set AS os ON os.option_set_id = p.option_set_id
-    INNER JOIN idoc.source AS src ON src.source_id = p.source_id
+    FROM intellidoc.mailpiece AS m
+    INNER JOIN intellidoc.pack AS p ON p.mailpiece_id = m.mailpiece_id
+    INNER JOIN intellidoc.option_set AS os ON os.option_set_id = p.option_set_id
+    INNER JOIN intellidoc.source AS src ON src.source_id = p.source_id
     WHERE m.job_id = @j AND m.batch_id IS NOT NULL ORDER BY m.mailpiece_id, p.pack_id`)).recordset;
 
   const byBatch = new Map<number, Map<number, PlanMailpiece>>();
@@ -85,7 +85,7 @@ export async function loadJobToCompose(pool: sql.ConnectionPool, jobId: number):
 
 /** The file names already recorded for a batch (a re-compose removes the ones it no longer makes). */
 export async function recordedFiles(pool: sql.ConnectionPool, batchId: number): Promise<string[]> {
-  return (await pool.request().input('b', sql.BigInt, batchId).query<{ file_name: string }>('SELECT file_name FROM idoc.batch_file WHERE batch_id = @b')).recordset.map((r) => r.file_name);
+  return (await pool.request().input('b', sql.BigInt, batchId).query<{ file_name: string }>('SELECT file_name FROM intellidoc.batch_file WHERE batch_id = @b')).recordset.map((r) => r.file_name);
 }
 
 /** Replaces the batch's file records and writes the sequence numbers and each pack's output pages, in one transaction. Only while the batch is Created. */
@@ -96,28 +96,28 @@ export async function saveComposition(pool: sql.ConnectionPool, batchId: number,
     const q = (text: string, inputs: [string, sql.ISqlType | (() => sql.ISqlType), unknown][] = []) => {
       const req = new sql.Request(tx); for (const [n, t, v] of inputs) req.input(n, t as sql.ISqlType, v); return req.query(text);
     };
-    const st = (await q('SELECT current_status FROM idoc.batch WITH (UPDLOCK) WHERE batch_id = @b', [['b', sql.BigInt, batchId]])).recordset[0]?.current_status;
+    const st = (await q('SELECT current_status FROM intellidoc.batch WITH (UPDLOCK) WHERE batch_id = @b', [['b', sql.BigInt, batchId]])).recordset[0]?.current_status;
     if (st !== 'Created') throw new Error(`Batch ${batchId} is ${st ?? 'missing'}; only a Created batch can be composed again`);
 
-    await q(`UPDATE p SET batch_file_id = NULL, output_start_page = NULL, output_end_page = NULL FROM idoc.pack AS p
-             INNER JOIN idoc.mailpiece AS m ON m.mailpiece_id = p.mailpiece_id WHERE m.batch_id = @b`, [['b', sql.BigInt, batchId]]);
-    await q('DELETE FROM idoc.batch_file WHERE batch_id = @b', [['b', sql.BigInt, batchId]]);
+    await q(`UPDATE p SET batch_file_id = NULL, output_start_page = NULL, output_end_page = NULL FROM intellidoc.pack AS p
+             INNER JOIN intellidoc.mailpiece AS m ON m.mailpiece_id = p.mailpiece_id WHERE m.batch_id = @b`, [['b', sql.BigInt, batchId]]);
+    await q('DELETE FROM intellidoc.batch_file WHERE batch_id = @b', [['b', sql.BigInt, batchId]]);
     // Set-based, so the transaction (and the locks it holds on the pack and mailpiece rows) lasts seconds, not minutes: one statement per
     // thousands of rows instead of one round trip per pack. A long transaction blocks the Jobs screen's queries until they time out.
-    if (plan.newSequences.size) await q(`UPDATE m SET sequence_number = j.s FROM idoc.mailpiece AS m
+    if (plan.newSequences.size) await q(`UPDATE m SET sequence_number = j.s FROM intellidoc.mailpiece AS m
         INNER JOIN OPENJSON(@seq) WITH (m BIGINT '$.m', s INT '$.s') AS j ON j.m = m.mailpiece_id WHERE m.sequence_number IS NULL`,
       [['seq', sql.NVarChar(sql.MAX), JSON.stringify([...plan.newSequences].map(([m, s]) => ({ m, s })))]]);
     const packs: { p: number; g: number; s: number; e: number }[] = [];
     for (const seg of plan.segments) {
       const f = files.find((x) => x.segmentNumber === seg.segmentNumber)!;
-      await q(`INSERT INTO idoc.batch_file (batch_id, segment_number, file_name, mailpiece_count, page_count, first_sequence, last_sequence)
+      await q(`INSERT INTO intellidoc.batch_file (batch_id, segment_number, file_name, mailpiece_count, page_count, first_sequence, last_sequence)
         VALUES (@b, @n, @f, @mc, @pc, @fs, @ls)`, [['b', sql.BigInt, batchId], ['n', sql.Int, f.segmentNumber], ['f', sql.NVarChar(260), f.fileName],
         ['mc', sql.Int, f.mailpieceCount], ['pc', sql.Int, f.pageCount], ['fs', sql.Int, f.firstSequence], ['ls', sql.Int, f.lastSequence]]);
       for (const p of seg.packs) packs.push({ p: p.packId, g: seg.segmentNumber, s: p.outputStart, e: p.outputEnd });
     }
-    if (packs.length) await q(`UPDATE p SET batch_file_id = f.batch_file_id, output_start_page = j.s, output_end_page = j.e FROM idoc.pack AS p
+    if (packs.length) await q(`UPDATE p SET batch_file_id = f.batch_file_id, output_start_page = j.s, output_end_page = j.e FROM intellidoc.pack AS p
         INNER JOIN OPENJSON(@packs) WITH (p BIGINT '$.p', g INT '$.g', s INT '$.s', e INT '$.e') AS j ON j.p = p.pack_id
-        INNER JOIN idoc.batch_file AS f ON f.batch_id = @b AND f.segment_number = j.g`,
+        INNER JOIN intellidoc.batch_file AS f ON f.batch_id = @b AND f.segment_number = j.g`,
       [['packs', sql.NVarChar(sql.MAX), JSON.stringify(packs)], ['b', sql.BigInt, batchId]]);
     await tx.commit();
   } catch (e) {
@@ -129,18 +129,18 @@ export async function saveComposition(pool: sql.ConnectionPool, batchId: number,
 /** Received jobs with a batch that still has mail to print and no print file yet, oldest first. */
 export async function jobsToCompose(pool: sql.ConnectionPool): Promise<number[]> {
   return (await pool.request().query<{ job_id: number }>(`
-    SELECT DISTINCT j.job_id FROM idoc.job AS j INNER JOIN idoc.batch AS b ON b.job_id = j.job_id
+    SELECT DISTINCT j.job_id FROM intellidoc.job AS j INNER JOIN intellidoc.batch AS b ON b.job_id = j.job_id
     WHERE j.status = N'Received' AND b.current_status = N'Created'
-      AND NOT EXISTS (SELECT 1 FROM idoc.batch_file AS f WHERE f.batch_id = b.batch_id)
-      AND EXISTS (SELECT 1 FROM idoc.mailpiece AS m WHERE m.batch_id = b.batch_id AND m.is_cancelled = 0)
+      AND NOT EXISTS (SELECT 1 FROM intellidoc.batch_file AS f WHERE f.batch_id = b.batch_id)
+      AND EXISTS (SELECT 1 FROM intellidoc.mailpiece AS m WHERE m.batch_id = b.batch_id AND m.is_cancelled = 0)
     ORDER BY j.job_id`)).recordset.map((r) => Number(r.job_id));
 }
 
 /** The recipients of a batch's mailpieces, by mailpiece id, for the MRDF file: addressee and address lines, and the postcode. */
 export async function loadMrdfRecipients(pool: sql.ConnectionPool, batchId: number): Promise<Map<number, { addressLines: string[]; postcode: string }>> {
   const rows = (await pool.request().input('b', sql.BigInt, batchId).query<{ mailpiece_id: number; postcode: string; line_no: number | null; text: string | null }>(
-    `SELECT m.mailpiece_id, a.postcode, l.line_no, l.text FROM idoc.mailpiece AS m INNER JOIN idoc.address AS a ON a.address_id = m.address_id
-     LEFT JOIN idoc.address_line AS l ON l.address_id = a.address_id
+    `SELECT m.mailpiece_id, a.postcode, l.line_no, l.text FROM intellidoc.mailpiece AS m INNER JOIN intellidoc.address AS a ON a.address_id = m.address_id
+     LEFT JOIN intellidoc.address_line AS l ON l.address_id = a.address_id
      WHERE m.batch_id = @b AND m.is_cancelled = 0 ORDER BY m.mailpiece_id, l.line_no`)).recordset;
   const out = new Map<number, { addressLines: string[]; postcode: string }>();
   for (const r of rows) {

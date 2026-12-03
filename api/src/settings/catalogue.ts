@@ -1,5 +1,5 @@
 /**
- * Every setting in idoc.settings, with what it means and where the app uses it.
+ * Every setting in intellidoc.settings, with what it means and where the app uses it.
  * The web page is generated from this list, so the explanation shown next to a setting is the one that lives next to the code.
  */
 export type SettingValue = number | boolean | string;
