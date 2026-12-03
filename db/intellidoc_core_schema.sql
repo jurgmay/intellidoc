@@ -1407,3 +1407,89 @@ GO
 DROP INDEX ix_pack_mailpiece ON intellidoc.pack;
 CREATE INDEX ix_pack_mailpiece ON intellidoc.pack (mailpiece_id) INCLUDE (release_date);
 GO
+
+/* ===========================================================================
+   20. USERS (migration 0008)
+   Plan 2.1. See the migration for the details.
+   =========================================================================== */
+CREATE TABLE intellidoc.app_user (
+    app_user_id     INT IDENTITY(1, 1) NOT NULL CONSTRAINT pk_app_user PRIMARY KEY,
+    entra_object_id NVARCHAR(100)      NOT NULL,   -- the person's object id in Entra ID (the sign-in's "oid"); stable when their e-mail address changes
+    email           NVARCHAR(320)      NOT NULL,   -- as of the last sign-in
+    display_name    NVARCHAR(200)      NOT NULL,
+    roles           NVARCHAR(200)      NOT NULL CONSTRAINT df_app_user_roles DEFAULT (N''),   -- the Entra app roles given at the last sign-in, comma separated; Entra stays the authority
+    first_seen_at   DATETIME2(0)       NOT NULL CONSTRAINT df_app_user_first DEFAULT (SYSUTCDATETIME()),
+    last_seen_at    DATETIME2(0)       NOT NULL CONSTRAINT df_app_user_last DEFAULT (SYSUTCDATETIME()),
+    CONSTRAINT uq_app_user_entra UNIQUE (entra_object_id)
+);
+CREATE INDEX ix_app_user_email ON intellidoc.app_user (email);
+GO
+
+-- Audit rows keep the e-mail address as text (so history reads the same if a person later leaves), and now also point at the person.
+ALTER TABLE intellidoc.audit_log      ADD app_user_id INT NULL CONSTRAINT fk_audit_log_user REFERENCES intellidoc.app_user (app_user_id);
+ALTER TABLE intellidoc.settings_audit ADD app_user_id INT NULL CONSTRAINT fk_settings_audit_user REFERENCES intellidoc.app_user (app_user_id);
+ALTER TABLE intellidoc.batch_event    ADD app_user_id INT NULL CONSTRAINT fk_batch_event_user REFERENCES intellidoc.app_user (app_user_id);
+GO
+CREATE INDEX ix_audit_log_user ON intellidoc.audit_log (app_user_id);
+CREATE INDEX ix_settings_audit_user ON intellidoc.settings_audit (app_user_id);
+CREATE INDEX ix_batch_event_user ON intellidoc.batch_event (app_user_id);
+GO
+-- The link is made by the database when the row is written, from the e-mail text, so it holds for the API, the import and a change made straight in SQL.
+-- Text that matches nobody (the import's 'system', a person who has never signed in) leaves it NULL. If two users ever had the same address, the one seen last wins.
+CREATE TRIGGER intellidoc.tr_audit_log_user ON intellidoc.audit_log AFTER INSERT AS
+BEGIN
+    SET NOCOUNT ON;
+    UPDATE a SET app_user_id = u.app_user_id
+    FROM intellidoc.audit_log a JOIN inserted i ON i.audit_id = a.audit_id
+    CROSS APPLY (SELECT TOP (1) x.app_user_id FROM intellidoc.app_user x WHERE x.email = a.changed_by ORDER BY x.last_seen_at DESC, x.app_user_id DESC) u;
+END;
+GO
+CREATE TRIGGER intellidoc.tr_settings_audit_user ON intellidoc.settings_audit AFTER INSERT AS
+BEGIN
+    SET NOCOUNT ON;
+    UPDATE a SET app_user_id = u.app_user_id
+    FROM intellidoc.settings_audit a JOIN inserted i ON i.audit_id = a.audit_id
+    CROSS APPLY (SELECT TOP (1) x.app_user_id FROM intellidoc.app_user x WHERE x.email = a.changed_by ORDER BY x.last_seen_at DESC, x.app_user_id DESC) u;
+END;
+GO
+CREATE TRIGGER intellidoc.tr_batch_event_user ON intellidoc.batch_event AFTER INSERT AS
+BEGIN
+    SET NOCOUNT ON;
+    UPDATE a SET app_user_id = u.app_user_id
+    FROM intellidoc.batch_event a JOIN inserted i ON i.batch_event_id = a.batch_event_id
+    CROSS APPLY (SELECT TOP (1) x.app_user_id FROM intellidoc.app_user x WHERE x.email = a.recorded_by ORDER BY x.last_seen_at DESC, x.app_user_id DESC) u;
+END;
+GO
+
+/* ===========================================================================
+   21. HISTORY OF CONFIGURATION (migration 0009)
+   Plan 2.2. System-versioned tables; see the migration for the details.
+   =========================================================================== */
+DECLARE @tables TABLE (n SYSNAME NOT NULL);
+INSERT INTO @tables (n) VALUES (N'account'),(N'stock_item'),(N'account_envelope'),(N'costing_model'),(N'costing_model_rate'),(N'costing_model_envelope'),(N'costing_model_postage'),(N'postal_rate'),(N'settings');
+
+-- How long history is kept. SQL Server 2017 and later (database compatibility 140 or higher) can delete old history itself; on 2016 there is no such setting
+-- and history is kept until someone removes it by hand (see db/README.md).
+DECLARE @retention NVARCHAR(100) = N'';
+IF CAST(SERVERPROPERTY('ProductMajorVersion') AS INT) >= 14
+    EXEC sys.sp_executesql
+        N'SELECT @r = CASE WHEN compatibility_level >= 140 AND is_temporal_history_retention_enabled = 1 THEN N'', HISTORY_RETENTION_PERIOD = 7 YEARS'' ELSE N'''' END FROM sys.databases WHERE database_id = DB_ID()',
+        N'@r NVARCHAR(100) OUTPUT', @r = @retention OUTPUT;
+
+DECLARE @n SYSNAME, @sql NVARCHAR(MAX);
+DECLARE c CURSOR LOCAL FAST_FORWARD FOR SELECT n FROM @tables ORDER BY n;
+OPEN c; FETCH NEXT FROM c INTO @n;
+WHILE @@FETCH_STATUS = 0
+BEGIN
+    -- hidden period columns: SELECT * and INSERT without a column list behave as before
+    SET @sql = N'ALTER TABLE intellidoc.' + QUOTENAME(@n) + N' ADD
+        sys_start DATETIME2(7) GENERATED ALWAYS AS ROW START HIDDEN NOT NULL CONSTRAINT ' + QUOTENAME(N'df_' + @n + N'_sys_start') + N' DEFAULT (SYSUTCDATETIME()),
+        sys_end   DATETIME2(7) GENERATED ALWAYS AS ROW END   HIDDEN NOT NULL CONSTRAINT ' + QUOTENAME(N'df_' + @n + N'_sys_end') + N' DEFAULT (CONVERT(DATETIME2(7), ''9999-12-31 23:59:59.9999999'')),
+        PERIOD FOR SYSTEM_TIME (sys_start, sys_end);';
+    EXEC sys.sp_executesql @sql;
+    SET @sql = N'ALTER TABLE intellidoc.' + QUOTENAME(@n) + N' SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = intellidoc.' + QUOTENAME(@n + N'_history') + @retention + N'));';
+    EXEC sys.sp_executesql @sql;
+    FETCH NEXT FROM c INTO @n;
+END;
+CLOSE c; DEALLOCATE c;
+GO
