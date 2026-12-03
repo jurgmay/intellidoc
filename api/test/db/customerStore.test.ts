@@ -202,7 +202,7 @@ describe.skipIf(!cs)('MssqlCustomerStore', { timeout: 120_000 }, () => {
     await store.updateDetails(kid, detailsOf(kid, 'SG-KID', 'Sg kid', top), 'tester');
     for (const g of ['brands', 'matching', 'sequence', 'emails'] as const) await store.setMode(kid, g, 'INHERIT', 'tester');
     let d = await store.get(kid);
-    expect(d.modes).toEqual({ envelopes: 'OWN', brands: 'INHERIT', matching: 'INHERIT', sequence: 'INHERIT', emails: 'INHERIT' });
+    expect(d.modes).toEqual({ envelopes: 'OWN', brands: 'INHERIT', matching: 'INHERIT', sequence: 'INHERIT', emails: 'INHERIT', inserts: 'OWN' });
     expect(d.brands).toEqual([]);
     expect(d.inherited.brands.map((b) => b.name).sort()).toEqual(['Business', 'Home']);
     expect(d.inherited.brands[0]!.from).toMatchObject({ id: top, code: 'SG-TOP' });
@@ -227,7 +227,7 @@ describe.skipIf(!cs)('MssqlCustomerStore', { timeout: 120_000 }, () => {
     // removing the parent puts every group back on its own
     await store.updateDetails(kid, detailsOf(kid, 'SG-KID', 'Sg kid', null), 'tester');
     d = await store.get(kid);
-    expect(d.modes).toEqual({ envelopes: 'OWN', brands: 'OWN', matching: 'OWN', sequence: 'OWN', emails: 'OWN' });
+    expect(d.modes).toEqual({ envelopes: 'OWN', brands: 'OWN', matching: 'OWN', sequence: 'OWN', emails: 'OWN', inserts: 'OWN' });
     expect(d.inherited).toEqual({ brands: [], matchRules: [], sequenceRules: [], emails: [], matching: null, sequence: null });
   });
 
