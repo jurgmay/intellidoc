@@ -1,7 +1,10 @@
 /*
   TEST SEED - illustrative reference data for automated tests ONLY. Never run against a real database.
-  Mirrors ingest/src/fixtureReference.ts. Run after intellidoc_core_schema.sql (which seeds settings, postal formats, anonymous list).
+  Mirrors ingest/src/fixtureReference.ts. Run after the migrations (which seed settings, postal formats, anonymous list). It refuses to run on a database marked live.
 */
+IF EXISTS (SELECT 1 FROM sys.extended_properties WHERE class = 0 AND name = N'intellidoc_live')
+    THROW 50001, N'This database is marked live (database property intellidoc_live). The test seed is never loaded into a live database.', 1;
+GO
 INSERT INTO intellidoc.paper (name, batch_name) VALUES (N'A4 White', N'A4 WHITE');
 INSERT INTO intellidoc.envelope_size (code, description) VALUES (N'C5', N'C5 (229x162mm)'), (N'C4', N'C4 (324x229mm)');
 

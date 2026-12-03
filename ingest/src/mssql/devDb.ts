@@ -28,10 +28,33 @@ export async function schemaExists(pool: sql.ConnectionPool): Promise<boolean> {
   return (await pool.request().query(`SELECT SCHEMA_ID(N'intellidoc') AS id`)).recordset[0].id !== null;
 }
 
-/** Throws unless the connected database name looks like a scratch/dev database. */
+/** The database property that marks a database as live. Every tool that destroys data refuses a database that has it, whatever the database is called. */
+export const LIVE_MARKER = 'intellidoc_live';
+
+export async function isLive(pool: sql.ConnectionPool): Promise<boolean> {
+  return (await pool.request().input('n', sql.NVarChar(128), LIVE_MARKER).query('SELECT COUNT(*) AS c FROM sys.extended_properties WHERE class = 0 AND name = @n')).recordset[0].c > 0;
+}
+
+/** Marks (or, for tests, unmarks) the connected database as live. Needs ALTER on the database. */
+export async function setLive(pool: sql.ConnectionPool, live: boolean): Promise<void> {
+  const now = await isLive(pool);
+  if (live && !now) await pool.request().input('n', sql.NVarChar(128), LIVE_MARKER).batch(`EXEC sp_addextendedproperty @name = N'${LIVE_MARKER}', @value = N'1'`);
+  if (!live && now) await pool.request().batch(`EXEC sp_dropextendedproperty @name = N'${LIVE_MARKER}'`);
+}
+
+/** Throws when the connected database is marked live. */
+export async function assertNotLive(pool: sql.ConnectionPool): Promise<void> {
+  if (await isLive(pool)) {
+    const name = (await pool.request().query('SELECT DB_NAME() AS n')).recordset[0].n as string;
+    throw new Error(`Refusing to touch database "${name}": it is marked live (database property ${LIVE_MARKER}). This tool destroys data and is for scratch databases only.`);
+  }
+}
+
+/** Throws unless the connected database name looks like a scratch/dev database and the database is not marked live. */
 export async function assertScratchDatabase(pool: sql.ConnectionPool, pattern: RegExp): Promise<string> {
   const name = (await pool.request().query('SELECT DB_NAME() AS n')).recordset[0].n as string;
   if (!pattern.test(name)) throw new Error(`Refusing to touch database "${name}": its name must match ${pattern}`);
+  await assertNotLive(pool);
   return name;
 }
 
@@ -42,11 +65,12 @@ export async function runScript(pool: sql.ConnectionPool, file: string): Promise
   }
 }
 
-export async function dropSchema(pool: sql.ConnectionPool): Promise<void> { await pool.request().batch(DROP_ALL); }
+/** Drops every object in the intellidoc schema. Refuses a live database, whoever calls it. */
+export async function dropSchema(pool: sql.ConnectionPool): Promise<void> { await assertNotLive(pool); await pool.request().batch(DROP_ALL); }
 
 /** Drops the intellidoc schema and rebuilds it from the migrations (db/migrations) with the TEST seed reference data. Scratch databases only. */
 export async function resetAndSeed(pool: sql.ConnectionPool): Promise<void> {
   await dropSchema(pool);
   await migrate(pool); // the same route a live database takes
-  await runScript(pool, 'test_seed.sql');
+  await runScript(pool, 'dev/test_seed.sql');
 }

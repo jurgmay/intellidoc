@@ -1067,3 +1067,14 @@ CREATE TABLE intellidoc.schema_version (
     applied_by NVARCHAR(256) NOT NULL CONSTRAINT df_schema_version_by DEFAULT (SUSER_SNAME())
 );
 GO
+
+/* ===========================================================================
+   APP ROLE (migration 0002). The role the services run as; see db/security/create_login.sql.
+   =========================================================================== */
+IF DATABASE_PRINCIPAL_ID(N'intellidoc_app') IS NULL CREATE ROLE intellidoc_app;
+GO
+GRANT SELECT, INSERT, UPDATE, DELETE, EXECUTE ON SCHEMA::intellidoc TO intellidoc_app;
+-- The Settings page sets the next batch code with ALTER SEQUENCE ... RESTART, which needs ALTER on that one sequence.
+GRANT ALTER ON OBJECT::intellidoc.batch_code_seq TO intellidoc_app;
+DENY INSERT, UPDATE, DELETE ON OBJECT::intellidoc.schema_version TO intellidoc_app;
+GO

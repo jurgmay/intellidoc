@@ -25,3 +25,10 @@ The database is changed only by numbered scripts in `db/migrations`, applied in 
 2. Stop the services.
 3. Run `npm run db:migrate` with `INTELLIDOC_DB` set to an account that may change the schema (an owner), not the application's own login.
 4. Start the services.
+
+## Protecting a live database
+
+- **Mark it live.** `npm run db:mark-live` (in `ingest`, run against the live database) sets a database-level flag, `intellidoc_live`. A marked database is refused by `db:reset`, `db:rebuild`, `db:init`, the test seed and the database tests, whatever its name. `npm run db:mark-live -- --status` shows the flag. There is deliberately no command to remove it; a DBA runs `EXEC sp_dropextendedproperty @name = N'intellidoc_live';`.
+- **The application's own login.** Migration `0002_app_role.sql` creates the role `intellidoc_app`: read and write data, run procedures, and restart the batch code sequence (Settings does this), but no changes to tables, views or the `schema_version` record. Create the login with `db/security/create_login.sql` (SQLCMD variables `LOGIN_NAME`, `LOGIN_PASSWORD`, `DB_NAME`) and use it in the services' `INTELLIDOC_DB`. Use an owner-level account only for `db:migrate`.
+- **Backups.** `db/ops/backup.sql` (full or log backup, compressed, checksummed, verified) and `db/ops/restore_test.sql` (restore into a copy, `DBCC CHECKDB`, row counts). `npm run db:backup-status` reads the backup history and exits 1 if a live database has no recent full or log backup, or is not in the FULL recovery model. The schedule and procedure are in `docs/backup-and-restore.md`.
+- **Development data.** `db/dev/test_seed.sql` is the test data. It refuses to run on a database marked live.
