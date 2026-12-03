@@ -1383,6 +1383,10 @@ WHERE NOT EXISTS (SELECT 1 FROM intellidoc.charge c WHERE c.charge_code = l.char
 GROUP BY l.charge_code;
 GO
 ALTER TABLE intellidoc.costing_model_rate DROP CONSTRAINT ck_cmr_code;
+-- A foreign key needs both columns the same length (SQL Server error 1753), and this one was NVARCHAR(40); widen it to match the charge table. It is part of the primary key, so the key is dropped and put back.
+ALTER TABLE intellidoc.costing_model_rate DROP CONSTRAINT pk_costing_model_rate;
+ALTER TABLE intellidoc.costing_model_rate ALTER COLUMN charge_code NVARCHAR(50) NOT NULL;
+ALTER TABLE intellidoc.costing_model_rate ADD CONSTRAINT pk_costing_model_rate PRIMARY KEY (costing_model_id, charge_code);
 ALTER TABLE intellidoc.costing_model_rate ADD CONSTRAINT fk_cmr_charge FOREIGN KEY (charge_code) REFERENCES intellidoc.charge (charge_code);
 ALTER TABLE intellidoc.mailpiece_price_line ADD CONSTRAINT fk_mpl_charge FOREIGN KEY (charge_code) REFERENCES intellidoc.charge (charge_code);
 GO
