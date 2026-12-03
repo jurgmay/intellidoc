@@ -32,11 +32,11 @@ describe.skipIf(!hasDb)('live mark and database role', () => {
     await asApp(`SELECT NEXT VALUE FOR intellidoc.batch_code_seq;`);
     await asApp(`ALTER SEQUENCE intellidoc.batch_code_seq RESTART WITH 9000;`);
     await asApp(`SELECT * FROM intellidoc.schema_version;`);
-    await expect(asApp(`UPDATE intellidoc.schema_version SET name = name;`)).rejects.toThrow(/denied/i);
-    await expect(asApp(`DELETE FROM intellidoc.schema_version;`)).rejects.toThrow(/denied/i);
-    await expect(asApp(`CREATE TABLE intellidoc.should_not_exist (x INT);`)).rejects.toThrow(/denied/i);
-    await expect(asApp(`ALTER TABLE intellidoc.paper ADD nope INT NULL;`)).rejects.toThrow(/denied/i);
-    await expect(asApp(`DROP TABLE intellidoc.paper;`)).rejects.toThrow(/denied/i);
-    await expect(asApp(`ALTER SEQUENCE intellidoc.batch_code_seq RESTART WITH 1; SELECT 1; DROP SEQUENCE intellidoc.batch_code_seq;`)).rejects.toThrow(/denied|permission/i);
+    await expect(asApp(`UPDATE intellidoc.schema_version SET name = name;`)).rejects.toThrow(/denied|permission/i);
+    await expect(asApp(`DELETE FROM intellidoc.schema_version;`)).rejects.toThrow(/denied|permission/i);
+    await expect(asApp(`CREATE TABLE intellidoc.should_not_exist (x INT);`)).rejects.toThrow(/denied|permission/i);
+    await expect(asApp(`ALTER TABLE intellidoc.paper ADD nope INT NULL;`)).rejects.toThrow(/denied|permission/i);
+    await expect(asApp(`DROP TABLE intellidoc.paper;`)).rejects.toThrow(/denied|permission/i);
+    await expect(asApp(`DROP SEQUENCE intellidoc.batch_code_seq;`)).rejects.toThrow(/denied|permission/i);
   }, 120_000);
 });

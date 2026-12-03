@@ -24,8 +24,9 @@ FROM sys.foreign_keys f JOIN sys.tables t ON t.object_id = f.parent_object_id WH
 UNION ALL
 SELECT 'index', t.name + '.' + i.name,
        CASE WHEN i.is_unique = 1 THEN 'unique ' ELSE '' END + CASE WHEN i.is_primary_key = 1 THEN 'pk ' ELSE '' END + ISNULL(i.filter_definition, '') + ' ' +
-       (SELECT STRING_AGG(c.name + CASE WHEN ic.is_descending_key = 1 THEN ' DESC' WHEN ic.is_included_column = 1 THEN ' INCL' ELSE '' END, ',') WITHIN GROUP (ORDER BY ic.is_included_column, ic.key_ordinal, ic.index_column_id)
-        FROM sys.index_columns ic JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id WHERE ic.object_id = i.object_id AND ic.index_id = i.index_id)
+       STUFF((SELECT ',' + c.name + CASE WHEN ic.is_descending_key = 1 THEN ' DESC' WHEN ic.is_included_column = 1 THEN ' INCL' ELSE '' END
+        FROM sys.index_columns ic JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id WHERE ic.object_id = i.object_id AND ic.index_id = i.index_id
+        ORDER BY ic.is_included_column, ic.key_ordinal, ic.index_column_id FOR XML PATH('')), 1, 1, '')
 FROM sys.indexes i JOIN sys.tables t ON t.object_id = i.object_id WHERE t.schema_id = SCHEMA_ID(N'intellidoc') AND i.name IS NOT NULL
 UNION ALL
 SELECT 'view', v.name, REPLACE(REPLACE(REPLACE(m.definition, CHAR(13), ''), CHAR(10), ' '), '  ', ' ') FROM sys.views v JOIN sys.sql_modules m ON m.object_id = v.object_id WHERE v.schema_id = SCHEMA_ID(N'intellidoc')

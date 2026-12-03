@@ -25,7 +25,7 @@ describe.skipIf(!hasDb)('local settings file', { timeout: 120_000 }, () => {   /
     expect(text).toContain('RESTART WITH 8123;');
     await resetAndSeed(pool);
     await applySettingsSql(pool, text);
-    const cur = (await pool.request().query(`SELECT CAST(current_value AS BIGINT) AS v FROM sys.sequences WHERE name = N'batch_code_seq'`)).recordset[0].v;
+    const cur = (await pool.request().query(`SELECT CAST(current_value AS BIGINT) AS v FROM sys.sequences WHERE name = N'batch_code_seq' AND schema_id = SCHEMA_ID(N'intellidoc')`)).recordset[0].v;
     expect(Number(cur)).toBe(8123);
   });
   it('names the column when the file has one the schema no longer has', async () => {
