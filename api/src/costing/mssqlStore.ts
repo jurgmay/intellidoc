@@ -1,4 +1,5 @@
 import sql from 'mssql';
+import { transactionAs } from '../db/transaction.js';
 import { ConflictError, NotFoundError, ValidationError } from '../errors.js';
 import { describeCostingMode, describeModelChange, describeModelCreated, describeModelRemoved } from './describe.js';
 import { CHARGES, type ChargeCode, type CostingLookups, type CostingMode, type CostingOverview, type CostingStore, type ModelDetail, type ModelInput, type ModelSummary, type NewModelInput } from './types.js';
@@ -15,12 +16,7 @@ const CLASH = 'This customer already has a costing model starting on that day.';
 export class MssqlCostingStore implements CostingStore {
   constructor(private readonly pool: sql.ConnectionPool) {}
 
-  private async tx<T>(fn: (t: sql.Transaction) => Promise<T>): Promise<T> {
-    const t = new sql.Transaction(this.pool);
-    await t.begin();
-    try { const out = await fn(t); await t.commit(); return out; }
-    catch (e) { try { await t.rollback(); } catch { /* already rolled back */ } throw e; }
-  }
+  private async tx<T>(by: string, fn: (t: sql.Transaction) => Promise<T>): Promise<T> { return transactionAs(this.pool, by, fn); }
   private req(t?: sql.Transaction): sql.Request { return t ? new sql.Request(t) : this.pool.request(); }
   private async audit(t: sql.Transaction, customerId: number, by: string, summary: string): Promise<void> {
     await this.req(t).input('c', sql.BigInt, customerId).input('by', sql.NVarChar(200), by).input('s', sql.NVarChar(1000), summary.slice(0, 1000))
@@ -54,7 +50,7 @@ export class MssqlCostingStore implements CostingStore {
   }
 
   async setMode(customerId: number, mode: CostingMode, by: string): Promise<void> {
-    await this.tx(async (t) => {
+    await this.tx(by, async (t) => {
       const a = (await this.req(t).input('a', sql.Int, customerId).query('SELECT inherits_settings, costing_mode, parent_account_id FROM intellidoc.account WHERE account_id = @a')).recordset[0] as R | undefined;
       if (!a) throw new NotFoundError('Customer not found');
       if (a.inherits_settings) throw new ConflictError('This account takes all its settings from its parent, so it cannot choose its own costing.');
@@ -114,7 +110,7 @@ export class MssqlCostingStore implements CostingStore {
 
   async create(customerId: number, input: NewModelInput, by: string): Promise<number> {
     try {
-      return await this.tx(async (t) => {
+      return await this.tx(by, async (t) => {
         const owner = (await this.req(t).input('a', sql.Int, customerId).query('SELECT account_id FROM intellidoc.account WHERE account_id = @a')).recordset[0];
         if (!owner) throw new NotFoundError('Customer not found');
         let copyName: string | null = null;
@@ -141,7 +137,7 @@ export class MssqlCostingStore implements CostingStore {
 
   async update(id: number, input: ModelInput, by: string): Promise<void> {
     try {
-      await this.tx(async (t) => {
+      await this.tx(by, async (t) => {
         const before = await this.input(id, t);
         if (!before) throw new NotFoundError('Costing model not found');
         const kept = { ...input, postage: input.postage.filter((p) => p.adjustment !== 0) };
@@ -179,7 +175,7 @@ export class MssqlCostingStore implements CostingStore {
   }
 
   async remove(id: number, by: string): Promise<void> {
-    await this.tx(async (t) => {
+    await this.tx(by, async (t) => {
       const m = (await this.req(t).input('m', sql.Int, id).query(`
         SELECT account_id, name FROM intellidoc.costing_model WHERE costing_model_id = @m`)).recordset[0] as R | undefined;
       if (!m) throw new NotFoundError('Costing model not found');

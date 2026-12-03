@@ -35,3 +35,8 @@ The database is changed only by numbered scripts in `db/migrations`, applied in 
 
 ## Indexes
 Every foreign key column has an index that starts with it (migration `0003_fk_indexes.sql`, named `ix_<table>_<column>`); `npm run test:db` fails if a new foreign key is added without one. Building them locks the table, so on a large live database apply a migration like this with the services stopped.
+
+## Who changed what
+Migration `0004_audit_columns_row_version.sql` adds to the tables people edit (account, brand, stock_item, account_envelope, costing_model, postal_rate, paper, envelope_size, insert_size) `created_at`, `created_by`, `updated_at`, `updated_by` and a `row_version`. `job` has `created_at`, and the costing model's rate, envelope and postage rows have `created_at` and `created_by` (they are replaced as a set, and the model row carries the version).
+
+`updated_at` and `updated_by` are set by an `AFTER UPDATE` trigger on each table, so a change made directly in SQL is recorded too. The API names the signed-in user for each transaction (`sp_set_session_context 'actor'`, in `api/src/db/transaction.ts`); anything done without it is attributed to the SQL login. A statement that updates one of these tables with an `OUTPUT` clause must say `OUTPUT ... INTO`, because SQL Server refuses a plain `OUTPUT` on a table with an update trigger. Rows that existed before the migration have `created_by` empty.

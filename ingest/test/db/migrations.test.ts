@@ -31,6 +31,9 @@ FROM sys.indexes i JOIN sys.tables t ON t.object_id = i.object_id WHERE t.schema
 UNION ALL
 SELECT 'view', CAST(v.name COLLATE DATABASE_DEFAULT AS NVARCHAR(400)) COLLATE DATABASE_DEFAULT, CAST(REPLACE(REPLACE(REPLACE(m.definition COLLATE DATABASE_DEFAULT, CHAR(13), ''), CHAR(10), ' '), '  ', ' ') AS NVARCHAR(MAX)) COLLATE DATABASE_DEFAULT FROM sys.views v JOIN sys.sql_modules m ON m.object_id = v.object_id WHERE v.schema_id = SCHEMA_ID(N'intellidoc')
 UNION ALL
+SELECT 'trigger', CAST(OBJECT_NAME(g.parent_id) + '.' + g.name AS NVARCHAR(400)) COLLATE DATABASE_DEFAULT, CAST(REPLACE(REPLACE(REPLACE(m.definition, CHAR(13), ''), CHAR(10), ' '), '  ', ' ') AS NVARCHAR(MAX)) COLLATE DATABASE_DEFAULT
+FROM sys.triggers g JOIN sys.sql_modules m ON m.object_id = g.object_id WHERE g.parent_class = 1 AND OBJECT_SCHEMA_NAME(g.parent_id) = N'intellidoc'
+UNION ALL
 SELECT 'sequence', CAST(s.name COLLATE DATABASE_DEFAULT AS NVARCHAR(400)) COLLATE DATABASE_DEFAULT, CAST(CAST(s.start_value AS VARCHAR(30)) + ',' + CAST(s.increment AS VARCHAR(30)) + ',' + CAST(s.is_cycling AS VARCHAR(5)) + ',' + CAST(s.cache_size AS VARCHAR(10)) AS NVARCHAR(MAX)) COLLATE DATABASE_DEFAULT FROM sys.sequences s WHERE s.schema_id = SCHEMA_ID(N'intellidoc')
 ORDER BY 1, 2`;
 
