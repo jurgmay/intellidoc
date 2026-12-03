@@ -8,30 +8,30 @@ import { adopt, appliedVersions, listMigrations, migrate } from '../../src/mssql
 
 /** Runs against the scratch database named in INTELLIDOC_TEST_DB. It DROPS and recreates the intellidoc schema. */
 const SNAPSHOT = `
-SELECT 'column' AS kind, t.name + '.' + c.name AS item,
-       ty.name + '(' + CAST(c.max_length AS VARCHAR(10)) + ',' + CAST(c.precision AS VARCHAR(10)) + ',' + CAST(c.scale AS VARCHAR(10)) + ')'
+SELECT 'column' AS kind, CAST(t.name COLLATE DATABASE_DEFAULT + '.' + c.name COLLATE DATABASE_DEFAULT AS NVARCHAR(400)) COLLATE DATABASE_DEFAULT AS item,
+       CAST(ty.name COLLATE DATABASE_DEFAULT + '(' + CAST(c.max_length AS VARCHAR(10)) + ',' + CAST(c.precision AS VARCHAR(10)) + ',' + CAST(c.scale AS VARCHAR(10)) + ')'
          + CASE WHEN c.is_nullable = 1 THEN ' NULL' ELSE ' NOT NULL' END + CASE WHEN c.is_identity = 1 THEN ' IDENTITY' ELSE '' END
-         + ' ' + ISNULL(dc.name + '=' + dc.definition, '') + ' ' + ISNULL(cc.definition, '') AS detail
+         + ' ' + ISNULL(dc.name COLLATE DATABASE_DEFAULT + '=' + dc.definition COLLATE DATABASE_DEFAULT, '') + ' ' + ISNULL(cc.definition COLLATE DATABASE_DEFAULT, '') AS NVARCHAR(MAX)) COLLATE DATABASE_DEFAULT AS detail
 FROM sys.tables t JOIN sys.columns c ON c.object_id = t.object_id JOIN sys.types ty ON ty.user_type_id = c.user_type_id
 LEFT JOIN sys.default_constraints dc ON dc.parent_object_id = t.object_id AND dc.parent_column_id = c.column_id
 LEFT JOIN sys.computed_columns cc ON cc.object_id = t.object_id AND cc.column_id = c.column_id
 WHERE t.schema_id = SCHEMA_ID(N'intellidoc')
 UNION ALL
-SELECT 'check', t.name + '.' + k.name, k.definition FROM sys.check_constraints k JOIN sys.tables t ON t.object_id = k.parent_object_id WHERE t.schema_id = SCHEMA_ID(N'intellidoc')
+SELECT 'check', CAST(t.name COLLATE DATABASE_DEFAULT + '.' + k.name COLLATE DATABASE_DEFAULT AS NVARCHAR(400)) COLLATE DATABASE_DEFAULT, CAST(k.definition COLLATE DATABASE_DEFAULT AS NVARCHAR(MAX)) COLLATE DATABASE_DEFAULT FROM sys.check_constraints k JOIN sys.tables t ON t.object_id = k.parent_object_id WHERE t.schema_id = SCHEMA_ID(N'intellidoc')
 UNION ALL
-SELECT 'fk', t.name + '.' + f.name, OBJECT_NAME(f.referenced_object_id) + ' delete=' + f.delete_referential_action_desc + ' update=' + f.update_referential_action_desc
+SELECT 'fk', CAST(t.name COLLATE DATABASE_DEFAULT + '.' + f.name COLLATE DATABASE_DEFAULT AS NVARCHAR(400)) COLLATE DATABASE_DEFAULT, CAST(OBJECT_NAME(f.referenced_object_id) COLLATE DATABASE_DEFAULT + ' delete=' + f.delete_referential_action_desc COLLATE DATABASE_DEFAULT + ' update=' + f.update_referential_action_desc COLLATE DATABASE_DEFAULT AS NVARCHAR(MAX)) COLLATE DATABASE_DEFAULT
 FROM sys.foreign_keys f JOIN sys.tables t ON t.object_id = f.parent_object_id WHERE t.schema_id = SCHEMA_ID(N'intellidoc')
 UNION ALL
-SELECT 'index', t.name + '.' + i.name,
-       CASE WHEN i.is_unique = 1 THEN 'unique ' ELSE '' END + CASE WHEN i.is_primary_key = 1 THEN 'pk ' ELSE '' END + ISNULL(i.filter_definition, '') + ' ' +
-       STUFF((SELECT ',' + c.name + CASE WHEN ic.is_descending_key = 1 THEN ' DESC' WHEN ic.is_included_column = 1 THEN ' INCL' ELSE '' END
+SELECT 'index', CAST(t.name COLLATE DATABASE_DEFAULT + '.' + i.name COLLATE DATABASE_DEFAULT AS NVARCHAR(400)) COLLATE DATABASE_DEFAULT,
+       CAST(CASE WHEN i.is_unique = 1 THEN 'unique ' ELSE '' END + CASE WHEN i.is_primary_key = 1 THEN 'pk ' ELSE '' END + ISNULL(i.filter_definition COLLATE DATABASE_DEFAULT, '') + ' ' +
+       STUFF((SELECT ',' + c.name COLLATE DATABASE_DEFAULT + CASE WHEN ic.is_descending_key = 1 THEN ' DESC' WHEN ic.is_included_column = 1 THEN ' INCL' ELSE '' END
         FROM sys.index_columns ic JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id WHERE ic.object_id = i.object_id AND ic.index_id = i.index_id
-        ORDER BY ic.is_included_column, ic.key_ordinal, ic.index_column_id FOR XML PATH('')), 1, 1, '')
-FROM sys.indexes i JOIN sys.tables t ON t.object_id = i.object_id WHERE t.schema_id = SCHEMA_ID(N'intellidoc') AND i.name IS NOT NULL
+        ORDER BY ic.is_included_column, ic.key_ordinal, ic.index_column_id FOR XML PATH('')), 1, 1, '') AS NVARCHAR(MAX)) COLLATE DATABASE_DEFAULT
+FROM sys.indexes i JOIN sys.tables t ON t.object_id = i.object_id WHERE t.schema_id = SCHEMA_ID(N'intellidoc') AND i.name COLLATE DATABASE_DEFAULT IS NOT NULL
 UNION ALL
-SELECT 'view', v.name, REPLACE(REPLACE(REPLACE(m.definition, CHAR(13), ''), CHAR(10), ' '), '  ', ' ') FROM sys.views v JOIN sys.sql_modules m ON m.object_id = v.object_id WHERE v.schema_id = SCHEMA_ID(N'intellidoc')
+SELECT 'view', CAST(v.name COLLATE DATABASE_DEFAULT AS NVARCHAR(400)) COLLATE DATABASE_DEFAULT, CAST(REPLACE(REPLACE(REPLACE(m.definition COLLATE DATABASE_DEFAULT, CHAR(13), ''), CHAR(10), ' '), '  ', ' ') AS NVARCHAR(MAX)) COLLATE DATABASE_DEFAULT FROM sys.views v JOIN sys.sql_modules m ON m.object_id = v.object_id WHERE v.schema_id = SCHEMA_ID(N'intellidoc')
 UNION ALL
-SELECT 'sequence', s.name, CAST(s.start_value AS VARCHAR(30)) + ',' + CAST(s.increment AS VARCHAR(30)) + ',' + CAST(s.is_cycling AS VARCHAR(5)) + ',' + CAST(s.cache_size AS VARCHAR(10)) FROM sys.sequences s WHERE s.schema_id = SCHEMA_ID(N'intellidoc')
+SELECT 'sequence', CAST(s.name COLLATE DATABASE_DEFAULT AS NVARCHAR(400)) COLLATE DATABASE_DEFAULT, CAST(CAST(s.start_value AS VARCHAR(30)) + ',' + CAST(s.increment AS VARCHAR(30)) + ',' + CAST(s.is_cycling AS VARCHAR(5)) + ',' + CAST(s.cache_size AS VARCHAR(10)) AS NVARCHAR(MAX)) COLLATE DATABASE_DEFAULT FROM sys.sequences s WHERE s.schema_id = SCHEMA_ID(N'intellidoc')
 ORDER BY 1, 2`;
 
 async function snapshot(pool: sql.ConnectionPool): Promise<string[]> {
