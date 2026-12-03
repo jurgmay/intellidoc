@@ -19,6 +19,8 @@ Do this on the server, in an Administrator terminal.
 4. Create the database (in `ingest`, with `INTELLIDOC_DB` set to an account that may create the schema: `npm run db:migrate`, then the reference import; see `db/README.md`) and copy `api/.env.example` to `api/.env` and the matching file to `ingest/.env`, then fill them in: `INTELLIDOC_DB`, `INTELLIDOC_SECRET_KEY`, `WATCH_DIR`, `COMPOSE_OUT_DIR`, `MRDF_OUT_DIR`, the mail server, and the Entra sign-in values (`docs/auth.md`).
 5. In `deploy`: `node service.mjs print` shows what will be installed, then `npm run install-services`. It checks that the `.env` files, `web/dist` and `tsx` are there first, installs both services (start: automatic), sets Windows to restart them a minute after any failure, and starts them.
 
+6. Run the services as the restricted login, not an owner: after `db:migrate`, create it with `db/security/create_login.sql` and put it in both `.env` files. Mark the live database with `npm run db:mark-live` in `ingest`, so no rebuild or test can ever drop it. See `db/README.md`.
+
 Put IIS or nginx in front for https (see `docs/auth.md`), forwarding to `127.0.0.1:3001`.
 
 ### Which account the services run as
@@ -36,4 +38,4 @@ From `deploy` (Administrator terminal), `npm run start-services`, `stop-services
 - If the database is not reachable when the server boots (for example SQL Server is still starting), the programs stop and Windows starts them again a minute later until it is.
 
 ## Not done by the service
-Backups, the https certificate, firewall rules and Entra app registration are set up separately.
+Backups are set up with SQL Server (see `docs/backup-and-restore.md`; `npm run db:backup-status` in `ingest` checks them). The https certificate, firewall rules and Entra app registration are set up separately.

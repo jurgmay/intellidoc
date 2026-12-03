@@ -35,7 +35,7 @@ Behaviour worth knowing:
 
 ### Running the database tests
 
-They run against a REAL scratch database and DROP/recreate the `intellidoc` schema, then load `db/test_seed.sql`.
+They run against a REAL scratch database and DROP/recreate the `intellidoc` schema, then load `db/dev/test_seed.sql`.
 The database name must contain `test`, `scratch` or `tmp`; anything else is refused.
 
 Copy `.env.test.example` to `.env.test` and put the test database's connection string in it (`INTELLIDOC_TEST_DB`), then:

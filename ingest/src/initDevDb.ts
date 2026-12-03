@@ -3,7 +3,7 @@ import { assertScratchDatabase, dropSchema, longTimeout, runScript, schemaExists
 import { migrate } from './mssql/migrate.js';
 
 /**
- * Creates the intellidoc schema plus the TEST reference data (db/test_seed.sql) in a scratch database so the folder
+ * Creates the intellidoc schema plus the TEST reference data (db/dev/test_seed.sql) in a scratch database so the folder
  * watcher can be tried out. Uses INTELLIDOC_DB. The database name must contain test, scratch, tmp or dev.
  *   npm run db:init           create (refuses if intellidoc already exists)
  *   npm run db:reset          (reads .env) drop the intellidoc schema and rebuild it (DESTROYS everything in it)
@@ -23,7 +23,7 @@ try {
   }
   if (!process.exitCode) {
     await migrate(pool);
-    if (testData) await runScript(pool, 'test_seed.sql');
+    if (testData) await runScript(pool, 'dev/test_seed.sql');
     console.log(`Created intellidoc schema${testData ? ' and test reference data' : ' (no test data)'} in "${name}"`);
   }
 } finally { await pool.close(); }

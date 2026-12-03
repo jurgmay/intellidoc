@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
  *   3. give every stock item without a code its unique 5-digit code
  *   4. apply your own Settings from db/local_settings.sql, if that file exists (npm run settings:export writes it)
  *   npm run db:rebuild -- <folder> [--start=10001]       (PowerShell: the -- is swallowed, so just: npm run db:rebuild C:\intellidoc-import)
- * With --no-test-data step 1 leaves out the test accounts, stock and prices (db/test_seed.sql), so only your imported data is there.
+ * With --no-test-data step 1 leaves out the test accounts, stock and prices (db/dev/test_seed.sql), so only your imported data is there.
  *   npm run db:rebuild:real C:\intellidoc-import               (the same, without needing the flag)
  */
 const args = process.argv.slice(2);

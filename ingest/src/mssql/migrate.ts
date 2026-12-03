@@ -76,7 +76,7 @@ export async function migrate(pool: sql.ConnectionPool, opts: MigrateOptions = {
   const all = listMigrations(opts.dir);
   const before = await appliedVersions(pool);
   if (before.length === 0 && await hasTables(pool)) {
-    throw new Error('This database already has IntelliDoc tables but no record of which migrations it has had. If it matches the current schema, run: npm run db:migrate -- --adopt ' + (all.at(-1)?.version ?? 1));
+    throw new Error(`This database already has IntelliDoc tables but no record of which migrations it has had. Run: npm run db:migrate -- --adopt 1 if it was built before migrations existed, or --adopt ${all.at(-1)?.version ?? 1} if it was built from the current intellidoc_core_schema.sql.`);
   }
   const todo = pending(all, before);
   if (opts.dryRun) { for (const m of todo) log(`Would apply ${m.file}`); return todo.map((m) => m.version); }
