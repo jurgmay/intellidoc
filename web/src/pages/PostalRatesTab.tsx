@@ -78,8 +78,8 @@ function RateDialog({ d, today, onClose, onDone }: { d: Extract<Dialog, { kind: 
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement>) => { const v = e.currentTarget.value; setF((x) => ({ ...x, [k]: v })); };
   const save = async () => {
     const body: RateInput = { minWeightG: asNumber(f.min), maxWeightG: asNumber(f.max), validFrom: f.from, validTo: orNull(f.to), cost: f.cost, sellPrice: f.sell };
-    const res = await run(() => (r ? saveRate(r.id, body) : createRate(d.service.id, body)), r ? 'Price saved' : 'Price added');
-    if (res.ok) onDone(); else { setErr(res.fieldErrors ?? {}); setMsg(res.fieldErrors ? null : res.message ?? null); }
+    const res = await run(() => (r ? saveRate(r.id, { ...body, rowVersion: r.rowVersion }) : createRate(d.service.id, body)), r ? 'Price saved' : 'Price added');
+    if (res.ok || res.stale) onDone(); else { setErr(res.fieldErrors ?? {}); setMsg(res.fieldErrors ? null : res.message ?? null); }
   };
   return (
     <Modal opened onClose={onClose} title={r ? `Edit ${bandLabel(r)}` : `New weight band for ${d.service.name}`}>

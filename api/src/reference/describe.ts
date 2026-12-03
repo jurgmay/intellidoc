@@ -2,7 +2,7 @@ import type { FormatInput, FormatView, PaperInput, PaperView } from './types.js'
 
 const show = (v: number | string | null): string => (v === null || v === '' ? 'not set' : String(v));
 
-export function describePaperChange(old: PaperView, next: PaperInput): string | null {
+export function describePaperChange(old: Omit<PaperView, 'rowVersion'>, next: PaperInput): string | null {
   const parts: string[] = [];
   if (old.batchName !== next.batchName) parts.push(`batch name ${show(old.batchName)} -> ${show(next.batchName)}`);
   if ((old.paperCode ?? '') !== (next.paperCode ?? '')) parts.push(`paper code ${show(old.paperCode)} -> ${show(next.paperCode)}`);

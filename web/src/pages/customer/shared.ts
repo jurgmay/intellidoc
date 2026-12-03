@@ -12,7 +12,8 @@ export interface TabProps {
   patchDetails: (patch: Partial<DetailsInput>) => Promise<void>;
 }
 
-export interface RunResult { ok: boolean; fieldErrors?: Record<string, string>; message?: string }
+/** stale: someone else changed the row since this screen read it, so the form should close and the page reload. */
+export interface RunResult { ok: boolean; stale?: boolean; fieldErrors?: Record<string, string>; message?: string }
 
 /** Runs a save, shows a success or error notification, and hands back the field errors for the form to show. */
 export async function run(action: () => Promise<unknown>, success: string): Promise<RunResult> {
@@ -23,7 +24,7 @@ export async function run(action: () => Promise<unknown>, success: string): Prom
   } catch (e) {
     const err = e as Error;
     notifications.show({ color: 'red', title: 'Not saved', message: err.message });
-    return { ok: false, fieldErrors: e instanceof ApiError ? e.fieldErrors : undefined, message: err.message };
+    return { ok: false, stale: e instanceof ApiError && e.status === 409 && /Someone else has changed/.test(err.message), fieldErrors: e instanceof ApiError ? e.fieldErrors : undefined, message: err.message };
   }
 }
 

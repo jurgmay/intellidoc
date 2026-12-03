@@ -98,7 +98,7 @@ describe('planning an import', () => {
       await store.createRate(svcId, { minWeightG: 0, maxWeightG: 100, validFrom: '2028-01-01', validTo: null, cost: 1, sellPrice: 1 }, 't').catch(() => undefined);
       // the open-ended row above is refused (it overlaps), so end the first row and add the later one
       const first = (await store.overview()).providers[0]!.services[0]!.rates[0]!;
-      await store.updateRate(first.id, { minWeightG: 0, maxWeightG: 100, validFrom: first.validFrom, validTo: '2027-12-31', cost: 0.5, sellPrice: 0.6 }, 't');
+      await store.updateRate(first.id, { rowVersion: (await store.overview()).providers.flatMap((p) => p.services).flatMap((s) => s.rates).find((r) => r.id === first.id)!.rowVersion, minWeightG: 0, maxWeightG: 100, validFrom: first.validFrom, validTo: '2027-12-31', cost: 0.5, sellPrice: 0.6 }, 't');
       await store.createRate(svcId, { minWeightG: 0, maxWeightG: 100, validFrom: '2028-01-01', validTo: null, cost: 1, sellPrice: 1 }, 't');
       const p = await plan(row(0.9, 0.9), '2027-06-01');
       expect(p.bands[0]!.action).toBe('blocked');

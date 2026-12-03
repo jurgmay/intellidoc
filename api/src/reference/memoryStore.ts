@@ -1,11 +1,12 @@
 import { ConflictError, NotFoundError } from '../errors.js';
+import { MemoryVersions, parseRowVersion } from '../db/rowVersion.js';
 import * as D from './describe.js';
 import { checkFormatLimits, paperInUse } from './rules.js';
 import type { InsertSizeInput, InsertSizeView, FormatInput, FormatView, HistoryEntry, PaperInput, PaperView, ReferenceStore } from './types.js';
 
 /** In-memory store for tests and the stub server. */
 export class MemoryReferenceStore implements ReferenceStore {
-  paperRows: PaperView[] = [
+  paperRows: Omit<PaperView, 'rowVersion'>[] = [
     { id: 1, name: 'A4 White', batchName: 'A4 WHITE', paperCode: null, usedBy: 3 },
     { id: 2, name: 'A4 Plain', batchName: 'A4 PLAIN', paperCode: null, usedBy: 0 },
   ];
@@ -15,17 +16,18 @@ export class MemoryReferenceStore implements ReferenceStore {
     { id: 3, name: 'Small Parcel', rank: 3, maxWeightG: 2000, maxThicknessMm: 160, maxSheets: null, maxLengthMm: 450, maxWidthMm: 350, usedBy: 0 },
   ];
   names = ['THEOCCUPIER', 'THERESIDENT'];
-  sizeRows: InsertSizeView[] = [{ id: 1, name: 'A4', widthMm: 210, heightMm: 297, usedBy: 2 }, { id: 2, name: 'DL', widthMm: null, heightMm: null, usedBy: 0 }];
+  sizeRows: Omit<InsertSizeView, 'rowVersion'>[] = [{ id: 1, name: 'A4', widthMm: 210, heightMm: 297, usedBy: 2 }, { id: 2, name: 'DL', widthMm: null, heightMm: null, usedBy: 0 }];
   log: HistoryEntry[] = [];
   private next = 1;
   now = (): string => new Date().toISOString();
   private note(by: string, summary: string): void { this.log.push({ id: this.next++, changedAt: this.now(), changedBy: by, summary }); }
 
-  async papers(): Promise<PaperView[]> { return this.paperRows.map((p) => ({ ...p })).sort((a, b) => a.name.localeCompare(b.name)); }
-  private paper(id: number): PaperView { const p = this.paperRows.find((x) => x.id === id); if (!p) throw new NotFoundError('Paper not found'); return p; }
+  private readonly v = new MemoryVersions();
+  async papers(): Promise<PaperView[]> { return this.paperRows.map((p) => ({ ...p, rowVersion: this.v.token('paper', p.id) })).sort((a, b) => a.name.localeCompare(b.name)); }
+  private paper(id: number): Omit<PaperView, 'rowVersion'> { const p = this.paperRows.find((x) => x.id === id); if (!p) throw new NotFoundError('Paper not found'); return p; }
   async updatePaper(id: number, input: PaperInput, by: string): Promise<void> {
-    const p = this.paper(id); const line = D.describePaperChange(p, input);
-    p.batchName = input.batchName; p.paperCode = input.paperCode;
+    const p = this.paper(id); this.v.check('paper', id, parseRowVersion(input.rowVersion)); const line = D.describePaperChange(p, input);
+    p.batchName = input.batchName; p.paperCode = input.paperCode; this.v.bump('paper', id);
     if (line) this.note(by, line);
   }
   async deletePaper(id: number, by: string): Promise<void> {
@@ -43,16 +45,17 @@ export class MemoryReferenceStore implements ReferenceStore {
     if (line) this.note(by, line);
   }
 
-  async insertSizes(): Promise<InsertSizeView[]> { return this.sizeRows.map((z) => ({ ...z })).sort((a, b) => a.name.localeCompare(b.name)); }
+  async insertSizes(): Promise<InsertSizeView[]> { return this.sizeRows.map((z) => ({ ...z, rowVersion: this.v.token('insert_size', z.id) })).sort((a, b) => a.name.localeCompare(b.name)); }
   async addInsertSize(name: string, by: string): Promise<InsertSizeView> {
     if (this.sizeRows.some((z) => z.name.toLowerCase() === name.toLowerCase())) throw new ConflictError(`${name} is already on the list.`);
     const z = { id: Math.max(0, ...this.sizeRows.map((x) => x.id)) + 1, name, widthMm: null, heightMm: null, usedBy: 0 };
-    this.sizeRows.push(z); this.note(by, D.describeInsertSizeAdded(name)); return { ...z };
+    this.sizeRows.push(z); this.note(by, D.describeInsertSizeAdded(name)); return { ...z, rowVersion: this.v.token('insert_size', z.id) };
   }
   async updateInsertSize(id: number, input: InsertSizeInput, by: string): Promise<void> {
     const z = this.sizeRows.find((x) => x.id === id); if (!z) throw new NotFoundError('Size not found');
+    this.v.check('insert_size', id, parseRowVersion(input.rowVersion));
     const line = D.describeInsertSizeChange(z, input);
-    z.widthMm = input.widthMm; z.heightMm = input.heightMm;
+    z.widthMm = input.widthMm; z.heightMm = input.heightMm; this.v.bump('insert_size', id);
     if (line) this.note(by, line);
   }
   async deleteInsertSize(id: number, by: string): Promise<void> {

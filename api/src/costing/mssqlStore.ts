@@ -1,4 +1,5 @@
 import sql from 'mssql';
+import { assertCurrent, parseRowVersion, rowVersionToken } from '../db/rowVersion.js';
 import { transactionAs } from '../db/transaction.js';
 import { ConflictError, NotFoundError, ValidationError } from '../errors.js';
 import { describeCostingMode, describeModelChange, describeModelCreated, describeModelRemoved } from './describe.js';
@@ -82,7 +83,7 @@ export class MssqlCostingStore implements CostingStore {
     const cur = await this.input(id);
     if (!cur) throw new NotFoundError('Costing model not found');
     const meta = (await this.pool.request().input('m', sql.Int, id).query(`
-      SELECT m.copied_from_id, c.name AS copied_name, (SELECT COUNT(*) FROM intellidoc.mailpiece AS p WHERE p.costing_model_id = m.costing_model_id) AS used
+      SELECT m.row_version, m.copied_from_id, c.name AS copied_name, (SELECT COUNT(*) FROM intellidoc.mailpiece AS p WHERE p.costing_model_id = m.costing_model_id) AS used
       FROM intellidoc.costing_model AS m LEFT JOIN intellidoc.costing_model AS c ON c.costing_model_id = m.copied_from_id WHERE m.costing_model_id = @m`)).recordset[0] as R;
     const envs = (await this.pool.request().input('m', sql.Int, id).query(`
       SELECT e.stock_item_id, s.stock_code, s.description, z.code AS size, e.cost, e.sell_price, e.adjustment
@@ -101,7 +102,7 @@ export class MssqlCostingStore implements CostingStore {
     const ch = new Map(cur.detail.charges.map((c) => [c.code, c]));
     return {
       id, name: cur.detail.name, validFrom: cur.detail.validFrom, validTo: cur.detail.validTo, isActive: cur.detail.isActive, mailpieceCount: meta.used,
-      customerId: cur.customerId, comments: cur.detail.comments, copiedFrom: meta.copied_from_id ? { id: meta.copied_from_id, name: meta.copied_name } : null,
+      rowVersion: rowVersionToken(meta.row_version), customerId: cur.customerId, comments: cur.detail.comments, copiedFrom: meta.copied_from_id ? { id: meta.copied_from_id, name: meta.copied_name } : null,
       charges: CHARGES.map((c) => ({ code: c.code, label: c.label, group: c.group, cost: ch.get(c.code)?.cost ?? 0, sellPrice: ch.get(c.code)?.sellPrice ?? 0, adjustment: ch.get(c.code)?.adjustment ?? 0 })),
       envelopes: envs.map((r) => ({ stockItemId: r.stock_item_id, stockCode: r.stock_code, description: r.description, size: r.size, cost: num(r.cost), sellPrice: num(r.sell_price), adjustment: num(r.adjustment) })),
       postage: rates.map((r) => ({ postalRateId: r.postal_rate_id, label: rateLabel(r), format: r.format, suggestedCost: r.cost === null ? null : num(r.cost), suggestedSell: r.sell_price === null ? null : num(r.sell_price), adjustment: num(r.adjustment) })),
@@ -137,7 +138,9 @@ export class MssqlCostingStore implements CostingStore {
 
   async update(id: number, input: ModelInput, by: string): Promise<void> {
     try {
+      const rowVersion = parseRowVersion(input.rowVersion);
       await this.tx(by, async (t) => {
+        await assertCurrent(t, 'costing_model', 'costing_model_id', id, rowVersion, 'Costing model');
         const before = await this.input(id, t);
         if (!before) throw new NotFoundError('Costing model not found');
         const kept = { ...input, postage: input.postage.filter((p) => p.adjustment !== 0) };

@@ -3,7 +3,7 @@ import type { ImportPlan } from './importPlan.js';
 export interface FormatRef { id: number; name: string }
 export type RateStatus = 'current' | 'planned' | 'ended';
 export interface RateView {
-  id: number; minWeightG: number; maxWeightG: number; validFrom: string; validTo: string | null; cost: number | null; sellPrice: number | null;
+  id: number; /** Sent back with the save; the save is refused if the row has changed since. */ rowVersion: string; minWeightG: number; maxWeightG: number; validFrom: string; validTo: string | null; cost: number | null; sellPrice: number | null;
   /** Envelope settings, priced mailpieces and customer adjustments that use this row. A row that is used cannot be deleted or have its weights changed. */
   usedBy: number;
   status: RateStatus;
@@ -16,7 +16,7 @@ export interface PostalOverview { today: string; formats: FormatRef[]; providers
 export interface HistoryEntry { id: number; changedAt: string; changedBy: string; summary: string }
 
 export interface ServiceInput { formatId: number; name: string; serviceCode: string | null; isSignedFor: boolean; isTracked: boolean; isRecorded: boolean }
-export interface RateInput { minWeightG: number; maxWeightG: number; validFrom: string; validTo: string | null; cost: number | null; sellPrice: number | null }
+export interface RateInput { rowVersion?: string; minWeightG: number; maxWeightG: number; validFrom: string; validTo: string | null; cost: number | null; sellPrice: number | null }
 export interface PriceChangeInput { effectiveFrom: string; changes: { rateId: number; cost: number | null; sellPrice: number | null }[] }
 
 export interface ImportResult { newProviders: number; newServices: number; newBands: number; changedBands: number; updatedBands: number; unchangedBands: number }

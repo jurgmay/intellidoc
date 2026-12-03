@@ -14,22 +14,24 @@ export type SettingKey = 'envelopes' | 'brands' | 'matching' | 'sequence' | 'ema
 export type Modes = Record<SettingKey, InheritMode>;
 export interface ParentView { id: number; code: string; name: string }
 export interface ChildView { id: number; code: string; name: string; isDeleted: boolean }
-export interface AccountView { id: number; code: string; name: string; isDeleted: boolean }
-export interface BrandView { id: number; name: string; usage: number }
+/** rowVersion is what the screen last read; it goes back with a save, and the save is refused if someone else changed the row since. */
+export interface AccountView { id: number; rowVersion: string; code: string; name: string; isDeleted: boolean }
+export interface BrandView { id: number; rowVersion: string; name: string; usage: number }
 export interface EnvelopeView {
-  id: number; brandId: number | null; brandName: string | null; deliveryBand: string; postalRateId: number; rateLabel: string;
+  id: number; rowVersion: string; brandId: number | null; brandName: string | null; deliveryBand: string; postalRateId: number; rateLabel: string;
   stockItemId: number; stockCode: string | null; stockDescription: string; reference: string | null; externalName: string | null; isOversticker: boolean;
 }
 export interface InheritedEnvelopeView extends EnvelopeView { from: ParentView }
 /** An insert (leaflet, reply envelope, brochure ...). Margin is sell price less cost, worked out by the API. */
 export interface InsertView {
-  id: number; stockCode: string | null; brandId: number | null; brandName: string | null; reference: string | null; description: string; hpodGuid: string | null;
+  id: number; rowVersion: string; stockCode: string | null; brandId: number | null; brandName: string | null; reference: string | null; description: string; hpodGuid: string | null;
   insertSizeId: number | null; sizeName: string | null; widthMm: number | null; heightMm: number | null; thicknessMm: number; weightG: number;
   isChargeable: boolean; costPrice: number | null; sellPrice: number | null; margin: number | null;
   linkedIds: number[]; parent: { id: number; stockCode: string | null; description: string } | null;
 }
 export interface InheritedInsertView extends InsertView { from: ParentView }
 export interface InsertInput {
+  rowVersion?: string;
   stockCode: string; brandId: number | null; reference: string | null; description: string; hpodGuid: string | null; insertSizeId: number | null;
   widthMm: number | null; heightMm: number | null; thicknessMm: number; weightG: number; isChargeable: boolean; costPrice: number | null; sellPrice: number | null; linkedIds: number[];
 }
@@ -53,15 +55,16 @@ export const COLOUR_MODE_LABELS: Record<ColourMode, string> = {
   FIRST_MAILPIECE_PAGE: 'First page of each mailpiece in colour, the rest mono', ALL_MONO: 'All mono',
 };
 export interface CustomerDetail {
-  id: number; code: string; name: string; misJobNumber: string | null; pendingJobNumber: string | null; pendingFrom: string | null; jobNumberRolloverDay: number; returnAddress: string | null; archiveCustomerTag: string | null; archiveProviderTag: string | null; archiveDirectoryTag: string | null; logo1: string | null; logo2: string | null; colourMode: ColourMode;
+  id: number; rowVersion: string; code: string; name: string; misJobNumber: string | null; pendingJobNumber: string | null; pendingFrom: string | null; jobNumberRolloverDay: number; returnAddress: string | null; archiveCustomerTag: string | null; archiveProviderTag: string | null; archiveDirectoryTag: string | null; logo1: string | null; logo2: string | null; colourMode: ColourMode;
   flags: Record<FlagKey, boolean>; batchingKey: string | null; packSequenceKey: string | null;
   parent: ParentView | null; children: ChildView[];
   /** null = the customer itself. */
   invoicing: ParentView | null; invoicingOptions: ParentView[];
   accounts: AccountView[]; brands: BrandView[]; envelopes: EnvelopeView[]; inserts: InsertView[]; inheritedInserts: InheritedInsertView[]; modes: Modes; inheritedEnvelopes: InheritedEnvelopeView[]; matchRules: MatchRule[]; sequenceRules: SequenceRule[]; emails: string[]; inherited: InheritedSettings;
 }
-export type DetailsInput = Pick<CustomerDetail, 'code' | 'name' | 'misJobNumber' | 'pendingJobNumber' | 'jobNumberRolloverDay' | 'returnAddress' | 'archiveCustomerTag' | 'archiveProviderTag' | 'archiveDirectoryTag' | 'logo1' | 'logo2' | 'colourMode' | 'flags' | 'batchingKey' | 'packSequenceKey'> & { parentId: number | null; invoicingAccountId: number | null };
+export type DetailsInput = Pick<CustomerDetail, 'rowVersion' | 'code' | 'name' | 'misJobNumber' | 'pendingJobNumber' | 'jobNumberRolloverDay' | 'returnAddress' | 'archiveCustomerTag' | 'archiveProviderTag' | 'archiveDirectoryTag' | 'logo1' | 'logo2' | 'colourMode' | 'flags' | 'batchingKey' | 'packSequenceKey'> & { parentId: number | null; invoicingAccountId: number | null };
 export interface EnvelopeInput {
+  rowVersion?: string;
   brandId: number | null; deliveryBand: string; postalRateId: number; stockItemId: number; reference: string | null; externalName: string | null; isOversticker: boolean;
 }
 export interface Lookups {
@@ -81,11 +84,11 @@ export const saveDetails = (id: number, body: DetailsInput): Promise<CustomerDet
 export const getHistory = (id: number): Promise<{ rows: HistoryRow[] }> => api(`/api/customers/${id}/history?limit=100`);
 
 export const addAccount = (id: number, code: string, name: string) => api(`/api/customers/${id}/accounts`, { method: 'POST', body: { code, name } });
-export const updateAccount = (id: number, code: string, name: string, isDeleted: boolean) => api(`/api/accounts/${id}`, { method: 'PUT', body: { code, name, isDeleted } });
+export const updateAccount = (id: number, code: string, name: string, isDeleted: boolean, rowVersion: string) => api(`/api/accounts/${id}`, { method: 'PUT', body: { code, name, isDeleted, rowVersion } });
 export const makeSubAccount = (id: number) => api(`/api/customers/${id}/make-sub-account`, { method: 'POST' });
 export const makeCustomer = (accountId: number) => api(`/api/accounts/${accountId}/make-customer`, { method: 'POST' });
 export const addBrand = (id: number, name: string) => api(`/api/customers/${id}/brands`, { method: 'POST', body: { name } });
-export const renameBrand = (id: number, name: string) => api(`/api/brands/${id}`, { method: 'PUT', body: { name } });
+export const renameBrand = (id: number, name: string, rowVersion: string) => api(`/api/brands/${id}`, { method: 'PUT', body: { name, rowVersion } });
 export const deleteBrand = (id: number) => api(`/api/brands/${id}`, { method: 'DELETE' });
 export const addEnvelope = (id: number, body: EnvelopeInput) => api(`/api/customers/${id}/envelopes`, { method: 'POST', body });
 export const updateEnvelope = (id: number, body: EnvelopeInput) => api(`/api/envelopes/${id}`, { method: 'PUT', body });

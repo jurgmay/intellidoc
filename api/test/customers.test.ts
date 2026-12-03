@@ -10,6 +10,8 @@ import { MemoryPostalStore } from '../src/postal/memoryStore.js';
 import { MemoryCostingStore } from '../src/costing/memoryStore.js';
 import { FLAGS } from '../src/customers/types.js';
 import { MemorySettingsStore } from '../src/settings/store.js';
+import { putVersioned } from './currentVersion.js';
+import { currentVersion } from './currentVersion.js';
 
 let app: FastifyInstance;
 let store: MemoryCustomerStore;
@@ -25,7 +27,7 @@ beforeEach(async () => {
   app = await buildApp({ settings: new MemorySettingsStore(), customers: store, costing: new MemoryCostingStore(), postal: new MemoryPostalStore(), reprice: new MemoryRepriceStore(), recipients: new MemoryRecipientStore(), reports: new MemoryReportStore(), reference: new MemoryReferenceStore() });
 });
 
-const call = (method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, payload?: unknown) => app.inject({ method, url, payload: payload as object });
+const call = (method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, payload?: unknown) => (method === 'PUT' ? putVersioned(app, url, payload) : app.inject({ method, url, payload: payload as object }));
 
 describe('list and search', () => {
   it('lists customers by name and searches code, name and job number', async () => {
@@ -226,7 +228,7 @@ describe('accounts', () => {
     const id = add.json().id;
     expect((await call('PUT', `/api/accounts/${id}`, { code: 'ACME-2', name: 'Renamed', isDeleted: false })).statusCode).toBe(204);
     expect((await call('PUT', `/api/accounts/${id}`, { code: 'ACME-2', name: 'Renamed', isDeleted: true })).statusCode).toBe(204);
-    expect((await call('GET', `/api/customers/${acme}`)).json().accounts).toEqual([{ id, code: 'ACME-2', name: 'Renamed', isDeleted: true }]);
+    expect((await call('GET', `/api/customers/${acme}`)).json().accounts).toEqual([{ id, code: 'ACME-2', name: 'Renamed', isDeleted: true, rowVersion: expect.stringMatching(/^0x[0-9A-F]{16}$/) }]);
   });
 });
 
@@ -235,7 +237,7 @@ describe('brands', () => {
     const id = (await call('POST', `/api/customers/${acme}/brands`, { name: 'Home' })).json().id;
     expect((await call('POST', `/api/customers/${acme}/brands`, { name: 'home' })).statusCode).toBe(409);
     expect((await call('PUT', `/api/brands/${id}`, { name: 'Business' })).statusCode).toBe(204);
-    expect((await call('GET', `/api/customers/${acme}`)).json().brands).toEqual([{ id, name: 'Business', usage: 0 }]);
+    expect((await call('GET', `/api/customers/${acme}`)).json().brands).toEqual([{ id, name: 'Business', usage: 0, rowVersion: expect.stringMatching(/^0x[0-9A-F]{16}$/) }]);
   });
   it('will not delete a brand that an envelope uses, and deletes it once that is removed', async () => {
     const b = (await call('POST', `/api/customers/${acme}/brands`, { name: 'Home' })).json().id;
@@ -619,5 +621,36 @@ describe('inserts', () => {
     expect(d.inheritedInserts.map((i: { stockCode: string; from: { code: string } }) => `${i.stockCode} from ${i.from.code}`)).toEqual(['PARENT1 from ACME']);
     await call('PUT', `/api/customers/${child}/inheritance`, { setting: 'inserts', mode: 'OWN' });
     expect((await detail(child)).inheritedInserts).toEqual([]);
+  });
+});
+
+describe('two people editing the same thing', () => {
+  it('refuses a save made against an older version, or with none, for every kind of record', async () => {
+    const brand = (await call('POST', `/api/customers/${acme}/brands`, { name: 'Home' })).json().id;
+    const sub = (await call('POST', `/api/customers/${acme}/accounts`, { code: 'ACME-2', name: 'Two' })).json().id;
+    const envelope = (await call('POST', `/api/customers/${acme}/envelopes`, env())).json().id;
+    const leaflet = { stockCode: 'WH5001', brandId: null, reference: null, description: 'Spring leaflet', hpodGuid: null, insertSizeId: 1, widthMm: 210, heightMm: 297, thicknessMm: 0.1, weightG: 5, isChargeable: true, costPrice: 0.04, sellPrice: 0.1, linkedIds: [] };
+    const insert = (await call('POST', `/api/customers/${acme}/inserts`, leaflet)).json().id;
+    const cases: [string, Record<string, unknown>][] = [
+      [`/api/customers/${acme}`, details({ name: 'Acme 2' })],
+      [`/api/brands/${brand}`, { name: 'Home 2' }],
+      [`/api/accounts/${sub}`, { code: 'ACME-2', name: 'Two b', isDeleted: false }],
+      [`/api/envelopes/${envelope}`, env({ reference: 'Z' })],
+      [`/api/inserts/${insert}`, { ...leaflet, description: 'Summer leaflet' }],
+    ];
+    for (const [url, payload] of cases) {
+      const v1 = await currentVersion(app, url);
+      const ok = await app.inject({ method: 'PUT', url, payload: { ...payload, rowVersion: v1 } });
+      expect(ok.statusCode, url).toBeLessThan(300);
+      expect(await currentVersion(app, url), url).not.toBe(v1);
+      const stale = await app.inject({ method: 'PUT', url, payload: { ...payload, rowVersion: v1 } });
+      expect(stale.statusCode, url).toBe(409);
+      expect(stale.json().error, url).toMatch(/Someone else has changed this/);
+      const missing = await app.inject({ method: 'PUT', url, payload });
+      expect(missing.statusCode, url).toBe(422);
+      expect(missing.json().errors.rowVersion, url).toBeTruthy();
+      const malformed = await app.inject({ method: 'PUT', url, payload: { ...payload, rowVersion: 'abc' } });
+      expect(malformed.statusCode, url).toBe(422);
+    }
   });
 });

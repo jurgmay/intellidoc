@@ -53,8 +53,8 @@ function PaperDialog({ paper, onClose, onDone }: { paper: PaperRow; onClose: () 
   const [batchName, setBatchName] = useState(paper.batchName); const [code, setCode] = useState(paper.paperCode ?? '');
   const [err, setErr] = useState<Record<string, string>>({}); const [msg, setMsg] = useState<string | null>(null);
   const save = async () => {
-    const res = await run(() => savePaper(paper.id, { batchName, paperCode: orNull(code) }), 'Paper saved');
-    if (res.ok) onDone(); else { setErr(res.fieldErrors ?? {}); setMsg(res.fieldErrors ? null : res.message ?? null); }
+    const res = await run(() => savePaper(paper.id, { batchName, paperCode: orNull(code), rowVersion: paper.rowVersion }), 'Paper saved');
+    if (res.ok || res.stale) onDone(); else { setErr(res.fieldErrors ?? {}); setMsg(res.fieldErrors ? null : res.message ?? null); }
   };
   return (
     <Modal opened onClose={onClose} title={`Edit ${paper.name}`}>
@@ -182,8 +182,8 @@ function EditInsertSize({ size, onClose, onSaved }: { size: InsertSize; onClose:
   const [errors, setErrors] = useState<Record<string, string>>({}); const [msg, setMsg] = useState<string | null>(null);
   const num = (v: number | string): number | null => (v === '' ? null : Number(v));
   const save = async () => {
-    const res = await run(() => updateInsertSize(size.id, num(w), num(h)), 'Saved');
-    if (res.ok) onSaved(); else { setErrors(res.fieldErrors ?? {}); setMsg(res.fieldErrors ? null : res.message ?? 'Could not save'); }
+    const res = await run(() => updateInsertSize(size.id, num(w), num(h), size.rowVersion), 'Saved');
+    if (res.ok || res.stale) onSaved(); else { setErrors(res.fieldErrors ?? {}); setMsg(res.fieldErrors ? null : res.message ?? 'Could not save'); }
   };
   return (
     <Modal opened onClose={onClose} title={`Edit size ${size.name}`}>

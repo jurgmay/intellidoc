@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { parseRowVersion } from '../db/rowVersion.js';
 import { NotFoundError } from '../errors.js';
 import { userOf } from '../settings/routes.js';
 import type { ReferenceStore } from './types.js';
@@ -14,7 +15,7 @@ function idOf(raw: string): number {
 
 export function referenceRoutes(app: FastifyInstance, store: ReferenceStore): void {
   app.get('/api/reference/papers', async () => ({ papers: await store.papers() }));
-  app.put<{ Params: IdParams }>('/api/reference/papers/:id', async (req, reply) => { await store.updatePaper(idOf(req.params.id), parsePaper(req.body as Body), userOf(req)); return reply.code(204).send(); });
+  app.put<{ Params: IdParams }>('/api/reference/papers/:id', async (req, reply) => { await store.updatePaper(idOf(req.params.id), { ...parsePaper(req.body as Body), rowVersion: parseRowVersion((req.body as Body)?.['rowVersion']) }, userOf(req)); return reply.code(204).send(); });
   app.delete<{ Params: IdParams }>('/api/reference/papers/:id', async (req, reply) => { await store.deletePaper(idOf(req.params.id), userOf(req)); return reply.code(204).send(); });
 
   app.get('/api/reference/postal-formats', async () => ({ formats: await store.formats() }));
@@ -26,7 +27,7 @@ export function referenceRoutes(app: FastifyInstance, store: ReferenceStore): vo
 
   app.get('/api/reference/insert-sizes', async () => ({ sizes: await store.insertSizes() }));
   app.post('/api/reference/insert-sizes', async (req, reply) => reply.code(201).send(await store.addInsertSize(parseInsertSize(req.body as Body), userOf(req))));
-  app.put<{ Params: IdParams }>('/api/reference/insert-sizes/:id', async (req, reply) => { await store.updateInsertSize(idOf(req.params.id), parseInsertSizeDims(req.body as Body), userOf(req)); return reply.code(204).send(); });
+  app.put<{ Params: IdParams }>('/api/reference/insert-sizes/:id', async (req, reply) => { await store.updateInsertSize(idOf(req.params.id), { ...parseInsertSizeDims(req.body as Body), rowVersion: parseRowVersion((req.body as Body)?.['rowVersion']) }, userOf(req)); return reply.code(204).send(); });
   app.delete<{ Params: IdParams }>('/api/reference/insert-sizes/:id', async (req, reply) => { await store.deleteInsertSize(idOf(req.params.id), userOf(req)); return reply.code(204).send(); });
 
   app.get('/api/reference/history', async (req) => {

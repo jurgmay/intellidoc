@@ -47,10 +47,14 @@ export interface ChargeValue { code: ChargeCode; label: string; group: string; c
 export interface EnvelopePrice { stockItemId: number; stockCode: string | null; description: string; size: string | null; cost: number; sellPrice: number; adjustment: number }
 export interface PostagePrice { postalRateId: number; label: string; format: string; suggestedCost: number | null; suggestedSell: number | null; adjustment: number }
 export interface ModelDetail extends ModelSummary {
+  /** Sent back with the save; the save is refused if the model has been changed since. */
+  rowVersion: string;
   customerId: number; comments: string | null; copiedFrom: { id: number; name: string } | null;
   charges: ChargeValue[]; envelopes: EnvelopePrice[]; postage: PostagePrice[];
 }
 export interface ModelInput {
+  /** Required when saving an existing model (the API refuses a save without it). */
+  rowVersion?: string;
   name: string; validFrom: string | null; validTo: string | null; isActive: boolean; comments: string | null;
   charges: { code: ChargeCode; cost: number; sellPrice: number; adjustment: number }[];
   envelopes: { stockItemId: number; cost: number; sellPrice: number; adjustment: number }[];

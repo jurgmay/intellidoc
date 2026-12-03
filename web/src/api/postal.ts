@@ -2,12 +2,12 @@ import { api, ApiError } from './client';
 import { signInAgain } from './signIn';
 
 export type RateStatus = 'current' | 'planned' | 'ended';
-export interface PostalRate { id: number; minWeightG: number; maxWeightG: number; validFrom: string; validTo: string | null; cost: number | null; sellPrice: number | null; usedBy: number; status: RateStatus }
+export interface PostalRate { id: number; rowVersion: string; minWeightG: number; maxWeightG: number; validFrom: string; validTo: string | null; cost: number | null; sellPrice: number | null; usedBy: number; status: RateStatus }
 export interface PostalService { id: number; name: string; formatId: number; formatName: string; serviceCode: string | null; isSignedFor: boolean; isTracked: boolean; isRecorded: boolean; rates: PostalRate[] }
 export interface PostalProvider { id: number; name: string; services: PostalService[] }
 export interface PostalOverview { today: string; formats: { id: number; name: string }[]; providers: PostalProvider[] }
 export interface ServiceInput { formatId: number; name: string; serviceCode: string | null; isSignedFor: boolean; isTracked: boolean; isRecorded: boolean }
-export interface RateInput { minWeightG: number; maxWeightG: number; validFrom: string; validTo: string | null; cost: number | null; sellPrice: number | null }
+export interface RateInput { rowVersion?: string; minWeightG: number; maxWeightG: number; validFrom: string; validTo: string | null; cost: number | null; sellPrice: number | null }
 export interface PriceChangeInput { effectiveFrom: string; changes: { rateId: number; cost: number | null; sellPrice: number | null }[] }
 export interface PostalHistoryRow { id: number; changedAt: string; changedBy: string; summary: string }
 

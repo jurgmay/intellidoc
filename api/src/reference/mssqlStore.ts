@@ -1,4 +1,5 @@
 import sql from 'mssql';
+import { assertCurrent, parseRowVersion, rowVersionToken } from '../db/rowVersion.js';
 import { transactionAs } from '../db/transaction.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import * as D from './describe.js';
@@ -23,13 +24,15 @@ export class MssqlReferenceStore implements ReferenceStore {
     const req = t ? new sql.Request(t) : this.pool.request();
     if (id !== undefined) req.input('i', sql.Int, id);
     const rows = (await req.query(`
-      SELECT p.paper_id, p.name, p.batch_name, p.paper_code, (SELECT COUNT(*) FROM intellidoc.option_set AS o WHERE o.paper_id = p.paper_id) AS used_by
+      SELECT p.paper_id, p.row_version, p.name, p.batch_name, p.paper_code, (SELECT COUNT(*) FROM intellidoc.option_set AS o WHERE o.paper_id = p.paper_id) AS used_by
       FROM intellidoc.paper AS p ${id !== undefined ? 'WHERE p.paper_id = @i' : ''} ORDER BY p.name`)).recordset as R[];
-    return rows.map((r) => ({ id: r.paper_id, name: r.name, batchName: r.batch_name, paperCode: r.paper_code ?? null, usedBy: Number(r.used_by) }));
+    return rows.map((r) => ({ id: r.paper_id, rowVersion: rowVersionToken(r.row_version), name: r.name, batchName: r.batch_name, paperCode: r.paper_code ?? null, usedBy: Number(r.used_by) }));
   }
   async papers(): Promise<PaperView[]> { return this.paperRows(null); }
   async updatePaper(id: number, input: PaperInput, by: string): Promise<void> {
+    const rowVersion = parseRowVersion(input.rowVersion);
     await this.tx(by, async (t) => {
+      await assertCurrent(t, 'paper', 'paper_id', id, rowVersion, 'Paper');
       const old = (await this.paperRows(t, id))[0]; if (!old) throw new NotFoundError('Paper not found');
       const line = D.describePaperChange(old, input); if (!line) return;
       await new sql.Request(t).input('i', sql.Int, id).input('b', sql.NVarChar(100), input.batchName).input('c', sql.NVarChar(50), input.paperCode)
@@ -88,19 +91,22 @@ export class MssqlReferenceStore implements ReferenceStore {
   }
 
   async insertSizes(): Promise<InsertSizeView[]> {
-    const rows = (await this.pool.request().query(`SELECT z.insert_size_id, z.name, z.width_mm, z.height_mm, (SELECT COUNT(*) FROM intellidoc.stock_item s WHERE s.insert_size_id = z.insert_size_id) AS used FROM intellidoc.insert_size z ORDER BY z.name`)).recordset as R[];
-    return rows.map((r) => ({ id: r.insert_size_id, name: r.name, widthMm: num(r.width_mm), heightMm: num(r.height_mm), usedBy: r.used }));
+    const rows = (await this.pool.request().query(`SELECT z.insert_size_id, z.row_version, z.name, z.width_mm, z.height_mm, (SELECT COUNT(*) FROM intellidoc.stock_item s WHERE s.insert_size_id = z.insert_size_id) AS used FROM intellidoc.insert_size z ORDER BY z.name`)).recordset as R[];
+    return rows.map((r) => ({ id: r.insert_size_id, rowVersion: rowVersionToken(r.row_version), name: r.name, widthMm: num(r.width_mm), heightMm: num(r.height_mm), usedBy: r.used }));
   }
   async addInsertSize(name: string, by: string): Promise<InsertSizeView> {
     return this.tx(by, async (t) => {
       if ((await new sql.Request(t).input('n', sql.NVarChar(30), name).query('SELECT 1 AS x FROM intellidoc.insert_size WHERE name = @n')).recordset.length) throw new ConflictError(`${name} is already on the list.`);
-      const id = (await new sql.Request(t).input('n', sql.NVarChar(30), name).query('INSERT INTO intellidoc.insert_size (name) OUTPUT INSERTED.insert_size_id AS id VALUES (@n)')).recordset[0].id as number;
+      const added = (await new sql.Request(t).input('n', sql.NVarChar(30), name).query('INSERT INTO intellidoc.insert_size (name) OUTPUT INSERTED.insert_size_id AS id, INSERTED.row_version AS rv VALUES (@n)')).recordset[0] as { id: number; rv: Buffer };
+      const id = added.id;
       await this.audit(t, by, D.describeInsertSizeAdded(name));
-      return { id, name, widthMm: null, heightMm: null, usedBy: 0 };
+      return { id, rowVersion: rowVersionToken(added.rv), name, widthMm: null, heightMm: null, usedBy: 0 };
     });
   }
   async updateInsertSize(id: number, input: InsertSizeInput, by: string): Promise<void> {
+    const rowVersion = parseRowVersion(input.rowVersion);
     await this.tx(by, async (t) => {
+      await assertCurrent(t, 'insert_size', 'insert_size_id', id, rowVersion, 'Size');
       const z = (await new sql.Request(t).input('i', sql.Int, id).query('SELECT name, width_mm, height_mm FROM intellidoc.insert_size WHERE insert_size_id = @i')).recordset[0] as R | undefined;
       if (!z) throw new NotFoundError('Size not found');
       const line = D.describeInsertSizeChange({ name: z.name, widthMm: num(z.width_mm), heightMm: num(z.height_mm) }, input); if (!line) return;

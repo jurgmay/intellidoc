@@ -1,4 +1,5 @@
 import { ConflictError, NotFoundError, ValidationError } from '../errors.js';
+import { MemoryVersions, parseRowVersion } from '../db/rowVersion.js';
 import { describeCostingMode, describeModelChange, describeModelCreated, describeModelRemoved } from './describe.js';
 import { CHARGES, type AccountRef, type CostingLookups, type CostingMode, type CostingOverview, type CostingStore, type ModelDetail, type ModelInput, type ModelSummary, type NewModelInput } from './types.js';
 
@@ -7,6 +8,7 @@ interface Model { id: number; customerId: number; input: ModelInput; copiedFromI
 
 /** For tests and the stub server. Mirrors the rules the SQL store enforces. */
 export class MemoryCostingStore implements CostingStore {
+  private readonly v = new MemoryVersions();
   customers = new Map<number, Cust>();
   models = new Map<number, Model>();
   envelopeStock: CostingLookups['envelopeStock'] = [];
@@ -51,7 +53,7 @@ export class MemoryCostingStore implements CostingStore {
     const ch = new Map(m.input.charges.map((c) => [c.code, c]));
     const adj = new Map(m.input.postage.map((p) => [p.postalRateId, p.adjustment]));
     return {
-      ...this.summary(m), customerId: m.customerId, comments: m.input.comments, copiedFrom: copied ? { id: copied.id, name: copied.input.name } : null,
+      ...this.summary(m), rowVersion: this.v.token('costing_model', id), customerId: m.customerId, comments: m.input.comments, copiedFrom: copied ? { id: copied.id, name: copied.input.name } : null,
       charges: CHARGES.map((c) => ({ code: c.code, label: c.label, group: c.group, cost: ch.get(c.code)?.cost ?? 0, sellPrice: ch.get(c.code)?.sellPrice ?? 0, adjustment: ch.get(c.code)?.adjustment ?? 0 })),
       envelopes: m.input.envelopes.map((e) => { const s = this.envelopeStock.find((x) => x.id === e.stockItemId); return { stockItemId: e.stockItemId, stockCode: s?.code ?? null, description: s?.description ?? '', size: s?.size ?? null, cost: e.cost, sellPrice: e.sellPrice, adjustment: e.adjustment }; }),
       postage: this.postalRates.map((r) => ({ postalRateId: r.id, label: r.label, format: r.format, suggestedCost: r.cost, suggestedSell: r.sell, adjustment: adj.get(r.id) ?? 0 })),
@@ -73,6 +75,12 @@ export class MemoryCostingStore implements CostingStore {
   }
 
   async update(id: number, input: ModelInput, by: string): Promise<void> {
+    this.mod(id); this.v.check('costing_model', id, parseRowVersion(input.rowVersion));
+    await this.doUpdate(id, input, by);
+    this.v.bump('costing_model', id);
+  }
+
+  private async doUpdate(id: number, input: ModelInput, by: string): Promise<void> {
     const m = this.mod(id); this.clash(m.customerId, input.validFrom, id);
     const stockIds = new Set(this.envelopeStock.map((s) => s.id));
     const bad = input.envelopes.findIndex((e) => !stockIds.has(e.stockItemId));

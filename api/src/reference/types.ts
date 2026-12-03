@@ -1,5 +1,7 @@
 export interface PaperView {
   id: number;
+  /** Sent back with the save; the save is refused if the row has changed since. */
+  rowVersion: string;
   /** As it arrives in the XML. Fixed: it is how an incoming job finds its paper. */
   name: string;
   /** Papers with the same batch name are printed together and batch together, e.g. "A4 Plain" and "A4 White" both -> "A4 WHITE". */
@@ -8,7 +10,7 @@ export interface PaperView {
   /** Print option sets (so jobs) that use this paper. A paper that is used cannot be deleted. */
   usedBy: number;
 }
-export interface PaperInput { batchName: string; paperCode: string | null }
+export interface PaperInput { rowVersion?: string; batchName: string; paperCode: string | null }
 
 export interface FormatView {
   id: number;
@@ -27,8 +29,8 @@ export interface FormatView {
 export interface FormatInput { maxWeightG: number; maxThicknessMm: number | null; maxSheets: number | null; maxLengthMm: number; maxWidthMm: number }
 
 /** A size an insert can be shown as (A4, A3, DL ...). */
-export interface InsertSizeView { id: number; name: string; /** Width and height in mm, filled into an insert when this size is chosen for it; null when not set. */ widthMm: number | null; heightMm: number | null; /** Inserts using it. A size that is used cannot be removed. */ usedBy: number }
-export interface InsertSizeInput { widthMm: number | null; heightMm: number | null }
+export interface InsertSizeView { id: number; rowVersion: string; name: string; /** Width and height in mm, filled into an insert when this size is chosen for it; null when not set. */ widthMm: number | null; heightMm: number | null; /** Inserts using it. A size that is used cannot be removed. */ usedBy: number }
+export interface InsertSizeInput { rowVersion?: string; widthMm: number | null; heightMm: number | null }
 
 export interface HistoryEntry { id: number; changedAt: string; changedBy: string; summary: string }
 

@@ -11,6 +11,8 @@ import { MemoryRecipientStore } from '../src/recipients/memoryStore.js';
 import { MemoryReportStore } from '../src/reports/memoryStore.js';
 import { MemoryReferenceStore } from '../src/reference/memoryStore.js';
 import { MemorySettingsStore } from '../src/settings/store.js';
+import { putVersioned } from './currentVersion.js';
+import { currentVersion } from './currentVersion.js';
 
 let app: FastifyInstance; let store: MemoryCostingStore;
 const ODEVO = 1; const HIGH = 2; const SUB = 3; const TOP = 4;
@@ -27,7 +29,7 @@ beforeEach(async () => {
 });
 const body = (over: Record<string, unknown> = {}) => ({ name: '2026', validFrom: '2026-01-01', validTo: null, isActive: true, copyFromId: null, ...over });
 const post = (customer: number, b: unknown) => app.inject({ method: 'POST', url: `/api/customers/${customer}/costing-models`, payload: b as object });
-const put = (id: number, b: unknown) => app.inject({ method: 'PUT', url: `/api/costing-models/${id}`, payload: b as object });
+const put = (id: number, b: unknown) => putVersioned(app, `/api/costing-models/${id}`, b);
 const full = (over: Record<string, unknown> = {}) => ({
   name: '2026', validFrom: '2026-01-01', validTo: null, isActive: true, comments: null,
   charges: [{ code: 'HPOD', cost: 0.1, sellPrice: 0.2, adjustment: 0 }, { code: 'MONO_PAGE', cost: 0.02, sellPrice: 0.04, adjustment: 0.005 }],
@@ -190,5 +192,24 @@ describe('what the change log says', () => {
     await put(id, full());
     expect(store.audit).toHaveLength(n);
     expect(describeModelChange('x', full() as never, full() as never, String, String)).toBeNull();
+  });
+});
+
+describe('two people editing the same costing model', () => {
+  it('refuses a save made against an older version, or with none', async () => {
+    const id = (await post(ODEVO, body())).json().id;
+    const url = `/api/costing-models/${id}`;
+    const payload = full();
+    const v1 = await currentVersion(app, url);
+    expect((await app.inject({ method: 'PUT', url, payload: { ...payload, rowVersion: v1 } })).statusCode).toBe(200);
+    expect(await currentVersion(app, url)).not.toBe(v1);
+      const stale = await app.inject({ method: 'PUT', url, payload: { ...payload, rowVersion: v1 } });
+      expect(stale.statusCode, url).toBe(409);
+      expect(stale.json().error, url).toMatch(/Someone else has changed this/);
+      const missing = await app.inject({ method: 'PUT', url, payload });
+      expect(missing.statusCode, url).toBe(422);
+      expect(missing.json().errors.rowVersion, url).toBeTruthy();
+      const malformed = await app.inject({ method: 'PUT', url, payload: { ...payload, rowVersion: 'abc' } });
+      expect(malformed.statusCode, url).toBe(422);
   });
 });

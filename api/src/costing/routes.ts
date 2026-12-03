@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { parseRowVersion } from '../db/rowVersion.js';
 import { NotFoundError } from '../errors.js';
 import { userOf } from '../settings/routes.js';
 import type { CostingStore } from './types.js';
@@ -25,7 +26,7 @@ export function costingRoutes(app: FastifyInstance, store: CostingStore): void {
   app.get<{ Params: IdParams }>('/api/costing-models/:id', async (req) => store.model(idOf(req.params.id)));
   app.put<{ Params: IdParams }>('/api/costing-models/:id', async (req) => {
     const id = idOf(req.params.id);
-    await store.update(id, parseModel(req.body as Body), userOf(req));
+    await store.update(id, { ...parseModel(req.body as Body), rowVersion: parseRowVersion((req.body as Body)?.['rowVersion']) }, userOf(req));
     return store.model(id);
   });
   app.delete<{ Params: IdParams }>('/api/costing-models/:id', async (req, reply) => {

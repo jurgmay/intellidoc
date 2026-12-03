@@ -3,6 +3,7 @@ import sql from 'mssql';
 import { assertScratchDatabase, resetAndSeed } from '../../../ingest/src/mssql/devDb.js';
 import { MssqlReferenceStore } from '../../src/reference/mssqlStore.js';
 import { ConflictError, NotFoundError } from '../../src/errors.js';
+import { autoVersion, versionOf } from './versioned.js';
 
 /** Runs against the scratch database named in INTELLIDOC_TEST_DB. It DROPS and recreates the intellidoc schema. */
 const cs = process.env['INTELLIDOC_TEST_DB'];
@@ -11,7 +12,7 @@ describe.skipIf(!cs)('MssqlReferenceStore', { timeout: 120_000 }, () => {
   beforeAll(async () => {
     pool = new sql.ConnectionPool(cs!); await pool.connect();
     await assertScratchDatabase(pool, /test|scratch|tmp/i);
-    await resetAndSeed(pool); store = new MssqlReferenceStore(pool);
+    await resetAndSeed(pool); store = autoVersion(new MssqlReferenceStore(pool), pool, { updatePaper: ['paper', 'paper_id'], updateInsertSize: ['insert_size', 'insert_size_id'] });
   });
   afterAll(async () => { await pool?.close(); });
   const count = async (q: string): Promise<number> => Number((await pool.request().query(q)).recordset[0].n);
@@ -80,5 +81,15 @@ describe.skipIf(!cs)('MssqlReferenceStore', { timeout: 120_000 }, () => {
     expect((await store.history(10)).map((h) => h.summary)).toEqual(expect.arrayContaining(['Insert size Postcard: width (none) -> 148 mm, height (none) -> 105.5 mm']));
     await expect(store.updateInsertSize(999999, { widthMm: 1, heightMm: 1 }, 'tester')).rejects.toBeInstanceOf(NotFoundError);
     await store.deleteInsertSize(z.id, 'tester');
+  });
+  it('refuses a save made against an out-of-date version, for papers and insert sizes', async () => {
+    const z = await store.addInsertSize('Stale size', 'tester');
+    const old = await versionOf(pool, 'insert_size', 'insert_size_id', z.id);
+    await store.updateInsertSize(z.id, { widthMm: 100, heightMm: 100, rowVersion: old }, 'tester');
+    await expect(store.updateInsertSize(z.id, { widthMm: 101, heightMm: 101, rowVersion: old }, 'tester')).rejects.toBeInstanceOf(ConflictError);
+    const [paper] = await store.papers();
+    const pOld = paper!.rowVersion;
+    await store.updatePaper(paper!.id, { batchName: paper!.batchName, paperCode: 'X1', rowVersion: pOld }, 'tester');
+    await expect(store.updatePaper(paper!.id, { batchName: paper!.batchName, paperCode: 'X2', rowVersion: pOld }, 'tester')).rejects.toBeInstanceOf(ConflictError);
   });
 });
