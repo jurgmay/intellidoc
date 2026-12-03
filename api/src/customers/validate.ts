@@ -38,7 +38,7 @@ function parseNewAccountSafe(body: Body, errs: Record<string, string>): { code: 
   return { code: text(errs, body, 'code', 'Account code', 100, true) ?? '', name: text(errs, body, 'name', 'Name', 200, true) ?? '' };
 }
 
-export function parseDetails(body: Body): CustomerDetailsInput {
+export function parseDetails(body: Body): Omit<CustomerDetailsInput, 'rowVersion'> {
   const errs: Record<string, string> = {};
   const code = text(errs, body, 'code', 'Account code', 100, true);
   const name = text(errs, body, 'name', 'Name', 200, true);

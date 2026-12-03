@@ -10,11 +10,11 @@ import { CustomersPage } from './CustomersPage';
 
 const flags = { isAddressMatching: true, isArchiveMailpieces: false, isCreateOutputFiles: false, isSso: false, isSameDayService: false, isUseMrdf: false, isTesting: false, isDeleted: false };
 const detail = () => ({
-  id: 7, code: 'ACME', name: 'Acme Energy Ltd', misJobNumber: '24518', pendingJobNumber: '24601', pendingFrom: '2026-12-01', jobNumberRolloverDay: 1, modes: { envelopes: 'OWN', brands: 'OWN', matching: 'OWN', sequence: 'OWN', emails: 'OWN', inserts: 'OWN' }, inheritedEnvelopes: [], inserts: [], inheritedInserts: [], inherited: { brands: [], matchRules: [], sequenceRules: [], emails: [], matching: null, sequence: null }, invoicing: null, invoicingOptions: [{ id: 7, code: 'ACME', name: 'Acme Energy Ltd' }], returnAddress: 'PO Box 1', colourMode: 'ORIGINAL', flags, batchingKey: 'Department', packSequenceKey: null,
+  id: 7, rowVersion: '0x0000000000000007', code: 'ACME', name: 'Acme Energy Ltd', misJobNumber: '24518', pendingJobNumber: '24601', pendingFrom: '2026-12-01', jobNumberRolloverDay: 1, modes: { envelopes: 'OWN', brands: 'OWN', matching: 'OWN', sequence: 'OWN', emails: 'OWN', inserts: 'OWN' }, inheritedEnvelopes: [], inserts: [], inheritedInserts: [], inherited: { brands: [], matchRules: [], sequenceRules: [], emails: [], matching: null, sequence: null }, invoicing: null, invoicingOptions: [{ id: 7, code: 'ACME', name: 'Acme Energy Ltd' }], returnAddress: 'PO Box 1', colourMode: 'ORIGINAL', flags, batchingKey: 'Department', packSequenceKey: null,
   parent: null, children: [{ id: 9, code: 'ACME-HL', name: 'Highline Solicitors', isDeleted: false }],
-  accounts: [{ id: 8, code: 'ACME-SC', name: 'Acme Scotland', isDeleted: false }],
-  brands: [{ id: 21, name: 'Home', usage: 1 }, { id: 22, name: 'Business', usage: 0 }],
-  envelopes: [{ id: 31, brandId: 21, brandName: 'Home', deliveryBand: '2nd Class', postalRateId: 1, rateLabel: 'Royal Mail – 2nd Class (Letter), up to 100g', stockItemId: 10, stockCode: 'WH0101', stockDescription: 'C5 white window', reference: null, externalName: null, isOversticker: false }],
+  accounts: [{ id: 8, rowVersion: '0x0000000000000008', code: 'ACME-SC', name: 'Acme Scotland', isDeleted: false }],
+  brands: [{ id: 21, rowVersion: '0x0000000000000015', name: 'Home', usage: 1 }, { id: 22, rowVersion: '0x0000000000000016', name: 'Business', usage: 0 }],
+  envelopes: [{ id: 31, rowVersion: '0x000000000000001F', brandId: 21, brandName: 'Home', deliveryBand: '2nd Class', postalRateId: 1, rateLabel: 'Royal Mail – 2nd Class (Letter), up to 100g', stockItemId: 10, stockCode: 'WH0101', stockDescription: 'C5 white window', reference: null, externalName: null, isOversticker: false }],
   matchRules: [], sequenceRules: [], emails: ['print@acme.example'],
 });
 const lookups = {
@@ -111,6 +111,33 @@ describe('Customers list', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Create' }));
     expect(await screen.findAllByText(/already in use/)).not.toHaveLength(0);
     expect(screen.getByRole('button', { name: 'Create' })).toBeInTheDocument();
+  });
+});
+
+describe('Two people editing at once', () => {
+  const STALE = { status: 409, json: { error: 'Someone else has changed this since you opened it. Reload to see their changes, then make yours again.' } };
+  const openBrands = async () => { wrap('/customers/7'); await userEvent.click(await screen.findByRole('tab', { name: /Brands/ })); };
+  it('sends back the version it read when a customer is saved', async () => {
+    wrap('/customers/7');
+    const field = await screen.findByLabelText(/Pending job number/); await userEvent.clear(field); await userEvent.type(field, '24777');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toMatchObject({ rowVersion: '0x0000000000000007' }));
+  });
+  it('sends the brand’s own version when it is renamed', async () => {
+    await openBrands();
+    await userEvent.click(within((await screen.findByText('Home')).closest('tr')!).getByRole('button', { name: 'Rename' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(calls.find((c) => c.url === '/api/brands/21' && c.method === 'PUT')?.body).toMatchObject({ rowVersion: '0x0000000000000015' }));
+  });
+  it('says so, closes the form and reloads when the save is refused because someone else got there first', async () => {
+    respond = ((prev) => (url, method, body) => (url === '/api/brands/21' && method === 'PUT' ? STALE : prev(url, method, body)))(respond);
+    await openBrands();
+    await userEvent.click(within((await screen.findByText('Home')).closest('tr')!).getByRole('button', { name: 'Rename' }));
+    const before = calls.filter((c) => c.url === '/api/customers/7' && c.method === 'GET').length;
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(/Someone else has changed this/)).toBeInTheDocument();
+    await waitFor(() => expect(calls.filter((c) => c.url === '/api/customers/7' && c.method === 'GET').length).toBeGreaterThan(before));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 });
 

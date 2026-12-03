@@ -48,6 +48,7 @@ export function CostingModelEditor({ id, onBack }: Props) {
 
   const save = async () => {
     const body: ModelInput = {
+      rowVersion: m.rowVersion,
       name: form.name, validFrom: orNull(form.validFrom), validTo: orNull(form.validTo), isActive: form.isActive, comments: orNull(form.comments),
       charges: charges.map((c) => ({ code: c.code, cost: c.cost, sellPrice: c.sellPrice, adjustment: c.adjustment })),
       envelopes: envelopes.map((e) => ({ stockItemId: e.stockItemId, cost: e.cost, sellPrice: e.sellPrice, adjustment: e.adjustment })),
@@ -56,6 +57,7 @@ export function CostingModelEditor({ id, onBack }: Props) {
     let saved: ModelDetail | null = null;
     const res = await run(async () => { saved = await saveModel(id, body); }, 'Costing model saved');
     if (res.ok && saved) { setErrors({}); setGeneral(null); apply(saved); }
+    else if (res.stale) { setErrors({}); setGeneral(null); apply(await getModel(id)); } // show what the other person saved; the red notice says so
     else { setErrors(res.fieldErrors ?? {}); setGeneral(res.fieldErrors ? 'Some values need fixing. They are marked below.' : res.message ?? 'Not saved'); }
   };
   const remove = async () => {

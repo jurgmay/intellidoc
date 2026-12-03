@@ -4,16 +4,17 @@ import { assertScratchDatabase, resetAndSeed } from '../../../ingest/src/mssql/d
 import { MssqlCustomerStore } from '../../src/customers/mssqlStore.js';
 import { FLAGS, type EnvelopeInput, type InsertInput } from '../../src/customers/types.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../src/errors.js';
+import { versionOf, withCurrentVersions, type LooseCustomerStore } from './versioned.js';
 
 /** Runs against the scratch database named in INTELLIDOC_TEST_DB. It DROPS and recreates the intellidoc schema. */
 const cs = process.env['INTELLIDOC_TEST_DB'];
 describe.skipIf(!cs)('MssqlCustomerStore', { timeout: 120_000 }, () => {
-  let pool: sql.ConnectionPool; let store: MssqlCustomerStore;
+  let pool: sql.ConnectionPool; let store: LooseCustomerStore;
   let rateId: number; let envelopeId: number; let otherStockId: number;
   beforeAll(async () => {
     pool = new sql.ConnectionPool(cs!); await pool.connect();
     await assertScratchDatabase(pool, /test|scratch|tmp/i);
-    await resetAndSeed(pool); store = new MssqlCustomerStore(pool);
+    await resetAndSeed(pool); store = withCurrentVersions(new MssqlCustomerStore(pool), pool);
     const lk = await store.lookups();
     rateId = lk.postalRates[0]!.id; envelopeId = lk.envelopeStock[0]!.id;
     otherStockId = (await pool.request().query(`INSERT INTO intellidoc.stock_item (description, is_envelope, is_insert) OUTPUT INSERTED.stock_item_id AS id VALUES (N'A leaflet', 0, 1)`)).recordset[0].id;
@@ -365,5 +366,18 @@ describe.skipIf(!cs)('MssqlCustomerStore', { timeout: 120_000 }, () => {
       const row = (await pool.request().query(`SELECT CONVERT(NVARCHAR(200), SESSION_CONTEXT(N'actor')) AS actor`)).recordset[0];
       expect(row.actor).toBeNull();
     }
+  });
+  it('refuses a save made against an out-of-date version, or without one', async () => {
+    const id = await store.create({ code: 'STALE', name: 'Stale Co' }, 'ann');
+    const old = await versionOf(pool, 'account', 'account_id', id);
+    const input = { code: 'STALE', name: 'Stale Co 2', misJobNumber: null, pendingJobNumber: null, jobNumberRolloverDay: 1, invoicingAccountId: null, archiveCustomerTag: null, archiveProviderTag: null, archiveDirectoryTag: null, logo1: null, logo2: null, returnAddress: null, colourMode: 'ORIGINAL' as const, batchingKey: null, packSequenceKey: null, parentId: null, flags: flags() };
+    await store.updateDetails(id, { ...input, rowVersion: old }, 'ann');
+    await expect(store.updateDetails(id, { ...input, name: 'Stale Co 3', rowVersion: old }, 'bob')).rejects.toBeInstanceOf(ConflictError);
+    expect((await store.get(id)).name).toBe('Stale Co 2');
+    await expect(store.updateDetails(id, { ...input, rowVersion: 'nonsense' }, 'bob')).rejects.toBeInstanceOf(ValidationError);
+    const brand = await store.addBrand(id, 'Old name', 'ann');
+    const brandOld = await versionOf(pool, 'brand', 'brand_id', brand);
+    await store.renameBrand(brand, 'New name', 'ann');
+    await expect(store.renameBrand(brand, 'Another', 'bob', brandOld)).rejects.toBeInstanceOf(ConflictError);
   });
 });

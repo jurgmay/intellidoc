@@ -9,6 +9,7 @@ import { buildXml, FakePdf } from '../../../ingest/test/helpers.js';
 import { MssqlCostingStore } from '../../src/costing/mssqlStore.js';
 import { CHARGES, type ModelInput } from '../../src/costing/types.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../src/errors.js';
+import { autoVersion, versionOf } from './versioned.js';
 
 /** Runs against the scratch database named in INTELLIDOC_TEST_DB. It DROPS and recreates the intellidoc schema. */
 const cs = process.env['INTELLIDOC_TEST_DB'];
@@ -30,7 +31,7 @@ describe.skipIf(!cs)('MssqlCostingStore', { timeout: 120_000 }, () => {
   beforeAll(async () => {
     pool = new sql.ConnectionPool(cs!); await pool.connect();
     await assertScratchDatabase(pool, /test|scratch|tmp/i);
-    ipool = await connectIngest(); await resetAndSeed(ipool); store = new MssqlCostingStore(pool);
+    ipool = await connectIngest(); await resetAndSeed(ipool); store = autoVersion(new MssqlCostingStore(pool), pool, { update: ['costing_model', 'costing_model_id'] });
     parent = await acct('CS_PARENT', null);
     child = await acct('CS_CHILD', parent, `costing_mode=N'INHERIT'`);
     sub = await acct('CS_SUB', parent, 'inherits_settings=1');
@@ -129,5 +130,11 @@ describe.skipIf(!cs)('MssqlCostingStore', { timeout: 120_000 }, () => {
 
   it('lists the envelopes that can be priced', async () => {
     expect((await store.lookups()).envelopeStock.some((s) => s.id === stock)).toBe(true);
+  });
+  it('refuses a save made against an out-of-date version', async () => {
+    const id = await store.create(parent, { name: 'Versioned', validFrom: '2035-01-01', validTo: null, isActive: true, copyFromId: null }, 'ann');
+    const old = await versionOf(pool, 'costing_model', 'costing_model_id', id);
+    await store.update(id, input({ name: 'Versioned', validFrom: '2035-01-01', comments: 'one', rowVersion: old }), 'ann');
+    await expect(store.update(id, input({ name: 'Versioned', validFrom: '2035-01-01', comments: 'two', rowVersion: old }), 'bob')).rejects.toBeInstanceOf(ConflictError);
   });
 });

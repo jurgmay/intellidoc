@@ -12,7 +12,7 @@ import type { CostingOverview, ModelDetail } from '../api/costing';
 const summary = { id: 5, name: '2026 prices', validFrom: '2026-01-01', validTo: null, isActive: true, mailpieceCount: 0 };
 const overview = (over: Partial<CostingOverview> = {}): CostingOverview => ({ customerId: 7, mode: 'OWN', inheritsAll: false, source: null, models: [summary], sourceModels: [], inForceId: 5, ...over });
 const model = (over: Partial<ModelDetail> = {}): ModelDetail => ({
-  ...summary, customerId: 7, comments: null, copiedFrom: null, ...over,
+  ...summary, customerId: 7, rowVersion: '0x0000000000000005', comments: null, copiedFrom: null, ...over,
   charges: [
     { code: 'HPOD', label: 'H-POD processing', group: 'Print', cost: 0.1, sellPrice: 0.2, adjustment: 0 },
     { code: 'MONO_PAGE', label: 'Mono page', group: 'Print', cost: 0.02, sellPrice: 0.04, adjustment: 0.01 },

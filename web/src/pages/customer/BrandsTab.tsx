@@ -14,8 +14,8 @@ export function BrandsTab({ detail, reload }: TabProps) {
 
   const open = (b: BrandView | 'new') => { setEditing(b); setName(b === 'new' ? '' : b.name); setError(undefined); };
   const save = async () => {
-    const res = await run(() => (editing === 'new' ? addBrand(detail.id, name.trim()) : renameBrand((editing as BrandView).id, name.trim())), 'Brand saved');
-    if (res.ok) { setEditing(null); await reload(); } else setError(res.fieldErrors?.['name'] ?? res.message);
+    const res = await run(() => (editing === 'new' ? addBrand(detail.id, name.trim()) : renameBrand((editing as BrandView).id, name.trim(), (editing as BrandView).rowVersion)), 'Brand saved');
+    if (res.ok || res.stale) { setEditing(null); await reload(); } else setError(res.fieldErrors?.['name'] ?? res.message);
   };
   const remove = async () => {
     const b = confirm!;

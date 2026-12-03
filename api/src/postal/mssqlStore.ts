@@ -1,4 +1,5 @@
 import sql from 'mssql';
+import { assertCurrent, parseRowVersion, rowVersionToken } from '../db/rowVersion.js';
 import { transactionAs } from '../db/transaction.js';
 import { ConflictError, NotFoundError, ValidationError } from '../errors.js';
 import * as D from './describe.js';
@@ -74,7 +75,7 @@ export class MssqlPostalStore implements PostalStore {
       SELECT s.postal_service_id AS id, s.postal_provider_id AS provider_id, s.name, s.postal_format_id, f.name AS format, s.service_code, s.is_signed_for, s.is_tracked, s.is_recorded
       FROM intellidoc.postal_service AS s JOIN intellidoc.postal_format AS f ON f.postal_format_id = s.postal_format_id ORDER BY s.name, f.rank_order`)).recordset as R[];
     const rates = (await this.pool.request().query(`
-      SELECT r.postal_rate_id AS id, r.postal_service_id, r.min_weight_g, r.max_weight_g, r.valid_from, r.valid_to, r.cost, r.sell_price,
+      SELECT r.postal_rate_id AS id, r.row_version, r.postal_service_id, r.min_weight_g, r.max_weight_g, r.valid_from, r.valid_to, r.cost, r.sell_price,
              (SELECT COUNT(*) FROM intellidoc.account_envelope AS x WHERE x.postal_rate_id = r.postal_rate_id)
            + (SELECT COUNT(*) FROM intellidoc.costing_model_postage AS x WHERE x.postal_rate_id = r.postal_rate_id)
            + (SELECT COUNT(*) FROM intellidoc.mailpiece AS x WHERE x.postal_rate_id = r.postal_rate_id) AS used_by
@@ -84,7 +85,7 @@ export class MssqlPostalStore implements PostalStore {
       services: svcs.filter((s) => s.provider_id === p.id).map((s): ServiceView => ({
         id: s.id, name: s.name, formatId: s.postal_format_id, formatName: s.format, serviceCode: s.service_code, isSignedFor: !!s.is_signed_for, isTracked: !!s.is_tracked, isRecorded: !!s.is_recorded,
         rates: rates.filter((r) => r.postal_service_id === s.id).map((r) => ({
-          id: r.id, minWeightG: r.min_weight_g, maxWeightG: r.max_weight_g, validFrom: day(r.valid_from)!, validTo: day(r.valid_to), cost: money(r.cost), sellPrice: money(r.sell_price),
+          id: r.id, rowVersion: rowVersionToken(r.row_version), minWeightG: r.min_weight_g, maxWeightG: r.max_weight_g, validFrom: day(r.valid_from)!, validTo: day(r.valid_to), cost: money(r.cost), sellPrice: money(r.sell_price),
           usedBy: Number(r.used_by), status: statusOf(day(r.valid_from)!, day(r.valid_to), today),
         })),
       })),
@@ -181,7 +182,9 @@ export class MssqlPostalStore implements PostalStore {
     });
   }
   async updateRate(id: number, input: RateInput, by: string): Promise<void> {
+    const rowVersion = parseRowVersion(input.rowVersion);
     await this.tx(by, async (t) => {
+      await assertCurrent(t, 'postal_rate', 'postal_rate_id', id, rowVersion, 'Price');
       const r = await this.rate(t, id); const s = await this.service(t, r.postal_service_id);
       const before: RateInput = { minWeightG: r.min_weight_g, maxWeightG: r.max_weight_g, validFrom: day(r.valid_from)!, validTo: day(r.valid_to), cost: money(r.cost), sellPrice: money(r.sell_price) };
       if ((before.minWeightG !== input.minWeightG || before.maxWeightG !== input.maxWeightG || before.validFrom !== input.validFrom) && (await this.usage(t, id)) > 0)

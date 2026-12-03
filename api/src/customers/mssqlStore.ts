@@ -1,5 +1,6 @@
 import sql from 'mssql';
 import { transactionAs } from '../db/transaction.js';
+import { assertCurrent, parseRowVersion, rowVersionToken } from '../db/rowVersion.js';
 import { ConflictError, NotFoundError, ValidationError } from '../errors.js';
 import { describeBecameCustomer, describeBecameSubAccount, describeDetailsChange, describeEnvelope, describeInsert, describeInsertChange, describeMode, describeLeftAsCustomer, describeMatchRules, describeSequenceRules, describeSubAccountOf, noChildCustomers } from './describe.js';
 import {
@@ -73,15 +74,15 @@ export class MssqlCustomerStore implements CustomerStore {
          LEFT JOIN intellidoc.passthrough_key bk ON bk.passthrough_key_id = a.batching_key_id
          LEFT JOIN intellidoc.passthrough_key sk ON sk.passthrough_key_id = a.pack_sequence_key_id
          WHERE a.account_id = @id AND a.inherits_settings = 0`),
-      q('SELECT s.account_id, s.account_code, s.name, s.is_deleted FROM intellidoc.v_account_owner o JOIN intellidoc.account s ON s.account_id = o.account_id WHERE o.owner_account_id = @id AND o.account_id <> @id ORDER BY s.account_code'),
-      q(`SELECT b.brand_id, b.name,
+      q('SELECT s.account_id, s.account_code, s.name, s.is_deleted, s.row_version FROM intellidoc.v_account_owner o JOIN intellidoc.account s ON s.account_id = o.account_id WHERE o.owner_account_id = @id AND o.account_id <> @id ORDER BY s.account_code'),
+      q(`SELECT b.brand_id, b.name, b.row_version,
            (SELECT COUNT(*) FROM intellidoc.account_envelope e WHERE e.brand_id = b.brand_id AND e.is_deleted = 0)
          + (SELECT COUNT(*) FROM intellidoc.stock_item s WHERE s.brand_id = b.brand_id)
          + (SELECT COUNT(*) FROM intellidoc.batch x WHERE x.brand_id = b.brand_id)
          + (SELECT COUNT(*) FROM intellidoc.mailpiece m WHERE m.brand_id = b.brand_id)
          + (SELECT COUNT(*) FROM intellidoc.pack p WHERE p.brand_id = b.brand_id) AS usage
          FROM intellidoc.brand b WHERE b.account_id = @id ORDER BY b.name`),
-      q(`SELECT e.account_envelope_id, e.brand_id, b.name AS brand, e.delivery_band, e.postal_rate_id, e.outer_stock_item_id, e.external_name, e.reference, e.is_oversticker,
+      q(`SELECT e.account_envelope_id, e.row_version, e.brand_id, b.name AS brand, e.delivery_band, e.postal_rate_id, e.outer_stock_item_id, e.external_name, e.reference, e.is_oversticker,
            pp.name AS provider, ps.name AS service, pf.name AS format, r.min_weight_g, r.max_weight_g, s.stock_code, s.description
          FROM intellidoc.account_envelope e
          JOIN intellidoc.postal_rate r ON r.postal_rate_id = e.postal_rate_id
@@ -102,7 +103,7 @@ export class MssqlCustomerStore implements CustomerStore {
            SELECT a.account_id, a.account_code, a.name, a.parent_account_id, up.depth + 1 FROM intellidoc.account a JOIN up ON a.account_id = up.parent_account_id)
          SELECT account_id, account_code, name FROM up ORDER BY depth OPTION (MAXRECURSION 100)`),
       // envelope rows that come from the parents, nearest first (rows of this account itself are in `envs`)
-      q(`SELECT e.account_envelope_id, e.brand_id, b.name AS brand, e.delivery_band, e.postal_rate_id, e.outer_stock_item_id, e.external_name, e.reference, e.is_oversticker,
+      q(`SELECT e.account_envelope_id, e.row_version, e.brand_id, b.name AS brand, e.delivery_band, e.postal_rate_id, e.outer_stock_item_id, e.external_name, e.reference, e.is_oversticker,
            pp.name AS provider, ps.name AS service, pf.name AS format, r.min_weight_g, r.max_weight_g, s.stock_code, s.description,
            sa.account_id AS from_id, sa.account_code AS from_code, sa.name AS from_name, src.depth
          FROM intellidoc.v_account_envelope_source src
@@ -142,7 +143,7 @@ export class MssqlCustomerStore implements CustomerStore {
     for (const f of FLAGS) flags[f] = !!a[FLAG_COLUMNS[f]];
     const { own: inserts, inherited: inheritedInserts } = await this.insertsOf(id);
     return {
-      id: a.account_id, code: a.account_code, name: a.name, misJobNumber: a.mis_job_number, pendingJobNumber: a.pending_mis_job_number ?? null,
+      id: a.account_id, rowVersion: rowVersionToken(a.row_version), code: a.account_code, name: a.name, misJobNumber: a.mis_job_number, pendingJobNumber: a.pending_mis_job_number ?? null,
       jobNumberRolloverDay: a.job_number_rollover_day,
       pendingFrom: a.pending_job_number_from ? (a.pending_job_number_from as Date).toISOString().slice(0, 10) : null, returnAddress: a.return_address, archiveCustomerTag: a.archive_customer_tag, archiveProviderTag: a.archive_provider_tag, archiveDirectoryTag: a.archive_directory_tag, logo1: a.logo1, logo2: a.logo2, colourMode: a.colour_mode as ColourMode, flags,
       batchingKey: a.batching_key, packSequenceKey: a.pack_sequence_key,
@@ -150,10 +151,10 @@ export class MssqlCustomerStore implements CustomerStore {
       invoicing: a.i_id ? { id: a.i_id, code: a.i_code, name: a.i_name } : null,
       invoicingOptions: (invOpts.recordset as R[]).map((r) => ({ id: r.account_id, code: r.account_code, name: r.name })),
       children: (kids.recordset as R[]).map((r) => ({ id: r.account_id, code: r.account_code, name: r.name, isDeleted: !!r.is_deleted })),
-      accounts: (accts.recordset as R[]).map((r) => ({ id: r.account_id, code: r.account_code, name: r.name, isDeleted: !!r.is_deleted })),
-      brands: (brands.recordset as R[]).map((r) => ({ id: r.brand_id, name: r.name, usage: r.usage })),
+      accounts: (accts.recordset as R[]).map((r) => ({ id: r.account_id, code: r.account_code, name: r.name, isDeleted: !!r.is_deleted, rowVersion: rowVersionToken(r.row_version) })),
+      brands: (brands.recordset as R[]).map((r) => ({ id: r.brand_id, rowVersion: rowVersionToken(r.row_version), name: r.name, usage: r.usage })),
       envelopes: (envs.recordset as R[]).map((r) => ({
-        id: r.account_envelope_id, brandId: r.brand_id, brandName: r.brand, deliveryBand: r.delivery_band, postalRateId: r.postal_rate_id, rateLabel: rateLabel(r),
+        id: r.account_envelope_id, rowVersion: rowVersionToken(r.row_version), brandId: r.brand_id, brandName: r.brand, deliveryBand: r.delivery_band, postalRateId: r.postal_rate_id, rateLabel: rateLabel(r),
         stockItemId: r.outer_stock_item_id, stockCode: r.stock_code, stockDescription: r.description, reference: r.reference, externalName: r.external_name, isOversticker: !!r.is_oversticker,
       })),
       modes: Object.fromEntries(SETTINGS.map((k) => [k, a[MODE_COLUMNS[k]] as InheritMode])) as Modes,
@@ -166,7 +167,7 @@ export class MssqlCustomerStore implements CustomerStore {
     };
   }
 
-  private static readonly INSERT_SELECT = `SELECT s.stock_item_id, s.stock_code, s.brand_id, b.name AS brand, s.reference, s.description, s.hpod_guid, s.insert_size_id, z.name AS size,
+  private static readonly INSERT_SELECT = `SELECT s.stock_item_id, s.row_version, s.stock_code, s.brand_id, b.name AS brand, s.reference, s.description, s.hpod_guid, s.insert_size_id, z.name AS size,
       CAST(s.width_mm AS FLOAT) AS width_mm, CAST(s.height_mm AS FLOAT) AS height_mm, CAST(s.thickness_mm AS FLOAT) AS thickness_mm, CAST(s.weight_g AS FLOAT) AS weight_g,
       s.is_chargeable, CAST(s.cost_price AS FLOAT) AS cost_price, CAST(s.sell_price AS FLOAT) AS sell_price, s.parent_stock_item_id, p.stock_code AS parent_code, p.description AS parent_description,
       s.account_id AS owner_id`;
@@ -177,7 +178,7 @@ export class MssqlCustomerStore implements CustomerStore {
     const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
     const cost = num(r.cost_price), sell = num(r.sell_price);
     return {
-      id: r.stock_item_id, stockCode: r.stock_code, brandId: r.brand_id, brandName: r.brand, reference: r.reference, description: r.description,
+      id: r.stock_item_id, rowVersion: rowVersionToken(r.row_version), stockCode: r.stock_code, brandId: r.brand_id, brandName: r.brand, reference: r.reference, description: r.description,
       hpodGuid: r.hpod_guid ? String(r.hpod_guid).toLowerCase() : null, insertSizeId: r.insert_size_id, sizeName: r.size, widthMm: num(r.width_mm), heightMm: num(r.height_mm),
       thicknessMm: Number(r.thickness_mm), weightG: Number(r.weight_g), isChargeable: !!r.is_chargeable, costPrice: cost, sellPrice: sell, margin: marginOf(cost, sell),
       linkedIds: linked.get(r.stock_item_id) ?? [], parent: r.parent_stock_item_id === null ? null : { id: r.parent_stock_item_id, stockCode: r.parent_code, description: r.parent_description },
@@ -268,7 +269,9 @@ export class MssqlCustomerStore implements CustomerStore {
 
   async updateInsert(insertId: number, i: InsertInput, by: string): Promise<void> {
     const cur = await this.insertOwner(insertId);
+    const rowVersion = parseRowVersion(i.rowVersion);
     await this.tx(by, async (t) => {
+      await assertCurrent(t, 'stock_item', 'stock_item_id', insertId, rowVersion, 'Insert');
       await this.checkInsert(t, cur.account, i, insertId);
       await this.insertInputs(this.req(t).input('id', sql.Int, insertId), i).query(
         `UPDATE intellidoc.stock_item SET brand_id = @b, stock_code = @code, reference = @ref, description = @d, hpod_guid = @g, insert_size_id = @z, width_mm = @w, height_mm = @h,
@@ -296,7 +299,7 @@ export class MssqlCustomerStore implements CustomerStore {
     for (const r of rows) {
       const k = key(r); if (seen.has(k)) continue; seen.add(k);
       out.push({
-        id: r.account_envelope_id, brandId: r.brand_id, brandName: r.brand, deliveryBand: r.delivery_band, postalRateId: r.postal_rate_id, rateLabel: rateLabel(r),
+        id: r.account_envelope_id, rowVersion: rowVersionToken(r.row_version), brandId: r.brand_id, brandName: r.brand, deliveryBand: r.delivery_band, postalRateId: r.postal_rate_id, rateLabel: rateLabel(r),
         stockItemId: r.outer_stock_item_id, stockCode: r.stock_code, stockDescription: r.description, reference: r.reference, externalName: r.external_name, isOversticker: !!r.is_oversticker,
         from: { id: r.from_id, code: r.from_code, name: r.from_name },
       });
@@ -410,7 +413,9 @@ export class MssqlCustomerStore implements CustomerStore {
             FROM (SELECT d, DATEFROMPARTS(YEAR(d), MONTH(d), @day) AS c
                   FROM (SELECT CAST(SYSDATETIMEOFFSET() AT TIME ZONE 'GMT Standard Time' AS DATE) AS d) t) x`)).recordset[0].f as string;
     const lines = describeDetailsChange(old, input, parentCode, pendingFrom, invoicingCode);
+    const rowVersion = parseRowVersion(input.rowVersion);
     await this.tx(by, async (t) => {
+      await assertCurrent(t, 'account', 'account_id', id, rowVersion, 'Customer');
       const req = this.req(t).input('id', sql.Int, id).input('par', sql.Int, input.parentId).input('inv', sql.Int, input.invoicingAccountId).input('code', sql.NVarChar(100), input.code).input('name', sql.NVarChar(200), input.name)
         .input('mis', sql.NVarChar(50), input.misJobNumber).input('pmis', sql.NVarChar(50), input.pendingJobNumber).input('rday', sql.TinyInt, input.jobNumberRolloverDay).input('pfrom', sql.NVarChar(10), pendingFrom).input('ret', sql.NVarChar(500), input.returnAddress).input('act', sql.NVarChar(100), input.archiveCustomerTag).input('apt', sql.NVarChar(100), input.archiveProviderTag).input('adt', sql.NVarChar(100), input.archiveDirectoryTag).input('lg1', sql.NVarChar(8), input.logo1).input('lg2', sql.NVarChar(8), input.logo2).input('cmode', sql.NVarChar(25), input.colourMode)
         .input('bk', sql.Int, await this.keyId(t, input.batchingKey)).input('sk', sql.Int, await this.keyId(t, input.packSequenceKey));
@@ -464,10 +469,12 @@ export class MssqlCustomerStore implements CustomerStore {
     }, `Account code "${input.code}" is already in use`);
   }
 
-  async updateAccount(accountId: number, input: { code: string; name: string; isDeleted: boolean }, by: string): Promise<void> {
+  async updateAccount(accountId: number, input: { code: string; name: string; isDeleted: boolean; rowVersion: string }, by: string): Promise<void> {
     const cur = (await this.pool.request().input('id', sql.Int, accountId).query('SELECT o.owner_account_id AS g, a.account_code, a.name FROM intellidoc.account a JOIN intellidoc.v_account_owner o ON o.account_id = a.account_id WHERE a.account_id = @id AND a.inherits_settings = 1')).recordset[0] as R | undefined;
     if (!cur) throw new NotFoundError('Account not found');
+    const rowVersion = parseRowVersion(input.rowVersion);
     await this.tx(by, async (t) => {
+      await assertCurrent(t, 'account', 'account_id', accountId, rowVersion, 'Account');
       await this.req(t).input('id', sql.Int, accountId).input('c', sql.NVarChar(100), input.code).input('n', sql.NVarChar(200), input.name).input('d', sql.Bit, input.isDeleted)
         .query('UPDATE intellidoc.account SET account_code = @c, name = @n, is_deleted = @d WHERE account_id = @id');
       const was = `${cur.account_code} "${cur.name}"`;
@@ -491,9 +498,11 @@ export class MssqlCustomerStore implements CustomerStore {
     return b;
   }
 
-  async renameBrand(brandId: number, name: string, by: string): Promise<void> {
+  async renameBrand(brandId: number, name: string, rowVersion: string, by: string): Promise<void> {
     const b = await this.brand(brandId);
+    const token = parseRowVersion(rowVersion);
     await this.tx(by, async (t) => {
+      await assertCurrent(t, 'brand', 'brand_id', brandId, token, 'Brand');
       await this.req(t).input('id', sql.Int, brandId).input('n', sql.NVarChar(200), name).query('UPDATE intellidoc.brand SET name = @n WHERE brand_id = @id');
       await this.audit(t, b.account_id, by, `Renamed brand "${b.name}" → "${name}"`);
     }, `Brand "${name}" already exists for this customer`);
@@ -562,7 +571,9 @@ export class MssqlCustomerStore implements CustomerStore {
 
   async updateEnvelope(envelopeId: number, i: EnvelopeInput, by: string): Promise<void> {
     const cur = await this.envelopeOwner(envelopeId);
+    const rowVersion = parseRowVersion(i.rowVersion);
     await this.tx(by, async (t) => {
+      await assertCurrent(t, 'account_envelope', 'account_envelope_id', envelopeId, rowVersion, 'Envelope');
       await this.checkEnvelope(t, cur.account, i);
       const was = await cur.text(t);
       await this.req(t).input('id', sql.Int, envelopeId).input('b', sql.Int, i.brandId).input('d', sql.NVarChar(50), i.deliveryBand).input('r', sql.Int, i.postalRateId)

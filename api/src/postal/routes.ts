@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { parseRowVersion } from '../db/rowVersion.js';
 import { ConflictError, NotFoundError, ValidationError } from '../errors.js';
 import { planEnd } from './endPrices.js';
 import { readRatesFile } from './importFile.js';
@@ -62,6 +63,6 @@ export function postalRoutes(app: FastifyInstance, store: PostalStore): void {
     reply.code(201).send({ id: await store.createRate(idOf(req.params.id), parseRate(req.body as Body), userOf(req)) }));
   app.post<{ Params: IdParams }>('/api/postal/services/:id/price-change', async (req) =>
     ({ changed: await store.priceChange(idOf(req.params.id), parsePriceChange(req.body as Body), userOf(req)) }));
-  app.put<{ Params: IdParams }>('/api/postal/rates/:id', async (req, reply) => { await store.updateRate(idOf(req.params.id), parseRate(req.body as Body), userOf(req)); return reply.code(204).send(); });
+  app.put<{ Params: IdParams }>('/api/postal/rates/:id', async (req, reply) => { await store.updateRate(idOf(req.params.id), { ...parseRate(req.body as Body), rowVersion: parseRowVersion((req.body as Body)?.['rowVersion']) }, userOf(req)); return reply.code(204).send(); });
   app.delete<{ Params: IdParams }>('/api/postal/rates/:id', async (req, reply) => { await store.deleteRate(idOf(req.params.id), userOf(req)); return reply.code(204).send(); });
 }

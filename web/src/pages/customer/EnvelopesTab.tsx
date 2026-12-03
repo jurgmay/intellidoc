@@ -30,8 +30,8 @@ export function EnvelopesTab({ detail, lookups, reload }: TabProps) {
       setErrors({ ...(form.postalRateId === null ? { postalRateId: 'Choose a postal service and weight band' } : {}), ...(form.stockItemId === null ? { stockItemId: 'Choose an envelope' } : {}) });
       return;
     }
-    const res = await run(() => (editing === 'new' ? addEnvelope(detail.id, body) : updateEnvelope((editing as EnvelopeView).id, body)), 'Envelope saved');
-    if (res.ok) { setEditing(null); await reload(); }
+    const res = await run(() => (editing === 'new' ? addEnvelope(detail.id, body) : updateEnvelope((editing as EnvelopeView).id, { ...body, rowVersion: (editing as EnvelopeView).rowVersion })), 'Envelope saved');
+    if (res.ok || res.stale) { setEditing(null); await reload(); }
     else if (res.fieldErrors) setErrors(res.fieldErrors);
     else setGeneral(res.message ?? 'Not saved');
   };

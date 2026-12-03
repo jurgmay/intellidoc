@@ -1,11 +1,12 @@
 import { ConflictError, NotFoundError, ValidationError } from '../errors.js';
+import { MemoryVersions, parseRowVersion } from '../db/rowVersion.js';
 import { describeBecameCustomer, describeBecameSubAccount, describeDetailsChange, describeEnvelope, describeInsert, describeInsertChange, describeMode, describeLeftAsCustomer, describeMatchRules, describeSequenceRules, describeSubAccountOf, noChildCustomers } from './describe.js';
 import type {
   AuditEntry, InheritedInsertView, InsertInput, InsertView, CustomerDetail, CustomerDetailsInput, CustomerRow, CustomerStore, EnvelopeInput, InheritMode, EnvelopeView, InheritedEnvelopeView, InheritedSettings, FlagKey, Lookups, MatchRule, ParentView, SequenceRule, SettingKey,
 } from './types.js';
 import { FLAGS, SETTINGS, marginOf } from './types.js';
 
-interface Cust extends Omit<CustomerDetail, 'accounts' | 'brands' | 'envelopes' | 'parent' | 'children' | 'pendingJobNumber' | 'pendingFrom' | 'invoicing' | 'invoicingOptions' | 'inheritedEnvelopes' | 'inherited' | 'inserts' | 'inheritedInserts'> {
+interface Cust extends Omit<CustomerDetail, 'rowVersion' | 'accounts' | 'brands' | 'envelopes' | 'parent' | 'children' | 'pendingJobNumber' | 'pendingFrom' | 'invoicing' | 'invoicingOptions' | 'inheritedEnvelopes' | 'inherited' | 'inserts' | 'inheritedInserts'> {
   parentId: number | null; invoicingAccountId: number | null; pendingJobNumber: string | null; pendingFrom: string | null; jobNumberRolloverDay: number;
 }
 
@@ -27,6 +28,7 @@ const noFlags = (): Record<FlagKey, boolean> => Object.fromEntries(FLAGS.map((f)
 
 /** For tests and the stub server. Mirrors the rules the SQL store enforces. */
 export class MemoryCustomerStore implements CustomerStore {
+  private readonly v = new MemoryVersions();
   customers = new Map<number, Cust>();
   /** Customers that became sub-accounts. Their own settings are kept, so that undoing it brings them back. */
   converted = new Map<number, Cust>();
@@ -97,12 +99,12 @@ export class MemoryCustomerStore implements CustomerStore {
     const view = (x: { id: number; code: string; name: string }) => ({ id: x.id, code: x.code, name: x.name });
     const options = this.invoicingOptions(id);
     return {
-      ...c, flags: { ...c.flags },
+      ...c, rowVersion: this.v.token('account', id), flags: { ...c.flags },
       invoicing: invoicingAccountId === null ? null : options.find((o) => o.id === invoicingAccountId) ?? null, invoicingOptions: options.map(view),
       parent: par ? { id: par.id, code: par.code, name: par.name } : null,
       children: [...this.customers.values()].filter((x) => x.parentId === id).sort((a, b) => a.name.localeCompare(b.name)).map((x) => ({ id: x.id, code: x.code, name: x.name, isDeleted: x.flags.isDeleted })),
-      accounts: this.accounts.filter((a) => a.customerId === id).map(({ id: i, code, name, isDeleted }) => ({ id: i, code, name, isDeleted })),
-      brands: this.brands.filter((b) => b.customerId === id).map((b) => ({ id: b.id, name: b.name, usage: this.brandUsage(b.id) })),
+      accounts: this.accounts.filter((a) => a.customerId === id).map(({ id: i, code, name, isDeleted }) => ({ id: i, code, name, isDeleted, rowVersion: this.v.token('account', i) })),
+      brands: this.brands.filter((b) => b.customerId === id).map((b) => ({ id: b.id, rowVersion: this.v.token('brand', b.id), name: b.name, usage: this.brandUsage(b.id) })),
       envelopes: this.envelopes.filter((e) => e.customerId === id && !e.isDeleted).map((e) => this.envelopeView(e)),
       modes: { ...c.modes },
       inserts: this.inserts.filter((x) => x.customerId === id && x.isActive).map((x) => this.insertView(x)),
@@ -115,7 +117,7 @@ export class MemoryCustomerStore implements CustomerStore {
   private envelopeView(e: Env): EnvelopeView {
     const r = this.rate(e.postalRateId), s = this.stock(e.stockItemId);
     return {
-      id: e.id, brandId: e.brandId, brandName: this.brands.find((b) => b.id === e.brandId)?.name ?? null, deliveryBand: e.deliveryBand, postalRateId: e.postalRateId, rateLabel: r.label,
+      id: e.id, rowVersion: this.v.token('envelope', e.id), brandId: e.brandId, brandName: this.brands.find((b) => b.id === e.brandId)?.name ?? null, deliveryBand: e.deliveryBand, postalRateId: e.postalRateId, rateLabel: r.label,
       stockItemId: e.stockItemId, stockCode: s.code, stockDescription: s.description, reference: e.reference, externalName: e.externalName, isOversticker: e.isOversticker,
     };
   }
@@ -123,7 +125,7 @@ export class MemoryCustomerStore implements CustomerStore {
   private insertView(x: Ins): InsertView {
     const parent = x.parentId === null ? null : this.inserts.find((p) => p.id === x.parentId) ?? null;
     return {
-      id: x.id, stockCode: x.stockCode, brandId: x.brandId, brandName: this.brands.find((b) => b.id === x.brandId)?.name ?? null, reference: x.reference, description: x.description,
+      id: x.id, rowVersion: this.v.token('stock_item', x.id), stockCode: x.stockCode, brandId: x.brandId, brandName: this.brands.find((b) => b.id === x.brandId)?.name ?? null, reference: x.reference, description: x.description,
       hpodGuid: x.hpodGuid, insertSizeId: x.insertSizeId, sizeName: this.lookupData.insertSizes.find((z) => z.id === x.insertSizeId)?.name ?? null, widthMm: x.widthMm, heightMm: x.heightMm,
       thicknessMm: x.thicknessMm, weightG: x.weightG, isChargeable: x.isChargeable, costPrice: x.costPrice, sellPrice: x.sellPrice, margin: marginOf(x.costPrice, x.sellPrice),
       linkedIds: this.inserts.filter((c) => c.isActive && c.parentId === x.id).map((c) => c.id), parent: parent ? { id: parent.id, stockCode: parent.stockCode, description: parent.description } : null,
@@ -228,6 +230,13 @@ export class MemoryCustomerStore implements CustomerStore {
   }
 
   async updateDetails(id: number, input: CustomerDetailsInput, by: string): Promise<void> {
+    await this.get(id);
+    this.v.check('account', id, parseRowVersion(input.rowVersion));
+    await this.do_updateDetails(id, input, by);
+    this.v.bump('account', id);
+  }
+
+  private async do_updateDetails(id: number, input: CustomerDetailsInput, by: string): Promise<void> {
     const old = await this.get(id);
     if (this.codeTaken(input.code, id)) throw new ConflictError(`Account code "${input.code}" is already in use`);
     this.checkParent(id, input.parentId);
@@ -275,7 +284,13 @@ export class MemoryCustomerStore implements CustomerStore {
     return id;
   }
 
-  async updateAccount(accountId: number, input: { code: string; name: string; isDeleted: boolean }, by: string): Promise<void> {
+  async updateAccount(accountId: number, input: { code: string; name: string; isDeleted: boolean; rowVersion: string }, by: string): Promise<void> {
+    if (this.accounts.some((x) => x.id === accountId)) this.v.check('account', accountId, parseRowVersion(input.rowVersion));
+    await this.do_updateAccount(accountId, input, by);
+    this.v.bump('account', accountId);
+  }
+
+  private async do_updateAccount(accountId: number, input: { code: string; name: string; isDeleted: boolean }, by: string): Promise<void> {
     const a = this.accounts.find((x) => x.id === accountId);
     if (!a) throw new NotFoundError('Account not found');
     if (this.codeTaken(input.code, accountId)) throw new ConflictError(`Account code "${input.code}" is already in use`);
@@ -293,7 +308,13 @@ export class MemoryCustomerStore implements CustomerStore {
     return id;
   }
 
-  async renameBrand(brandId: number, name: string, by: string): Promise<void> {
+  async renameBrand(brandId: number, name: string, rowVersion: string, by: string): Promise<void> {
+    if (this.brands.some((x) => x.id === brandId)) this.v.check('brand', brandId, parseRowVersion(rowVersion));
+    await this.do_renameBrand(brandId, name, by);
+    this.v.bump('brand', brandId);
+  }
+
+  private async do_renameBrand(brandId: number, name: string, by: string): Promise<void> {
     const b = this.brands.find((x) => x.id === brandId);
     if (!b) throw new NotFoundError('Brand not found');
     if (this.brands.some((o) => o.id !== brandId && o.customerId === b.customerId && o.name.toLowerCase() === name.toLowerCase())) throw new ConflictError(`Brand "${name}" already exists for this customer`);
@@ -330,6 +351,12 @@ export class MemoryCustomerStore implements CustomerStore {
   }
 
   async updateEnvelope(envelopeId: number, input: EnvelopeInput, by: string): Promise<void> {
+    if (this.envelopes.some((x) => x.id === envelopeId && !x.isDeleted)) this.v.check('envelope', envelopeId, parseRowVersion(input.rowVersion));
+    await this.do_updateEnvelope(envelopeId, input, by);
+    this.v.bump('envelope', envelopeId);
+  }
+
+  private async do_updateEnvelope(envelopeId: number, input: EnvelopeInput, by: string): Promise<void> {
     const e = this.envelopes.find((x) => x.id === envelopeId && !x.isDeleted);
     if (!e) throw new NotFoundError('Envelope setting not found');
     this.checkEnvelope(e.customerId, input, envelopeId);
@@ -386,6 +413,12 @@ export class MemoryCustomerStore implements CustomerStore {
   }
 
   async updateInsert(insertId: number, input: InsertInput, by: string): Promise<void> {
+    if (this.inserts.some((x) => x.id === insertId && x.isActive)) this.v.check('stock_item', insertId, parseRowVersion(input.rowVersion));
+    await this.do_updateInsert(insertId, input, by);
+    this.v.bump('stock_item', insertId);
+  }
+
+  private async do_updateInsert(insertId: number, input: InsertInput, by: string): Promise<void> {
     const x = this.inserts.find((i) => i.id === insertId && i.isActive);
     if (!x) throw new NotFoundError('Insert not found');
     this.checkInsert(x.customerId, input, insertId);

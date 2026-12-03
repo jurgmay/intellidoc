@@ -10,15 +10,16 @@ export interface CustomerRow {
 }
 export interface ParentView { id: number; code: string; name: string }
 export interface ChildView { id: number; code: string; name: string; isDeleted: boolean }
-export interface AccountView { id: number; code: string; name: string; isDeleted: boolean }
-export interface BrandView { id: number; name: string; /** envelopes + stock items + mailpieces that use it */ usage: number }
+/** rowVersion (on every view that can be edited) is sent back with the save; the save is refused if the row has changed since. */
+export interface AccountView { id: number; code: string; name: string; isDeleted: boolean; rowVersion: string }
+export interface BrandView { id: number; name: string; rowVersion: string; /** envelopes + stock items + mailpieces that use it */ usage: number }
 export interface EnvelopeView {
-  id: number; brandId: number | null; brandName: string | null; deliveryBand: string; postalRateId: number; rateLabel: string;
+  id: number; rowVersion: string; brandId: number | null; brandName: string | null; deliveryBand: string; postalRateId: number; rateLabel: string;
   stockItemId: number; stockCode: string | null; stockDescription: string; reference: string | null; externalName: string | null; isOversticker: boolean;
 }
 /** An insert: a leaflet, reply envelope, brochure or other stock that goes in with the letter. Held by the customer that owns it. */
 export interface InsertView {
-  id: number; stockCode: string | null; brandId: number | null; brandName: string | null; reference: string | null; description: string; hpodGuid: string | null;
+  id: number; rowVersion: string; stockCode: string | null; brandId: number | null; brandName: string | null; reference: string | null; description: string; hpodGuid: string | null;
   insertSizeId: number | null; sizeName: string | null; widthMm: number | null; heightMm: number | null; thicknessMm: number; weightG: number;
   isChargeable: boolean; costPrice: number | null; sellPrice: number | null;
   /** Sell price less cost; null unless both are set. Always worked out, never stored. */
@@ -30,6 +31,7 @@ export interface InsertView {
 }
 export interface InheritedInsertView extends InsertView { from: ParentView }
 export interface InsertInput {
+  rowVersion?: string;
   stockCode: string; brandId: number | null; reference: string | null; description: string; hpodGuid: string | null; insertSizeId: number | null;
   widthMm: number | null; heightMm: number | null; thicknessMm: number; weightG: number; isChargeable: boolean; costPrice: number | null; sellPrice: number | null;
   /** The customer's own inserts that come with this one. */
@@ -69,7 +71,7 @@ export interface ProductionFields {
 }
 
 export interface CustomerDetail extends ProductionFields {
-  id: number; code: string; name: string; misJobNumber: string | null; returnAddress: string | null; colourMode: ColourMode;
+  id: number; rowVersion: string; code: string; name: string; misJobNumber: string | null; returnAddress: string | null; colourMode: ColourMode;
   /** The next job number, and the date (1st of a month, London) on which it replaces the job number. */
   pendingJobNumber: string | null; pendingFrom: string | null;
   /** Day of the month (1-28) on which a pending job number takes over. */
@@ -94,6 +96,7 @@ export interface CustomerDetail extends ProductionFields {
 
 /** What can be edited on the customer record itself. */
 export interface CustomerDetailsInput extends ProductionFields {
+  rowVersion: string;
   code: string; name: string; misJobNumber: string | null; pendingJobNumber: string | null; jobNumberRolloverDay: number; returnAddress: string | null; colourMode: ColourMode;
   flags: Record<FlagKey, boolean>; batchingKey: string | null; packSequenceKey: string | null;
   /** null = top of its hierarchy. Must be another customer, and never itself or one of its own descendants. */
@@ -102,6 +105,7 @@ export interface CustomerDetailsInput extends ProductionFields {
   invoicingAccountId: number | null;
 }
 export interface EnvelopeInput {
+  rowVersion?: string;
   brandId: number | null; deliveryBand: string; postalRateId: number; stockItemId: number; reference: string | null; externalName: string | null; isOversticker: boolean;
 }
 
@@ -122,9 +126,9 @@ export interface CustomerStore {
   create(input: { code: string; name: string }, by: string): Promise<number>;
   updateDetails(id: number, input: CustomerDetailsInput, by: string): Promise<void>;
   addAccount(customerId: number, input: { code: string; name: string }, by: string): Promise<number>;
-  updateAccount(accountId: number, input: { code: string; name: string; isDeleted: boolean }, by: string): Promise<void>;
+  updateAccount(accountId: number, input: { code: string; name: string; isDeleted: boolean; rowVersion: string }, by: string): Promise<void>;
   addBrand(customerId: number, name: string, by: string): Promise<number>;
-  renameBrand(brandId: number, name: string, by: string): Promise<void>;
+  renameBrand(brandId: number, name: string, rowVersion: string, by: string): Promise<void>;
   deleteBrand(brandId: number, by: string): Promise<void>;
   addEnvelope(customerId: number, input: EnvelopeInput, by: string): Promise<number>;
   updateEnvelope(envelopeId: number, input: EnvelopeInput, by: string): Promise<void>;

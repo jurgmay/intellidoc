@@ -9,12 +9,14 @@ import { MemoryRecipientStore } from '../src/recipients/memoryStore.js';
 import { MemoryReportStore } from '../src/reports/memoryStore.js';
 import { MemoryReferenceStore } from '../src/reference/memoryStore.js';
 import { MemorySettingsStore } from '../src/settings/store.js';
+import { putVersioned } from './currentVersion.js';
+import { currentVersion } from './currentVersion.js';
 
 let app: FastifyInstance; let store: MemoryPostalStore; let provider: number; let service: number; let rate: number;
 const svc = { formatId: 1, name: '2nd Class', serviceCode: 'STL2', isSignedFor: false, isTracked: false, isRecorded: false };
 const rateBody = { minWeightG: 0, maxWeightG: 100, validFrom: '2026-01-01', validTo: null, cost: 0.6, sellPrice: 0.7 };
 const post = (url: string, payload: unknown) => app.inject({ method: 'POST', url, payload: payload as object });
-const put = (url: string, payload: unknown) => app.inject({ method: 'PUT', url, payload: payload as object });
+const put = (url: string, payload: unknown) => putVersioned(app, url, payload);
 
 beforeEach(async () => {
   store = new MemoryPostalStore(); store.today = () => '2026-11-21';
@@ -88,5 +90,23 @@ describe('postal editor', () => {
     await put(`/api/postal/rates/${rate}`, { ...rateBody, cost: 0.62 });
     const h = (await app.inject({ method: 'GET', url: '/api/postal/history' })).json().rows;
     expect(h[0].summary).toMatch(/cost 0.6 → 0.62/);
+  });
+});
+
+describe('two people editing the same price', () => {
+  it('refuses a save made against an older version, or with none', async () => {
+    const url = `/api/postal/rates/${rate}`;
+    const payload = { ...rateBody, cost: 0.61 };
+    const v1 = await currentVersion(app, url);
+    expect((await app.inject({ method: 'PUT', url, payload: { ...payload, rowVersion: v1 } })).statusCode).toBe(204);
+    expect(await currentVersion(app, url)).not.toBe(v1);
+      const stale = await app.inject({ method: 'PUT', url, payload: { ...payload, rowVersion: v1 } });
+      expect(stale.statusCode, url).toBe(409);
+      expect(stale.json().error, url).toMatch(/Someone else has changed this/);
+      const missing = await app.inject({ method: 'PUT', url, payload });
+      expect(missing.statusCode, url).toBe(422);
+      expect(missing.json().errors.rowVersion, url).toBeTruthy();
+      const malformed = await app.inject({ method: 'PUT', url, payload: { ...payload, rowVersion: 'abc' } });
+      expect(malformed.statusCode, url).toBe(422);
   });
 });

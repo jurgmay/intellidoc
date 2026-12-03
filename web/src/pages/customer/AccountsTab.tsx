@@ -14,8 +14,8 @@ export function AccountsTab({ detail, reload }: TabProps) {
 
   const open = (a: AccountView | 'new') => { setEditing(a); setCode(a === 'new' ? '' : a.code); setName(a === 'new' ? '' : a.name); setErrors({}); };
   const save = async () => {
-    const res = await run(() => (editing === 'new' ? addAccount(detail.id, code.trim(), name.trim()) : updateAccount((editing as AccountView).id, code.trim(), name.trim(), false)), 'Account saved');
-    if (res.ok) { setEditing(null); await reload(); } else setErrors(res.fieldErrors ?? {});
+    const res = await run(() => (editing === 'new' ? addAccount(detail.id, code.trim(), name.trim()) : updateAccount((editing as AccountView).id, code.trim(), name.trim(), false, (editing as AccountView).rowVersion)), 'Account saved');
+    if (res.ok || res.stale) { setEditing(null); await reload(); } else setErrors(res.fieldErrors ?? {});
   };
   const giveOwnSettings = async () => {
     const a = editing as AccountView;
@@ -23,8 +23,8 @@ export function AccountsTab({ detail, reload }: TabProps) {
     if (res.ok) { setEditing(null); navigate(`/customers/${a.id}`); }
   };
   const setDeleted = async (a: AccountView, isDeleted: boolean) => {
-    const res = await run(() => updateAccount(a.id, a.code, a.name, isDeleted), isDeleted ? `${a.code} removed` : `${a.code} restored`);
-    if (res.ok) await reload();
+    const res = await run(() => updateAccount(a.id, a.code, a.name, isDeleted, a.rowVersion), isDeleted ? `${a.code} removed` : `${a.code} restored`);
+    if (res.ok || res.stale) await reload();
   };
 
   return (

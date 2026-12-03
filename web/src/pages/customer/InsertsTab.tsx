@@ -42,8 +42,8 @@ export function InsertsTab({ detail, lookups, reload }: TabProps) {
       thicknessMm: numOrNull(form.thicknessMm) ?? 0, weightG: numOrNull(form.weightG) ?? 0, isChargeable: form.isChargeable,
       costPrice: numOrNull(form.costPrice), sellPrice: numOrNull(form.sellPrice), linkedIds: form.linkedIds.map(Number),
     };
-    const res = await run(() => (editing === 'new' ? addInsert(detail.id, body) : updateInsert((editing as InsertView).id, body)), 'Insert saved');
-    if (res.ok) { setEditing(null); await reload(); }
+    const res = await run(() => (editing === 'new' ? addInsert(detail.id, body) : updateInsert((editing as InsertView).id, { ...body, rowVersion: (editing as InsertView).rowVersion })), 'Insert saved');
+    if (res.ok || res.stale) { setEditing(null); await reload(); }
     else if (res.fieldErrors) setErrors(res.fieldErrors);
     else setGeneral(res.message ?? 'Not saved');
   };

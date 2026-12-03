@@ -4,6 +4,7 @@ import { assertScratchDatabase } from '../../../ingest/src/mssql/devDb.js';
 import { connect as connectIngest, resetAndSeed } from '../../../ingest/test/db/setup.js';
 import { MssqlPostalStore } from '../../src/postal/mssqlStore.js';
 import { ConflictError, NotFoundError } from '../../src/errors.js';
+import { autoVersion, versionOf } from './versioned.js';
 
 /** Runs against the scratch database named in INTELLIDOC_TEST_DB. It DROPS and recreates the intellidoc schema. */
 const cs = process.env['INTELLIDOC_TEST_DB'];
@@ -19,7 +20,7 @@ describe.skipIf(!cs)('MssqlPostalStore', { timeout: 120_000 }, () => {
   beforeAll(async () => {
     pool = new sql.ConnectionPool(cs!); await pool.connect();
     await assertScratchDatabase(pool, /test|scratch|tmp/i);
-    ipool = await connectIngest(); await resetAndSeed(ipool); store = new MssqlPostalStore(pool);
+    ipool = await connectIngest(); await resetAndSeed(ipool); store = autoVersion(new MssqlPostalStore(pool), pool, { updateRate: ['postal_rate', 'postal_rate_id'] });
     formatId = await scalar('SELECT TOP 1 postal_format_id AS n FROM intellidoc.postal_format ORDER BY rank_order');
     provider = await store.createProvider('PS Courier', 'tester');
     service = await store.createService(provider, { formatId, name: 'PS Express', serviceCode: 'PSX', isSignedFor: false, isTracked: true, isRecorded: false }, 'tester');
@@ -68,5 +69,11 @@ describe.skipIf(!cs)('MssqlPostalStore', { timeout: 120_000 }, () => {
     const s2 = await store.createService(p2, { formatId, name: 'Spare', serviceCode: null, isSignedFor: false, isTracked: false, isRecorded: false }, 'tester');
     await store.deleteService(s2, 'tester'); await store.deleteProvider(p2, 'tester');
     expect((await store.history(5)).length).toBeGreaterThan(0);
+  });
+  it('refuses a price edit made against an out-of-date version', async () => {
+    const id = await store.createRate(service, { ...rate, validFrom: '2031-01-01', validTo: '2031-12-31' }, 'tester');
+    const old = await versionOf(pool, 'postal_rate', 'postal_rate_id', id);
+    await store.updateRate(id, { ...rate, validFrom: '2031-01-01', validTo: '2031-12-31', cost: 0.7, rowVersion: old }, 'tester');
+    await expect(store.updateRate(id, { ...rate, validFrom: '2031-01-01', validTo: '2031-12-31', cost: 0.8, rowVersion: old }, 'tester')).rejects.toBeInstanceOf(ConflictError);
   });
 });

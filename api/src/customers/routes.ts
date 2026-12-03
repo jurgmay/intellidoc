@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { NotFoundError } from '../errors.js';
 import { userOf } from '../settings/routes.js';
+import { parseRowVersion } from '../db/rowVersion.js';
 import { FLAG_LABELS } from './describe.js';
 import type { CustomerStore } from './types.js';
 import { parseAccountUpdate, parseBrandName, parseDetails, parseEmailList, parseEnvelope, parseInheritance, parseInsert, parseMatchRules, parseNewAccount, parseSequenceRules } from './validate.js';
@@ -32,7 +33,7 @@ export function customerRoutes(app: FastifyInstance, store: CustomerStore): void
 
   app.put<{ Params: IdParams }>('/api/customers/:id', async (req) => {
     const id = idOf(req.params.id);
-    await store.updateDetails(id, parseDetails(req.body as Body), userOf(req));
+    await store.updateDetails(id, { ...parseDetails(req.body as Body), rowVersion: parseRowVersion((req.body as Body)?.['rowVersion']) }, userOf(req));
     return store.get(id);
   });
 
@@ -47,7 +48,7 @@ export function customerRoutes(app: FastifyInstance, store: CustomerStore): void
     return reply.code(201).send({ id: await store.addAccount(id, parseNewAccount(req.body as Body), userOf(req)) });
   });
   app.put<{ Params: IdParams }>('/api/accounts/:id', async (req, reply) => {
-    await store.updateAccount(idOf(req.params.id), parseAccountUpdate(req.body as Body), userOf(req));
+    await store.updateAccount(idOf(req.params.id), { ...parseAccountUpdate(req.body as Body), rowVersion: parseRowVersion((req.body as Body)?.['rowVersion']) }, userOf(req));
     return reply.code(204).send();
   });
 
@@ -67,7 +68,7 @@ export function customerRoutes(app: FastifyInstance, store: CustomerStore): void
     return reply.code(201).send({ id: await store.addBrand(id, parseBrandName(req.body as Body), userOf(req)) });
   });
   app.put<{ Params: IdParams }>('/api/brands/:id', async (req, reply) => {
-    await store.renameBrand(idOf(req.params.id), parseBrandName(req.body as Body), userOf(req));
+    await store.renameBrand(idOf(req.params.id), parseBrandName(req.body as Body), parseRowVersion((req.body as Body)?.['rowVersion']), userOf(req));
     return reply.code(204).send();
   });
   app.delete<{ Params: IdParams }>('/api/brands/:id', async (req, reply) => {
@@ -81,7 +82,7 @@ export function customerRoutes(app: FastifyInstance, store: CustomerStore): void
     return reply.code(201).send({ id: await store.addEnvelope(id, parseEnvelope(req.body as Body), userOf(req)) });
   });
   app.put<{ Params: IdParams }>('/api/envelopes/:id', async (req, reply) => {
-    await store.updateEnvelope(idOf(req.params.id), parseEnvelope(req.body as Body), userOf(req));
+    await store.updateEnvelope(idOf(req.params.id), { ...parseEnvelope(req.body as Body), rowVersion: parseRowVersion((req.body as Body)?.['rowVersion']) }, userOf(req));
     return reply.code(204).send();
   });
   app.delete<{ Params: IdParams }>('/api/envelopes/:id', async (req, reply) => {
@@ -95,7 +96,7 @@ export function customerRoutes(app: FastifyInstance, store: CustomerStore): void
     return reply.code(201).send({ id: await store.addInsert(id, parseInsert(req.body as Body), userOf(req)) });
   });
   app.put<{ Params: IdParams }>('/api/inserts/:id', async (req, reply) => {
-    await store.updateInsert(idOf(req.params.id), parseInsert(req.body as Body), userOf(req));
+    await store.updateInsert(idOf(req.params.id), { ...parseInsert(req.body as Body), rowVersion: parseRowVersion((req.body as Body)?.['rowVersion']) }, userOf(req));
     return reply.code(204).send();
   });
   app.delete<{ Params: IdParams }>('/api/inserts/:id', async (req, reply) => {

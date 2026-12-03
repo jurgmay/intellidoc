@@ -13,10 +13,10 @@ let papers: object[]; let formats: object[]; let names: string[]; let sizes: obj
 const wrap = (ui: React.ReactElement) => render(<MantineProvider theme={theme}><Notifications />{ui}</MantineProvider>);
 beforeEach(() => {
   calls = []; failNext = null;
-  papers = [{ id: 1, name: 'A4 White', batchName: 'A4 WHITE', paperCode: null, usedBy: 3 }, { id: 2, name: 'A4 Plain', batchName: 'A4 PLAIN', paperCode: 'P1', usedBy: 0 }];
+  papers = [{ id: 1, rowVersion: '0x0000000000000001', name: 'A4 White', batchName: 'A4 WHITE', paperCode: null, usedBy: 3 }, { id: 2, rowVersion: '0x0000000000000002', name: 'A4 Plain', batchName: 'A4 PLAIN', paperCode: 'P1', usedBy: 0 }];
   formats = [{ id: 1, name: 'Letter', rank: 1, maxWeightG: 100, maxThicknessMm: 5, maxSheets: 16, maxLengthMm: 240, maxWidthMm: 165, usedBy: 2 }, { id: 2, name: 'Large Letter', rank: 2, maxWeightG: 750, maxThicknessMm: null, maxSheets: null, maxLengthMm: 353, maxWidthMm: 250, usedBy: 1 }];
   names = ['THEOCCUPIER', 'THERESIDENT'];
-  sizes = [{ id: 1, name: 'A4', widthMm: 210, heightMm: 297, usedBy: 2 }, { id: 2, name: 'DL', widthMm: null, heightMm: null, usedBy: 0 }];
+  sizes = [{ id: 1, rowVersion: '0x0000000000000011', name: 'A4', widthMm: 210, heightMm: 297, usedBy: 2 }, { id: 2, rowVersion: '0x0000000000000012', name: 'DL', widthMm: null, heightMm: null, usedBy: 0 }];
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: { method?: string; body?: string }) => {
     calls.push({ url, method: init?.method ?? 'GET', body: init?.body ? JSON.parse(init.body) : undefined });
     if (failNext && init?.method) { const r = failNext; failNext = null; return r; }
@@ -47,7 +47,7 @@ describe('PaperTab', () => {
     await userEvent.clear(screen.getByLabelText('Paper code'));
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(sent('PUT')).toHaveLength(1));
-    expect(sent('PUT')[0]).toMatchObject({ url: '/api/reference/papers/2', body: { batchName: 'A4 WHITE', paperCode: null } });
+    expect(sent('PUT')[0]).toMatchObject({ url: '/api/reference/papers/2', body: { batchName: 'A4 WHITE', paperCode: null, rowVersion: '0x0000000000000002' } });
   });
   it('shows a field error from the server', async () => {
     wrap(<PaperTab />);
@@ -148,7 +148,7 @@ describe('InsertSizesTab', () => {
     await userEvent.type(within(dialog).getByLabelText('Height (mm)'), '210.5');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(sent('PUT')).toHaveLength(1));
-    expect(sent('PUT')[0]).toMatchObject({ url: '/api/reference/insert-sizes/2', body: { widthMm: 99, heightMm: 210.5 } });
+    expect(sent('PUT')[0]).toMatchObject({ url: '/api/reference/insert-sizes/2', body: { widthMm: 99, heightMm: 210.5, rowVersion: '0x0000000000000012' } });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
   it('can clear a size\'s width and height, and shows the server\'s reason when they are refused', async () => {

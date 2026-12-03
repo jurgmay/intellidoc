@@ -1,4 +1,5 @@
 import { ConflictError, NotFoundError, ValidationError } from '../errors.js';
+import { MemoryVersions, parseRowVersion } from '../db/rowVersion.js';
 import * as D from './describe.js';
 import { describeEnd, type EndPlan } from './endPrices.js';
 import type { ImportPlan } from './importPlan.js';
@@ -6,10 +7,11 @@ import { checkNoOverlap, planPriceChange, statusOf, type BandRow } from './rules
 import type { ImportResult, FormatRef, HistoryEntry, PostalOverview, PostalStore, PriceChangeInput, ProviderView, RateInput, RateView, ServiceInput, ServiceView } from './types.js';
 
 interface Svc extends ServiceInput { id: number; providerId: number; batches: number }
-interface Rate extends RateInput { id: number; serviceId: number; usedBy: number }
+interface Rate extends Omit<RateInput, 'rowVersion'> { id: number; serviceId: number; usedBy: number }
 
 /** For tests and the stub server. Mirrors the rules the SQL store enforces. */
 export class MemoryPostalStore implements PostalStore {
+  private readonly v = new MemoryVersions();
   formats: FormatRef[] = [{ id: 1, name: 'Letter' }, { id: 2, name: 'Large letter' }, { id: 3, name: 'Packet' }];
   providers = new Map<number, string>();
   services = new Map<number, Svc>();
@@ -37,7 +39,7 @@ export class MemoryPostalStore implements PostalStore {
       services: [...this.services.values()].filter((s) => s.providerId === id).sort((a, b) => a.name.localeCompare(b.name)).map((s): ServiceView => ({
         id: s.id, name: s.name, formatId: s.formatId, formatName: this.fmt(s.formatId).name, serviceCode: s.serviceCode, isSignedFor: s.isSignedFor, isTracked: s.isTracked, isRecorded: s.isRecorded,
         rates: this.rowsOf(s.id).sort((a, b) => a.minWeightG - b.minWeightG || a.maxWeightG - b.maxWeightG || b.validFrom.localeCompare(a.validFrom)).map((r): RateView => ({
-          id: r.id, minWeightG: r.minWeightG, maxWeightG: r.maxWeightG, validFrom: r.validFrom, validTo: r.validTo, cost: r.cost, sellPrice: r.sellPrice, usedBy: r.usedBy, status: statusOf(r.validFrom, r.validTo, today),
+          id: r.id, minWeightG: r.minWeightG, maxWeightG: r.maxWeightG, validFrom: r.validFrom, validTo: r.validTo, cost: r.cost, sellPrice: r.sellPrice, rowVersion: this.v.token('postal_rate', r.id), usedBy: r.usedBy, status: statusOf(r.validFrom, r.validTo, today),
         })),
       })),
     }));
@@ -84,6 +86,12 @@ export class MemoryPostalStore implements PostalStore {
     const id = this.next++; this.rates.set(id, { ...input, id, serviceId, usedBy: 0 }); this.log(by, D.describeRateCreated(this.label(s), input)); return id;
   }
   async updateRate(id: number, input: RateInput, by: string): Promise<void> {
+    this.rate(id); this.v.check('postal_rate', id, parseRowVersion(input.rowVersion));
+    await this.doUpdateRate(id, input, by);
+    this.v.bump('postal_rate', id);
+  }
+
+  private async doUpdateRate(id: number, input: RateInput, by: string): Promise<void> {
     const r = this.rate(id); const s = this.svc(r.serviceId);
     if (r.usedBy > 0 && (r.minWeightG !== input.minWeightG || r.maxWeightG !== input.maxWeightG || r.validFrom !== input.validFrom)) throw new ConflictError('This price is in use, so its weights and first day cannot change. Use "Change prices from a date" instead.');
     checkNoOverlap(input, this.rowsOf(r.serviceId).filter((x) => x.id !== id).map((x) => this.band(x)));
