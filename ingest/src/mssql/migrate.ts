@@ -83,11 +83,11 @@ export async function migrate(pool: sql.ConnectionPool, opts: MigrateOptions = {
   if (todo.length === 0) { log('The database is up to date.'); return []; }
   for (const stmt of ENSURE) await pool.request().batch(stmt);
   for (const m of todo) {
-    const tx = new sql.Transaction(pool);
+    const tx = pool.transaction();
     await tx.begin();
     try {
-      for (const b of batches(m.text)) await new sql.Request(tx).batch(b);
-      await new sql.Request(tx).input('v', sql.Int, m.version).input('n', sql.NVarChar(200), m.name).input('c', sql.Char(64), m.checksum)
+      for (const b of batches(m.text)) await tx.request().batch(b);
+      await tx.request().input('v', m.version).input('n', m.name).input('c', m.checksum)
         .query('INSERT INTO intellidoc.schema_version (version, name, checksum) VALUES (@v, @n, @c)');
       await tx.commit();
     } catch (e) {
@@ -109,7 +109,7 @@ export async function adopt(pool: sql.ConnectionPool, upTo: number, opts: Migrat
   const added: number[] = [];
   for (const m of all) {
     if (have.has(m.version)) continue;
-    await pool.request().input('v', sql.Int, m.version).input('n', sql.NVarChar(200), m.name).input('c', sql.Char(64), m.checksum)
+    await pool.request().input('v', m.version).input('n', m.name).input('c', m.checksum)
       .query('INSERT INTO intellidoc.schema_version (version, name, checksum) VALUES (@v, @n, @c)');
     added.push(m.version);
   }
