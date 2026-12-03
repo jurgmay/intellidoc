@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import sql from 'mssql';
+import { migrate } from './migrate.js';
 
 const dbDir = fileURLToPath(new URL('../../../db/', import.meta.url));
 
@@ -43,9 +44,9 @@ export async function runScript(pool: sql.ConnectionPool, file: string): Promise
 
 export async function dropSchema(pool: sql.ConnectionPool): Promise<void> { await pool.request().batch(DROP_ALL); }
 
-/** Drops the intellidoc schema and rebuilds it with the TEST seed reference data. Scratch databases only. */
+/** Drops the intellidoc schema and rebuilds it from the migrations (db/migrations) with the TEST seed reference data. Scratch databases only. */
 export async function resetAndSeed(pool: sql.ConnectionPool): Promise<void> {
   await dropSchema(pool);
-  await runScript(pool, 'intellidoc_core_schema.sql');
+  await migrate(pool); // the same route a live database takes
   await runScript(pool, 'test_seed.sql');
 }

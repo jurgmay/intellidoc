@@ -13,6 +13,8 @@
     "watch:env": "tsx --env-file=.env src/watch.ts",
     "db:init:env": "tsx --env-file=.env src/initDevDb.ts",
     "db:reset": "tsx --env-file=.env src/initDevDb.ts --reset",
+    "db:migrate": "tsx src/migrate.ts",
+    "db:migrate:env": "tsx --env-file=.env src/migrate.ts",
     "db:rebuild": "tsx src/rebuildDevDb.ts",
     "db:rebuild:real": "tsx src/rebuildDevDb.ts --no-test-data",
     "settings:export": "tsx --env-file=.env src/exportSettings.ts",

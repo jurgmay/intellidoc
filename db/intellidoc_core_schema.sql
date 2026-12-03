@@ -1054,3 +1054,16 @@ CREATE TABLE intellidoc.mailpiece_price_line (
     CONSTRAINT pk_mailpiece_price_line PRIMARY KEY (mailpiece_id, line_no)
 );
 GO
+
+/* ===========================================================================
+   SCHEMA VERSION. Which migrations (db/migrations) this database has had. A database built from this file alone has no rows here:
+   run `npm run db:migrate -- --adopt <latest version>` to record them. (The migration runner creates this table itself on a new database.)
+   =========================================================================== */
+CREATE TABLE intellidoc.schema_version (
+    version    INT           NOT NULL CONSTRAINT pk_schema_version PRIMARY KEY,
+    name       NVARCHAR(200) NOT NULL,
+    checksum   CHAR(64)      NOT NULL,   -- SHA-256 of the script when it was applied: an applied script that is edited afterwards is refused
+    applied_at DATETIME2(0)  NOT NULL CONSTRAINT df_schema_version_at DEFAULT (SYSUTCDATETIME()),
+    applied_by NVARCHAR(256) NOT NULL CONSTRAINT df_schema_version_by DEFAULT (SUSER_SNAME())
+);
+GO
