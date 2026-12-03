@@ -32,3 +32,6 @@ The database is changed only by numbered scripts in `db/migrations`, applied in 
 - **The application's own login.** Migration `0002_app_role.sql` creates the role `intellidoc_app`: read and write data, run procedures, and restart the batch code sequence (Settings does this), but no changes to tables, views or the `schema_version` record. Create the login with `db/security/create_login.sql` (SQLCMD variables `LOGIN_NAME`, `LOGIN_PASSWORD`, `DB_NAME`) and use it in the services' `INTELLIDOC_DB`. Use an owner-level account only for `db:migrate`.
 - **Backups.** `db/ops/backup.sql` (full or log backup, compressed, checksummed, verified) and `db/ops/restore_test.sql` (restore into a copy, `DBCC CHECKDB`, row counts). `npm run db:backup-status` reads the backup history and exits 1 if a live database has no recent full or log backup, or is not in the FULL recovery model. The schedule and procedure are in `docs/backup-and-restore.md`.
 - **Development data.** `db/dev/test_seed.sql` is the test data. It refuses to run on a database marked live.
+
+## Indexes
+Every foreign key column has an index that starts with it (migration `0003_fk_indexes.sql`, named `ix_<table>_<column>`); `npm run test:db` fails if a new foreign key is added without one. Building them locks the table, so on a large live database apply a migration like this with the services stopped.
