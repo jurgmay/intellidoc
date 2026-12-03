@@ -28,17 +28,18 @@ export async function schemaExists(pool: sql.ConnectionPool): Promise<boolean> {
   return (await pool.request().query(`SELECT SCHEMA_ID(N'intellidoc') AS id`)).recordset[0].id !== null;
 }
 
+/** (These helpers take no typed parameters on purpose: the api tests pass in a pool made by the api's own copy of mssql, and a type from this copy is not accepted by it.) */
 /** The database property that marks a database as live. Every tool that destroys data refuses a database that has it, whatever the database is called. */
 export const LIVE_MARKER = 'intellidoc_live';
 
 export async function isLive(pool: sql.ConnectionPool): Promise<boolean> {
-  return (await pool.request().input('n', sql.NVarChar(128), LIVE_MARKER).query('SELECT COUNT(*) AS c FROM sys.extended_properties WHERE class = 0 AND name = @n')).recordset[0].c > 0;
+  return (await pool.request().query(`SELECT COUNT(*) AS c FROM sys.extended_properties WHERE class = 0 AND name = N'${LIVE_MARKER}'`)).recordset[0].c > 0;
 }
 
 /** Marks (or, for tests, unmarks) the connected database as live. Needs ALTER on the database. */
 export async function setLive(pool: sql.ConnectionPool, live: boolean): Promise<void> {
   const now = await isLive(pool);
-  if (live && !now) await pool.request().input('n', sql.NVarChar(128), LIVE_MARKER).batch(`EXEC sp_addextendedproperty @name = N'${LIVE_MARKER}', @value = N'1'`);
+  if (live && !now) await pool.request().batch(`EXEC sp_addextendedproperty @name = N'${LIVE_MARKER}', @value = N'1'`);
   if (!live && now) await pool.request().batch(`EXEC sp_dropextendedproperty @name = N'${LIVE_MARKER}'`);
 }
 
