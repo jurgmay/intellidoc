@@ -1,4 +1,5 @@
 import sql from 'mssql';
+import { transactionAs } from '../db/transaction.js';
 import { ConflictError, NotFoundError, ValidationError } from '../errors.js';
 import { describeBecameCustomer, describeBecameSubAccount, describeDetailsChange, describeEnvelope, describeInsert, describeInsertChange, describeMode, describeLeftAsCustomer, describeMatchRules, describeSequenceRules, describeSubAccountOf, noChildCustomers } from './describe.js';
 import {
@@ -22,15 +23,9 @@ const rateLabel = (r: R): string => `${r.provider} – ${r.service} (${r.format}
 export class MssqlCustomerStore implements CustomerStore {
   constructor(private readonly pool: sql.ConnectionPool) {}
 
-  private async tx<T>(fn: (t: sql.Transaction) => Promise<T>, dupMessage?: string): Promise<T> {
-    const t = new sql.Transaction(this.pool);
-    await t.begin();
-    try {
-      const out = await fn(t);
-      await t.commit();
-      return out;
-    } catch (e) {
-      try { await t.rollback(); } catch { /* already rolled back */ }
+  private async tx<T>(by: string, fn: (t: sql.Transaction) => Promise<T>, dupMessage?: string): Promise<T> {
+    try { return await transactionAs(this.pool, by, fn); }
+    catch (e) {
       if (dupMessage && isDuplicate(e)) throw new ConflictError(dupMessage);
       throw e;
     }
@@ -245,7 +240,7 @@ export class MssqlCustomerStore implements CustomerStore {
 
   async addInsert(customerId: number, i: InsertInput, by: string): Promise<number> {
     await this.mustBeCustomer(undefined, customerId);
-    return this.tx(async (t) => {
+    return this.tx(by, async (t) => {
       await this.checkInsert(t, customerId, i, null);
       const id = (await this.insertInputs(this.req(t).input('a', sql.Int, customerId), i).query(
         `INSERT INTO intellidoc.stock_item (account_id, brand_id, stock_code, reference, description, hpod_guid, insert_size_id, width_mm, height_mm, thickness_mm, weight_g, is_chargeable, cost_price, sell_price, is_insert)
@@ -273,7 +268,7 @@ export class MssqlCustomerStore implements CustomerStore {
 
   async updateInsert(insertId: number, i: InsertInput, by: string): Promise<void> {
     const cur = await this.insertOwner(insertId);
-    await this.tx(async (t) => {
+    await this.tx(by, async (t) => {
       await this.checkInsert(t, cur.account, i, insertId);
       await this.insertInputs(this.req(t).input('id', sql.Int, insertId), i).query(
         `UPDATE intellidoc.stock_item SET brand_id = @b, stock_code = @code, reference = @ref, description = @d, hpod_guid = @g, insert_size_id = @z, width_mm = @w, height_mm = @h,
@@ -286,7 +281,7 @@ export class MssqlCustomerStore implements CustomerStore {
 
   async deleteInsert(insertId: number, by: string): Promise<void> {
     const cur = await this.insertOwner(insertId);
-    await this.tx(async (t) => {
+    await this.tx(by, async (t) => {
       // Retired, not deleted: jobs that used the insert keep it. Its links go with it.
       await this.req(t).input('id', sql.Int, insertId).query('UPDATE intellidoc.stock_item SET is_active = 0, parent_stock_item_id = NULL WHERE stock_item_id = @id');
       await this.req(t).input('id', sql.Int, insertId).query('UPDATE intellidoc.stock_item SET parent_stock_item_id = NULL WHERE parent_stock_item_id = @id');
@@ -337,7 +332,7 @@ export class MssqlCustomerStore implements CustomerStore {
     const cur = (await this.pool.request().input('id', sql.Int, customerId).query(`SELECT ${col} AS mode, parent_account_id FROM intellidoc.account WHERE account_id = @id`)).recordset[0] as R;
     if (mode !== 'OWN' && cur.parent_account_id === null) throw new ValidationError({ mode: 'This customer has no parent to take these settings from. Choose a parent on the Details tab first.' });
     if (cur.mode === mode) return;
-    await this.tx(async (t) => {
+    await this.tx(by, async (t) => {
       await this.req(t).input('id', sql.Int, customerId).input('m', sql.NVarChar(10), mode).query(`UPDATE intellidoc.account SET ${col} = @m WHERE account_id = @id`);
       await this.audit(t, customerId, by, describeMode(setting, cur.mode as InheritMode, mode));
     });
@@ -350,7 +345,7 @@ export class MssqlCustomerStore implements CustomerStore {
     if (cur.parent_account_id === null) throw new ValidationError({ parentId: 'Choose a parent customer on the Details tab first. A sub-account takes its settings from its parent.' });
     const kids = (await this.pool.request().input('id', sql.Int, customerId).query('SELECT name FROM intellidoc.account WHERE parent_account_id = @id AND inherits_settings = 0 AND is_deleted = 0 ORDER BY name')).recordset as R[];
     if (kids.length > 0) throw new ValidationError({ parentId: noChildCustomers(kids.map((k) => k.name as string)) });
-    await this.tx(async (t) => {
+    await this.tx(by, async (t) => {
       await this.req(t).input('id', sql.Int, customerId).query('UPDATE intellidoc.account SET inherits_settings = 1 WHERE account_id = @id');
       const owner = (await this.req(t).input('id', sql.Int, customerId).query('SELECT o.owner_account_id AS id FROM intellidoc.v_account_owner o WHERE o.account_id = @id')).recordset[0] as R;
       const ownerCode = (await this.req(t).input('o', sql.Int, owner.id).query('SELECT account_code FROM intellidoc.account WHERE account_id = @o')).recordset[0].account_code as string;
@@ -363,7 +358,7 @@ export class MssqlCustomerStore implements CustomerStore {
     const cur = (await this.pool.request().input('id', sql.Int, accountId).query(`
       SELECT a.account_code, a.name, o.owner_account_id AS owner FROM intellidoc.account a JOIN intellidoc.v_account_owner o ON o.account_id = a.account_id WHERE a.account_id = @id AND a.inherits_settings = 1`)).recordset[0] as R | undefined;
     if (!cur) throw new NotFoundError('Account not found');
-    await this.tx(async (t) => {
+    await this.tx(by, async (t) => {
       await this.req(t).input('id', sql.Int, accountId).query('UPDATE intellidoc.account SET inherits_settings = 0 WHERE account_id = @id');
       await this.audit(t, accountId, by, describeBecameCustomer(cur.account_code, cur.name));
       await this.audit(t, cur.owner, by, describeLeftAsCustomer(cur.account_code, cur.name));
@@ -395,7 +390,7 @@ export class MssqlCustomerStore implements CustomerStore {
   }
 
   async create(input: { code: string; name: string }, by: string): Promise<number> {
-    return this.tx(async (t) => {
+    return this.tx(by, async (t) => {
       const id = (await this.req(t).input('c', sql.NVarChar(100), input.code).input('n', sql.NVarChar(200), input.name)
         .query('INSERT INTO intellidoc.account (account_code, name) OUTPUT INSERTED.account_id AS id VALUES (@c, @n)')).recordset[0].id as number;
       await this.audit(t, id, by, `Created customer ${input.code} "${input.name}"`);
@@ -415,7 +410,7 @@ export class MssqlCustomerStore implements CustomerStore {
             FROM (SELECT d, DATEFROMPARTS(YEAR(d), MONTH(d), @day) AS c
                   FROM (SELECT CAST(SYSDATETIMEOFFSET() AT TIME ZONE 'GMT Standard Time' AS DATE) AS d) t) x`)).recordset[0].f as string;
     const lines = describeDetailsChange(old, input, parentCode, pendingFrom, invoicingCode);
-    await this.tx(async (t) => {
+    await this.tx(by, async (t) => {
       const req = this.req(t).input('id', sql.Int, id).input('par', sql.Int, input.parentId).input('inv', sql.Int, input.invoicingAccountId).input('code', sql.NVarChar(100), input.code).input('name', sql.NVarChar(200), input.name)
         .input('mis', sql.NVarChar(50), input.misJobNumber).input('pmis', sql.NVarChar(50), input.pendingJobNumber).input('rday', sql.TinyInt, input.jobNumberRolloverDay).input('pfrom', sql.NVarChar(10), pendingFrom).input('ret', sql.NVarChar(500), input.returnAddress).input('act', sql.NVarChar(100), input.archiveCustomerTag).input('apt', sql.NVarChar(100), input.archiveProviderTag).input('adt', sql.NVarChar(100), input.archiveDirectoryTag).input('lg1', sql.NVarChar(8), input.logo1).input('lg2', sql.NVarChar(8), input.logo2).input('cmode', sql.NVarChar(25), input.colourMode)
         .input('bk', sql.Int, await this.keyId(t, input.batchingKey)).input('sk', sql.Int, await this.keyId(t, input.packSequenceKey));
@@ -461,7 +456,7 @@ export class MssqlCustomerStore implements CustomerStore {
 
   async addAccount(customerId: number, input: { code: string; name: string }, by: string): Promise<number> {
     await this.mustBeCustomer(undefined, customerId);
-    return this.tx(async (t) => {
+    return this.tx(by, async (t) => {
       const id = (await this.req(t).input('g', sql.Int, customerId).input('c', sql.NVarChar(100), input.code).input('n', sql.NVarChar(200), input.name)
         .query('INSERT INTO intellidoc.account (account_code, name, parent_account_id, inherits_settings) OUTPUT INSERTED.account_id AS id VALUES (@c, @n, @g, 1)')).recordset[0].id as number;
       await this.audit(t, customerId, by, `Added account ${input.code} "${input.name}"`);
@@ -472,7 +467,7 @@ export class MssqlCustomerStore implements CustomerStore {
   async updateAccount(accountId: number, input: { code: string; name: string; isDeleted: boolean }, by: string): Promise<void> {
     const cur = (await this.pool.request().input('id', sql.Int, accountId).query('SELECT o.owner_account_id AS g, a.account_code, a.name FROM intellidoc.account a JOIN intellidoc.v_account_owner o ON o.account_id = a.account_id WHERE a.account_id = @id AND a.inherits_settings = 1')).recordset[0] as R | undefined;
     if (!cur) throw new NotFoundError('Account not found');
-    await this.tx(async (t) => {
+    await this.tx(by, async (t) => {
       await this.req(t).input('id', sql.Int, accountId).input('c', sql.NVarChar(100), input.code).input('n', sql.NVarChar(200), input.name).input('d', sql.Bit, input.isDeleted)
         .query('UPDATE intellidoc.account SET account_code = @c, name = @n, is_deleted = @d WHERE account_id = @id');
       const was = `${cur.account_code} "${cur.name}"`;
@@ -482,7 +477,7 @@ export class MssqlCustomerStore implements CustomerStore {
 
   async addBrand(customerId: number, name: string, by: string): Promise<number> {
     await this.mustBeCustomer(undefined, customerId);
-    return this.tx(async (t) => {
+    return this.tx(by, async (t) => {
       const id = (await this.req(t).input('a', sql.Int, customerId).input('n', sql.NVarChar(200), name)
         .query('INSERT INTO intellidoc.brand (account_id, name) OUTPUT INSERTED.brand_id AS id VALUES (@a, @n)')).recordset[0].id as number;
       await this.audit(t, customerId, by, `Added brand "${name}"`);
@@ -498,7 +493,7 @@ export class MssqlCustomerStore implements CustomerStore {
 
   async renameBrand(brandId: number, name: string, by: string): Promise<void> {
     const b = await this.brand(brandId);
-    await this.tx(async (t) => {
+    await this.tx(by, async (t) => {
       await this.req(t).input('id', sql.Int, brandId).input('n', sql.NVarChar(200), name).query('UPDATE intellidoc.brand SET name = @n WHERE brand_id = @id');
       await this.audit(t, b.account_id, by, `Renamed brand "${b.name}" → "${name}"`);
     }, `Brand "${name}" already exists for this customer`);
@@ -513,7 +508,7 @@ export class MssqlCustomerStore implements CustomerStore {
            + (SELECT COUNT(*) FROM intellidoc.mailpiece m WHERE m.brand_id = @id)
            + (SELECT COUNT(*) FROM intellidoc.pack p WHERE p.brand_id = @id) AS n`)).recordset[0].n as number;
     if (used > 0) throw new ConflictError(`Brand "${b.name}" is in use (${used} record${used === 1 ? '' : 's'} refer to it), so it cannot be deleted. Remove its envelope settings first.`);
-    await this.tx(async (t) => {
+    await this.tx(by, async (t) => {
       await this.req(t).input('id', sql.Int, brandId).query('UPDATE intellidoc.account_envelope SET brand_id = NULL WHERE brand_id = @id AND is_deleted = 1'); // removed settings keep no claim on the brand
       await this.req(t).input('id', sql.Int, brandId).query('DELETE FROM intellidoc.brand WHERE brand_id = @id');
       await this.audit(t, b.account_id, by, `Deleted brand "${b.name}"`);
@@ -546,7 +541,7 @@ export class MssqlCustomerStore implements CustomerStore {
 
   async addEnvelope(customerId: number, i: EnvelopeInput, by: string): Promise<number> {
     await this.mustBeCustomer(undefined, customerId);
-    return this.tx(async (t) => {
+    return this.tx(by, async (t) => {
       await this.checkEnvelope(t, customerId, i);
       const id = (await this.req(t).input('a', sql.Int, customerId).input('b', sql.Int, i.brandId).input('d', sql.NVarChar(50), i.deliveryBand).input('r', sql.Int, i.postalRateId)
         .input('s', sql.Int, i.stockItemId).input('x', sql.NVarChar(200), i.externalName).input('f', sql.NVarChar(100), i.reference).input('o', sql.Bit, i.isOversticker)
@@ -567,7 +562,7 @@ export class MssqlCustomerStore implements CustomerStore {
 
   async updateEnvelope(envelopeId: number, i: EnvelopeInput, by: string): Promise<void> {
     const cur = await this.envelopeOwner(envelopeId);
-    await this.tx(async (t) => {
+    await this.tx(by, async (t) => {
       await this.checkEnvelope(t, cur.account, i);
       const was = await cur.text(t);
       await this.req(t).input('id', sql.Int, envelopeId).input('b', sql.Int, i.brandId).input('d', sql.NVarChar(50), i.deliveryBand).input('r', sql.Int, i.postalRateId)
@@ -579,7 +574,7 @@ export class MssqlCustomerStore implements CustomerStore {
 
   async deleteEnvelope(envelopeId: number, by: string): Promise<void> {
     const cur = await this.envelopeOwner(envelopeId);
-    await this.tx(async (t) => {
+    await this.tx(by, async (t) => {
       const was = await cur.text(t);
       await this.req(t).input('id', sql.Int, envelopeId).query('UPDATE intellidoc.account_envelope SET is_deleted = 1 WHERE account_envelope_id = @id');
       await this.audit(t, cur.account, by, `Removed envelope: ${was}`);
@@ -588,7 +583,7 @@ export class MssqlCustomerStore implements CustomerStore {
 
   async setMatchRules(customerId: number, rules: MatchRule[], by: string): Promise<void> {
     const was = describeMatchRules((await this.get(customerId)).matchRules);
-    await this.tx(async (t) => {
+    await this.tx(by, async (t) => {
       await this.req(t).input('a', sql.Int, customerId).query('DELETE FROM intellidoc.address_match_rule WHERE account_id = @a');
       for (const [n, r] of rules.entries()) {
         await this.req(t).input('a', sql.Int, customerId).input('n', sql.Int, n + 1).input('i', sql.Bit, r.isInclude).input('k', sql.Int, await this.keyId(t, r.key)).input('v', sql.NVarChar(400), r.value)
@@ -601,7 +596,7 @@ export class MssqlCustomerStore implements CustomerStore {
 
   async setSequenceRules(customerId: number, rules: SequenceRule[], by: string): Promise<void> {
     const was = describeSequenceRules((await this.get(customerId)).sequenceRules);
-    await this.tx(async (t) => {
+    await this.tx(by, async (t) => {
       await this.req(t).input('a', sql.Int, customerId).query('DELETE FROM intellidoc.pack_sequence_rule WHERE account_id = @a');
       for (const r of rules) {
         await this.req(t).input('a', sql.Int, customerId).input('v', sql.NVarChar(400), r.value).input('n', sql.Int, r.number)
@@ -614,7 +609,7 @@ export class MssqlCustomerStore implements CustomerStore {
 
   async setEmails(customerId: number, emails: string[], by: string): Promise<void> {
     const was = (await this.get(customerId)).emails.join(', ') || 'none';
-    await this.tx(async (t) => {
+    await this.tx(by, async (t) => {
       await this.req(t).input('a', sql.Int, customerId).query('DELETE FROM intellidoc.account_notification_email WHERE account_id = @a');
       for (const e of emails) await this.req(t).input('a', sql.Int, customerId).input('e', sql.NVarChar(320), e).query('INSERT INTO intellidoc.account_notification_email (account_id, email) VALUES (@a, @e)');
       const now = emails.join(', ') || 'none';

@@ -349,4 +349,21 @@ describe.skipIf(!cs)('MssqlCustomerStore', { timeout: 120_000 }, () => {
     expect(lines).toEqual(expect.arrayContaining(['Added insert: INS-1 – Spring leaflet', 'Removed insert: INS-1 – Spring leaflet']));
     await expect(store.deleteInsert(id, 'tester')).rejects.toBeInstanceOf(NotFoundError);
   });
+  it('records who created and who last changed a customer, and does not leave the name on the connection', async () => {
+    const id = await store.create({ code: 'WHO', name: 'Who Co' }, 'ann@latcham.co.uk');
+    const read = async () => (await pool.request().input('id', sql.Int, id).query('SELECT created_by, updated_by, updated_at, CAST(row_version AS BIGINT) AS v FROM intellidoc.account WHERE account_id = @id')).recordset[0];
+    const first = await read();
+    expect(first.created_by).toBe('ann@latcham.co.uk');
+    await store.updateDetails(id, { code: 'WHO', name: 'Who Co Ltd', misJobNumber: null, pendingJobNumber: null, jobNumberRolloverDay: 1, invoicingAccountId: null, archiveCustomerTag: null, archiveProviderTag: null, archiveDirectoryTag: null, logo1: null, logo2: null, returnAddress: null, colourMode: 'FIRST_PACK_PAGE' as const, batchingKey: null, packSequenceKey: null, parentId: null, flags: flags() }, 'bob@latcham.co.uk');
+    const second = await read();
+    expect(second.created_by).toBe('ann@latcham.co.uk');
+    expect(second.updated_by).toBe('bob@latcham.co.uk');
+    expect(second.updated_at).toBeInstanceOf(Date);
+    expect(BigInt(String(second.v))).toBeGreaterThan(BigInt(String(first.v)));
+    // a change made outside the API, on whatever connection the pool hands out, is not attributed to the last API user
+    for (let i = 0; i < 5; i++) {
+      const row = (await pool.request().query(`SELECT CONVERT(NVARCHAR(200), SESSION_CONTEXT(N'actor')) AS actor`)).recordset[0];
+      expect(row.actor).toBeNull();
+    }
+  });
 });

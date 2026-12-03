@@ -1,4 +1,5 @@
 import sql from 'mssql';
+import { transactionAs } from '../db/transaction.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import * as D from './describe.js';
 import { checkFormatLimits, paperInUse } from './rules.js';
@@ -12,12 +13,7 @@ const num = (v: unknown): number | null => (v === null || v === undefined ? null
 export class MssqlReferenceStore implements ReferenceStore {
   constructor(private readonly pool: sql.ConnectionPool) {}
 
-  private async tx<T>(fn: (t: sql.Transaction) => Promise<T>): Promise<T> {
-    const t = new sql.Transaction(this.pool);
-    await t.begin();
-    try { const out = await fn(t); await t.commit(); return out; }
-    catch (e) { try { await t.rollback(); } catch { /* already rolled back */ } throw e; }
-  }
+  private async tx<T>(by: string, fn: (t: sql.Transaction) => Promise<T>): Promise<T> { return transactionAs(this.pool, by, fn); }
   private async audit(t: sql.Transaction, by: string, summary: string): Promise<void> {
     await new sql.Request(t).input('by', sql.NVarChar(200), by).input('s', sql.NVarChar(1000), summary.slice(0, 1000))
       .query(`INSERT INTO intellidoc.audit_log (changed_by, entity, entity_id, summary) VALUES (@by, N'reference', 0, @s)`);
@@ -33,7 +29,7 @@ export class MssqlReferenceStore implements ReferenceStore {
   }
   async papers(): Promise<PaperView[]> { return this.paperRows(null); }
   async updatePaper(id: number, input: PaperInput, by: string): Promise<void> {
-    await this.tx(async (t) => {
+    await this.tx(by, async (t) => {
       const old = (await this.paperRows(t, id))[0]; if (!old) throw new NotFoundError('Paper not found');
       const line = D.describePaperChange(old, input); if (!line) return;
       await new sql.Request(t).input('i', sql.Int, id).input('b', sql.NVarChar(100), input.batchName).input('c', sql.NVarChar(50), input.paperCode)
@@ -42,7 +38,7 @@ export class MssqlReferenceStore implements ReferenceStore {
     });
   }
   async deletePaper(id: number, by: string): Promise<void> {
-    await this.tx(async (t) => {
+    await this.tx(by, async (t) => {
       const old = (await this.paperRows(t, id))[0]; if (!old) throw new NotFoundError('Paper not found');
       if (old.usedBy > 0) throw paperInUse(old.name, old.usedBy);
       await new sql.Request(t).input('i', sql.Int, id).query('DELETE FROM intellidoc.paper WHERE paper_id = @i');
@@ -60,7 +56,7 @@ export class MssqlReferenceStore implements ReferenceStore {
   }
   async formats(): Promise<FormatView[]> { return this.formatRows(null); }
   async updateFormat(id: number, input: FormatInput, by: string): Promise<void> {
-    await this.tx(async (t) => {
+    await this.tx(by, async (t) => {
       const all = await this.formatRows(t); const f = all.find((x) => x.id === id); if (!f) throw new NotFoundError('Postal format not found');
       checkFormatLimits(f, input, all.filter((x) => x.id !== id));
       const line = D.describeFormatChange(f, input); if (!line) return;
@@ -75,7 +71,7 @@ export class MssqlReferenceStore implements ReferenceStore {
     return ((await this.pool.request().query('SELECT normalised_text FROM intellidoc.anonymous_addressee ORDER BY normalised_text')).recordset as R[]).map((r) => r.normalised_text as string);
   }
   async addAnonymous(text: string, by: string): Promise<string> {
-    await this.tx(async (t) => {
+    await this.tx(by, async (t) => {
       const have = (await new sql.Request(t).input('n', sql.NVarChar(200), text).query('SELECT 1 AS x FROM intellidoc.anonymous_addressee WHERE normalised_text = @n')).recordset.length;
       if (have) throw new ConflictError(`${text} is already on the list.`);
       await new sql.Request(t).input('n', sql.NVarChar(200), text).query('INSERT INTO intellidoc.anonymous_addressee (normalised_text) VALUES (@n)');
@@ -84,7 +80,7 @@ export class MssqlReferenceStore implements ReferenceStore {
     return text;
   }
   async deleteAnonymous(text: string, by: string): Promise<void> {
-    await this.tx(async (t) => {
+    await this.tx(by, async (t) => {
       const r = await new sql.Request(t).input('n', sql.NVarChar(200), text).query('DELETE FROM intellidoc.anonymous_addressee WHERE normalised_text = @n');
       if (!r.rowsAffected[0]) throw new NotFoundError('Not on the list');
       await this.audit(t, by, D.describeAnonymousDeleted(text));
@@ -96,7 +92,7 @@ export class MssqlReferenceStore implements ReferenceStore {
     return rows.map((r) => ({ id: r.insert_size_id, name: r.name, widthMm: num(r.width_mm), heightMm: num(r.height_mm), usedBy: r.used }));
   }
   async addInsertSize(name: string, by: string): Promise<InsertSizeView> {
-    return this.tx(async (t) => {
+    return this.tx(by, async (t) => {
       if ((await new sql.Request(t).input('n', sql.NVarChar(30), name).query('SELECT 1 AS x FROM intellidoc.insert_size WHERE name = @n')).recordset.length) throw new ConflictError(`${name} is already on the list.`);
       const id = (await new sql.Request(t).input('n', sql.NVarChar(30), name).query('INSERT INTO intellidoc.insert_size (name) OUTPUT INSERTED.insert_size_id AS id VALUES (@n)')).recordset[0].id as number;
       await this.audit(t, by, D.describeInsertSizeAdded(name));
@@ -104,7 +100,7 @@ export class MssqlReferenceStore implements ReferenceStore {
     });
   }
   async updateInsertSize(id: number, input: InsertSizeInput, by: string): Promise<void> {
-    await this.tx(async (t) => {
+    await this.tx(by, async (t) => {
       const z = (await new sql.Request(t).input('i', sql.Int, id).query('SELECT name, width_mm, height_mm FROM intellidoc.insert_size WHERE insert_size_id = @i')).recordset[0] as R | undefined;
       if (!z) throw new NotFoundError('Size not found');
       const line = D.describeInsertSizeChange({ name: z.name, widthMm: num(z.width_mm), heightMm: num(z.height_mm) }, input); if (!line) return;
@@ -114,7 +110,7 @@ export class MssqlReferenceStore implements ReferenceStore {
     });
   }
   async deleteInsertSize(id: number, by: string): Promise<void> {
-    await this.tx(async (t) => {
+    await this.tx(by, async (t) => {
       const z = (await new sql.Request(t).input('i', sql.Int, id).query('SELECT name, (SELECT COUNT(*) FROM intellidoc.stock_item s WHERE s.insert_size_id = @i) AS used FROM intellidoc.insert_size WHERE insert_size_id = @i')).recordset[0] as R | undefined;
       if (!z) throw new NotFoundError('Size not found');
       if (z.used > 0) throw new ConflictError(`${z.name} is used by ${z.used} insert${z.used === 1 ? '' : 's'}, so it cannot be removed. Change those inserts first.`);

@@ -1,4 +1,5 @@
 import sql from 'mssql';
+import { transactionAs } from '../db/transaction.js';
 import { ConflictError, NotFoundError, ValidationError } from '../errors.js';
 import * as D from './describe.js';
 import { bandLabel, checkNoOverlap, dayBefore, planPriceChange, statusOf, type BandRow } from './rules.js';
@@ -16,12 +17,7 @@ const money = (v: unknown): number | null => (v === null || v === undefined ? nu
 export class MssqlPostalStore implements PostalStore {
   constructor(private readonly pool: sql.ConnectionPool) {}
 
-  private async tx<T>(fn: (t: sql.Transaction) => Promise<T>): Promise<T> {
-    const t = new sql.Transaction(this.pool);
-    await t.begin();
-    try { const out = await fn(t); await t.commit(); return out; }
-    catch (e) { try { await t.rollback(); } catch { /* already rolled back */ } throw e; }
-  }
+  private async tx<T>(by: string, fn: (t: sql.Transaction) => Promise<T>): Promise<T> { return transactionAs(this.pool, by, fn); }
   private req(t: sql.Transaction): sql.Request { return new sql.Request(t); }
   private async audit(t: sql.Transaction, by: string, summary: string): Promise<void> {
     await this.req(t).input('by', sql.NVarChar(200), by).input('s', sql.NVarChar(1000), summary.slice(0, 1000))
@@ -97,7 +93,7 @@ export class MssqlPostalStore implements PostalStore {
   }
 
   async createProvider(name: string, by: string): Promise<number> {
-    return this.tx(async (t) => {
+    return this.tx(by, async (t) => {
       let id: number;
       try { id = (await this.req(t).input('n', sql.NVarChar(100), name).query('INSERT INTO intellidoc.postal_provider (name) OUTPUT INSERTED.postal_provider_id AS id VALUES (@n)')).recordset[0].id; }
       catch (e) { this.mapErr(e, 'There is already a provider with that name.'); }
@@ -106,7 +102,7 @@ export class MssqlPostalStore implements PostalStore {
     });
   }
   async updateProvider(id: number, name: string, by: string): Promise<void> {
-    await this.tx(async (t) => {
+    await this.tx(by, async (t) => {
       const old = await this.providerName(t, id);
       if (old === name) return;
       try { await this.req(t).input('i', sql.Int, id).input('n', sql.NVarChar(100), name).query('UPDATE intellidoc.postal_provider SET name = @n WHERE postal_provider_id = @i'); }
@@ -115,7 +111,7 @@ export class MssqlPostalStore implements PostalStore {
     });
   }
   async deleteProvider(id: number, by: string): Promise<void> {
-    await this.tx(async (t) => {
+    await this.tx(by, async (t) => {
       const name = await this.providerName(t, id);
       const n = (await this.req(t).input('i', sql.Int, id).query('SELECT COUNT(*) AS n FROM intellidoc.postal_service WHERE postal_provider_id = @i')).recordset[0].n as number;
       if (n > 0) throw new ConflictError('This provider still has services. Delete them first, or end their prices with a last day.');
@@ -134,7 +130,7 @@ export class MssqlPostalStore implements PostalStore {
       .input('sg', sql.Bit, input.isSignedFor).input('tr', sql.Bit, input.isTracked).input('rc', sql.Bit, input.isRecorded);
   }
   async createService(providerId: number, input: ServiceInput, by: string): Promise<number> {
-    return this.tx(async (t) => {
+    return this.tx(by, async (t) => {
       const p = await this.providerName(t, providerId); await this.checkFormat(t, input.formatId);
       let id: number;
       try {
@@ -147,7 +143,7 @@ export class MssqlPostalStore implements PostalStore {
     });
   }
   async updateService(id: number, input: ServiceInput, by: string): Promise<void> {
-    await this.tx(async (t) => {
+    await this.tx(by, async (t) => {
       const s = await this.service(t, id); const fname = await this.checkFormat(t, input.formatId);
       try {
         await this.bindService(this.req(t).input('i', sql.Int, id), input).query(`
@@ -159,7 +155,7 @@ export class MssqlPostalStore implements PostalStore {
     });
   }
   async deleteService(id: number, by: string): Promise<void> {
-    await this.tx(async (t) => {
+    await this.tx(by, async (t) => {
       const s = await this.service(t, id);
       const n = (await this.req(t).input('i', sql.Int, id).query('SELECT (SELECT COUNT(*) FROM intellidoc.postal_rate WHERE postal_service_id = @i) AS rates, (SELECT COUNT(*) FROM intellidoc.batch WHERE postal_service_id = @i) AS batches')).recordset[0] as R;
       if (n.rates > 0) throw new ConflictError('This service still has prices. Delete them, or end them with a last day to switch the service off.');
@@ -170,7 +166,7 @@ export class MssqlPostalStore implements PostalStore {
   }
 
   async createRate(serviceId: number, input: RateInput, by: string): Promise<number> {
-    return this.tx(async (t) => {
+    return this.tx(by, async (t) => {
       const s = await this.service(t, serviceId);
       checkNoOverlap(input, await this.bands(t, serviceId, null));
       let id: number;
@@ -185,7 +181,7 @@ export class MssqlPostalStore implements PostalStore {
     });
   }
   async updateRate(id: number, input: RateInput, by: string): Promise<void> {
-    await this.tx(async (t) => {
+    await this.tx(by, async (t) => {
       const r = await this.rate(t, id); const s = await this.service(t, r.postal_service_id);
       const before: RateInput = { minWeightG: r.min_weight_g, maxWeightG: r.max_weight_g, validFrom: day(r.valid_from)!, validTo: day(r.valid_to), cost: money(r.cost), sellPrice: money(r.sell_price) };
       if ((before.minWeightG !== input.minWeightG || before.maxWeightG !== input.maxWeightG || before.validFrom !== input.validFrom) && (await this.usage(t, id)) > 0)
@@ -201,7 +197,7 @@ export class MssqlPostalStore implements PostalStore {
     });
   }
   async deleteRate(id: number, by: string): Promise<void> {
-    await this.tx(async (t) => {
+    await this.tx(by, async (t) => {
       const r = await this.rate(t, id); const s = await this.service(t, r.postal_service_id);
       if ((await this.usage(t, id)) > 0) throw new ConflictError('This price is in use by envelope settings, customer prices or mailpieces, so it cannot be deleted. Give it a last day instead.');
       try { await this.req(t).input('i', sql.Int, id).query('DELETE FROM intellidoc.postal_rate WHERE postal_rate_id = @i'); }
@@ -211,7 +207,7 @@ export class MssqlPostalStore implements PostalStore {
   }
 
   async priceChange(serviceId: number, input: PriceChangeInput, by: string): Promise<number> {
-    return this.tx(async (t) => {
+    return this.tx(by, async (t) => {
       const s = await this.service(t, serviceId);
       const rows = await this.bands(t, serviceId, null);
       const plan = planPriceChange(input.effectiveFrom, await this.today(t), rows, input.changes);
@@ -236,7 +232,7 @@ export class MssqlPostalStore implements PostalStore {
 
   async applyImport(plan: ImportPlan, by: string, fileName: string): Promise<ImportResult> {
     if (!plan.canImport) throw new ConflictError('This file cannot be imported as it stands.');
-    return this.tx(async (t) => {
+    return this.tx(by, async (t) => {
       const providerId = new Map<string, number>();
       for (const r of (await this.req(t).query('SELECT postal_provider_id AS id, name FROM intellidoc.postal_provider')).recordset as R[]) providerId.set(String(r.name).toLowerCase(), r.id as number);
       for (const name of plan.newProviders) {
@@ -284,7 +280,7 @@ export class MssqlPostalStore implements PostalStore {
 
   async endPrices(plan: EndPlan, by: string): Promise<number> {
     if (plan.rows.length === 0) return 0;
-    return this.tx(async (t) => {
+    return this.tx(by, async (t) => {
       let n = 0;
       for (const row of plan.rows) {
         // Only rows that still start by the last day and run past it (the plan may be a moment old)
