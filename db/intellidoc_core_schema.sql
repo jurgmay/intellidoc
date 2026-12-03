@@ -16,13 +16,13 @@
   Items marked "CONFIRM" are inferred from the FileMaker DDR and need your sign-off.
 */
 
-CREATE SCHEMA idoc;
+CREATE SCHEMA intellidoc;
 GO
 
 /* ===========================================================================
    1. SETTINGS (single row)
    =========================================================================== */
-CREATE TABLE idoc.settings (
+CREATE TABLE intellidoc.settings (
     settings_id                         TINYINT       NOT NULL CONSTRAINT pk_settings PRIMARY KEY,
     -- Weight / thickness constants (replace the hard-coded 90gsm = 5.625g in FileMaker)
     a4_sheet_weight_g                   DECIMAL(6, 3) NOT NULL CONSTRAINT df_settings_sheet_wt DEFAULT (5.625),
@@ -125,7 +125,7 @@ CREATE TABLE idoc.settings (
 GO
 
 /* Every change made to settings from the web app: who, when, what it was and what it became. */
-CREATE TABLE idoc.settings_audit (
+CREATE TABLE intellidoc.settings_audit (
     audit_id     BIGINT IDENTITY(1, 1) NOT NULL CONSTRAINT pk_settings_audit PRIMARY KEY,
     changed_at   DATETIME2(0)   NOT NULL CONSTRAINT df_settings_audit_at DEFAULT (SYSUTCDATETIME()),
     changed_by   NVARCHAR(200)  NOT NULL,
@@ -138,7 +138,7 @@ GO
 /* ===========================================================================
    2. PAPER, ENVELOPE SIZES, POSTAL
    =========================================================================== */
-CREATE TABLE idoc.paper (
+CREATE TABLE intellidoc.paper (
     paper_id        INT IDENTITY(1, 1) NOT NULL CONSTRAINT pk_paper PRIMARY KEY,
     name            NVARCHAR(100)      NOT NULL,  -- as received, e.g. 'A4 White'
     batch_name      NVARCHAR(100)      NOT NULL,  -- normalised for batching: 'A4 Plain' and 'A4 White' -> 'A4 WHITE'
@@ -147,7 +147,7 @@ CREATE TABLE idoc.paper (
 );
 GO
 
-CREATE TABLE idoc.envelope_size (
+CREATE TABLE intellidoc.envelope_size (
     envelope_size_id INT IDENTITY(1, 1) NOT NULL CONSTRAINT pk_envelope_size PRIMARY KEY,
     code             NVARCHAR(20)       NOT NULL,  -- 'C5', 'C4', ...
     description      NVARCHAR(100)      NOT NULL,
@@ -157,14 +157,14 @@ CREATE TABLE idoc.envelope_size (
 );
 GO
 
-CREATE TABLE idoc.postal_provider (
+CREATE TABLE intellidoc.postal_provider (
     postal_provider_id INT IDENTITY(1, 1) NOT NULL CONSTRAINT pk_postal_provider PRIMARY KEY,
     name               NVARCHAR(100)      NOT NULL,
     CONSTRAINT uq_postal_provider_name UNIQUE (name)
 );
 GO
 
-CREATE TABLE idoc.postal_format (
+CREATE TABLE intellidoc.postal_format (
     postal_format_id INT IDENTITY(1, 1) NOT NULL CONSTRAINT pk_postal_format PRIMARY KEY,
     name             NVARCHAR(50)       NOT NULL,  -- Letter, Large Letter, Small Parcel, Medium Parcel
     rank_order       TINYINT            NOT NULL,  -- smallest = 1; used to step up when limits are exceeded
@@ -179,10 +179,10 @@ CREATE TABLE idoc.postal_format (
 );
 GO
 
-CREATE TABLE idoc.postal_service (
+CREATE TABLE intellidoc.postal_service (
     postal_service_id  INT IDENTITY(1, 1) NOT NULL CONSTRAINT pk_postal_service PRIMARY KEY,
-    postal_provider_id INT                NOT NULL CONSTRAINT fk_postal_service_provider REFERENCES idoc.postal_provider (postal_provider_id),
-    postal_format_id   INT                NOT NULL CONSTRAINT fk_postal_service_format REFERENCES idoc.postal_format (postal_format_id),
+    postal_provider_id INT                NOT NULL CONSTRAINT fk_postal_service_provider REFERENCES intellidoc.postal_provider (postal_provider_id),
+    postal_format_id   INT                NOT NULL CONSTRAINT fk_postal_service_format REFERENCES intellidoc.postal_format (postal_format_id),
     name               NVARCHAR(100)      NOT NULL,  -- e.g. '2nd Class', 'Signed For 1st Class'
     service_code       NVARCHAR(50)       NULL,
     is_signed_for      BIT                NOT NULL CONSTRAINT df_postal_service_signed DEFAULT (0),
@@ -193,9 +193,9 @@ CREATE TABLE idoc.postal_service (
 GO
 
 -- One row per weight band of a service (FileMaker PostalServices rows). Prices belong to the pricing module.
-CREATE TABLE idoc.postal_rate (
+CREATE TABLE intellidoc.postal_rate (
     postal_rate_id    INT IDENTITY(1, 1) NOT NULL CONSTRAINT pk_postal_rate PRIMARY KEY,
-    postal_service_id INT                NOT NULL CONSTRAINT fk_postal_rate_service REFERENCES idoc.postal_service (postal_service_id),
+    postal_service_id INT                NOT NULL CONSTRAINT fk_postal_rate_service REFERENCES intellidoc.postal_service (postal_service_id),
     min_weight_g      INT                NOT NULL,
     max_weight_g      INT                NOT NULL,
     valid_from        DATE               NOT NULL,
@@ -208,7 +208,7 @@ CREATE TABLE idoc.postal_rate (
 GO
 
 /* Changes made from the web app to customers (and, later, other records): one readable line each. */
-CREATE TABLE idoc.audit_log (
+CREATE TABLE intellidoc.audit_log (
     audit_id    BIGINT IDENTITY(1, 1) NOT NULL CONSTRAINT pk_audit_log PRIMARY KEY,
     changed_at  DATETIME2(0)   NOT NULL CONSTRAINT df_audit_log_at DEFAULT (SYSUTCDATETIME()),
     changed_by  NVARCHAR(200)  NOT NULL,
@@ -217,20 +217,20 @@ CREATE TABLE idoc.audit_log (
     summary     NVARCHAR(1000) NOT NULL
 );
 GO
-CREATE INDEX ix_audit_log_entity ON idoc.audit_log (entity, entity_id, audit_id);
+CREATE INDEX ix_audit_log_entity ON intellidoc.audit_log (entity, entity_id, audit_id);
 GO
 
 /* ===========================================================================
    3. ACCOUNTS, BRANDS, STOCK
    =========================================================================== */
-CREATE TABLE idoc.passthrough_key (
+CREATE TABLE intellidoc.passthrough_key (
     passthrough_key_id INT IDENTITY(1, 1) NOT NULL CONSTRAINT pk_passthrough_key PRIMARY KEY,
     name               NVARCHAR(100)      NOT NULL,
     CONSTRAINT uq_passthrough_key_name UNIQUE (name)
 );
 GO
 
-CREATE TABLE idoc.identifier_type (
+CREATE TABLE intellidoc.identifier_type (
     identifier_type_id INT IDENTITY(1, 1) NOT NULL CONSTRAINT pk_identifier_type PRIMARY KEY,
     name               NVARCHAR(200)      NOT NULL,  -- XML ExtractionZone, e.g. 'MPAN'
     CONSTRAINT uq_identifier_type_name UNIQUE (name)
@@ -239,15 +239,15 @@ GO
 
 -- FileMaker 'Customers': both submitting accounts (match XML OwnerAccount) and the customers that hold the settings.
 -- Accounts form ONE tree through parent_account_id. An account either holds its own settings (inherits_settings = 0, a 'customer')
--- or reads them from its parent (inherits_settings = 1); idoc.v_account_owner gives the account that holds the settings for each account.
-CREATE TABLE idoc.account (
+-- or reads them from its parent (inherits_settings = 1); intellidoc.v_account_owner gives the account that holds the settings for each account.
+CREATE TABLE intellidoc.account (
     account_id                  INT IDENTITY(1, 1) NOT NULL CONSTRAINT pk_account PRIMARY KEY,
     account_code               NVARCHAR(100)      NOT NULL,
     name                       NVARCHAR(200)      NOT NULL,
-    parent_account_id          INT                NULL CONSTRAINT fk_account_parent REFERENCES idoc.account (account_id),
+    parent_account_id          INT                NULL CONSTRAINT fk_account_parent REFERENCES intellidoc.account (account_id),
     inherits_settings          BIT                NOT NULL CONSTRAINT df_account_inherits DEFAULT (0), -- 1 = settings come from the parent (resolved up the tree)
     -- Where this account's envelope list comes from (only for accounts that hold their own settings; an inheriting account follows its parent):
-    --   OWN = its own rows only, INHERIT = the parent's effective list, EXTEND = the parent's effective list plus its own rows. See idoc.v_account_envelope_source.
+    --   OWN = its own rows only, INHERIT = the parent's effective list, EXTEND = the parent's effective list plus its own rows. See intellidoc.v_account_envelope_source.
     envelopes_mode             NVARCHAR(10)       NOT NULL CONSTRAINT df_account_envmode DEFAULT (N'OWN'),
     -- The same choice for the other settings groups. brands = the brand list; matching = address matching on/off, batching key and matching rules;
     -- sequence = pack sequence key and rules; emails = notification addresses. For the single values (the on/off, the keys) INHERIT takes the
@@ -261,8 +261,8 @@ CREATE TABLE idoc.account (
     -- Where this account's inserts (leaflets, reply envelopes, brochures: stock_item rows with is_insert = 1) come from: OWN, INHERIT (the parent's effective list) or EXTEND (both).
     inserts_mode               NVARCHAR(10)       NOT NULL CONSTRAINT df_account_insmode DEFAULT (N'OWN'),
     -- The account that is invoiced for this account's mail and whose job number is printed on the run sheet. Must be this account or an
-    -- ancestor (checked by the API and the import). NULL = the account that holds the settings. See idoc.v_account_invoicing.
-    invoicing_account_id       INT                NULL CONSTRAINT fk_account_invoicing REFERENCES idoc.account (account_id),
+    -- ancestor (checked by the API and the import). NULL = the account that holds the settings. See intellidoc.v_account_invoicing.
+    invoicing_account_id       INT                NULL CONSTRAINT fk_account_invoicing REFERENCES intellidoc.account (account_id),
     -- Flags (read from the settings owner at ingest)
     is_address_matching        BIT                NOT NULL CONSTRAINT df_account_match DEFAULT (0),
     is_archive_mailpieces      BIT                NOT NULL CONSTRAINT df_account_archive DEFAULT (0),
@@ -289,8 +289,8 @@ CREATE TABLE idoc.account (
     logo1                      NVARCHAR(8)        NULL,
     logo2                      NVARCHAR(8)        NULL,
     -- Passthrough keys that drive sequencing and batching (replace packSequenceJSON / batchingJSON)
-    pack_sequence_key_id       INT                NULL CONSTRAINT fk_account_seqkey REFERENCES idoc.passthrough_key (passthrough_key_id),
-    batching_key_id            INT                NULL CONSTRAINT fk_account_batchkey REFERENCES idoc.passthrough_key (passthrough_key_id),
+    pack_sequence_key_id       INT                NULL CONSTRAINT fk_account_seqkey REFERENCES intellidoc.passthrough_key (passthrough_key_id),
+    batching_key_id            INT                NULL CONSTRAINT fk_account_batchkey REFERENCES intellidoc.passthrough_key (passthrough_key_id),
     created_at                 DATETIME2(0)       NOT NULL CONSTRAINT df_account_created DEFAULT (SYSUTCDATETIME()),
     legacy_id                  UNIQUEIDENTIFIER   NULL,   -- FileMaker Customers.id (reference import only)
     CONSTRAINT uq_account_code UNIQUE (account_code),
@@ -305,29 +305,29 @@ CREATE TABLE idoc.account (
     CONSTRAINT ck_account_pending CHECK ((pending_mis_job_number IS NULL AND pending_job_number_from IS NULL) OR (pending_mis_job_number IS NOT NULL AND pending_job_number_from IS NOT NULL))
 );
 GO
-CREATE UNIQUE INDEX ux_account_legacy ON idoc.account (legacy_id) WHERE legacy_id IS NOT NULL;
+CREATE UNIQUE INDEX ux_account_legacy ON intellidoc.account (legacy_id) WHERE legacy_id IS NOT NULL;
 GO
 
 -- For every account, the account that holds its settings: itself, or the nearest ancestor that does not inherit.
 -- (The API refuses any parent change that would make a loop; a loop would stop this view at the recursion limit.)
-CREATE VIEW idoc.v_account_owner AS
+CREATE VIEW intellidoc.v_account_owner AS
 WITH up AS (
-    SELECT account_id, account_id AS node_id, inherits_settings AS inherits, parent_account_id AS next_id FROM idoc.account
+    SELECT account_id, account_id AS node_id, inherits_settings AS inherits, parent_account_id AS next_id FROM intellidoc.account
     UNION ALL
     SELECT up.account_id, p.account_id, p.inherits_settings, p.parent_account_id
-    FROM up INNER JOIN idoc.account AS p ON p.account_id = up.next_id WHERE up.inherits = 1)
+    FROM up INNER JOIN intellidoc.account AS p ON p.account_id = up.next_id WHERE up.inherits = 1)
 SELECT account_id, node_id AS owner_account_id FROM up WHERE inherits = 0;
 GO
 
 -- For every account and settings group (envelopes, brands, matching, sequence, emails, costing, inserts), the accounts whose rows make up its effective settings, nearest first
 -- (depth 0 = the account itself). An inheriting account passes straight through to its parent. Otherwise OWN stops here, INHERIT contributes nothing and
 -- goes up, EXTEND contributes and goes up. The single values of a group (address matching, the keys) come from the nearest source.
-CREATE VIEW idoc.v_account_setting_source AS
+CREATE VIEW intellidoc.v_account_setting_source AS
 WITH node AS (
     SELECT a.account_id, a.parent_account_id, g.setting,
            CASE WHEN a.inherits_settings = 0 AND m.setting_mode <> N'INHERIT' THEN 1 ELSE 0 END AS adds_self,
            CASE WHEN a.inherits_settings = 1 OR m.setting_mode <> N'OWN' THEN 1 ELSE 0 END AS goes_up
-    FROM idoc.account AS a
+    FROM intellidoc.account AS a
     CROSS JOIN (VALUES (N'envelopes'), (N'brands'), (N'matching'), (N'sequence'), (N'emails'), (N'costing'), (N'inserts')) AS g(setting)
     CROSS APPLY (SELECT CASE g.setting WHEN N'envelopes' THEN a.envelopes_mode WHEN N'brands' THEN a.brands_mode WHEN N'matching' THEN a.matching_mode
                                        WHEN N'sequence' THEN a.sequence_mode WHEN N'costing' THEN a.costing_mode WHEN N'inserts' THEN a.inserts_mode ELSE a.emails_mode END AS setting_mode) AS m),
@@ -340,51 +340,51 @@ SELECT origin AS account_id, setting, node_id AS source_account_id, depth FROM w
 GO
 
 -- The envelope list's sources (kept under its old name).
-CREATE VIEW idoc.v_account_envelope_source AS
-SELECT account_id, source_account_id, depth FROM idoc.v_account_setting_source WHERE setting = N'envelopes';
+CREATE VIEW intellidoc.v_account_envelope_source AS
+SELECT account_id, source_account_id, depth FROM intellidoc.v_account_setting_source WHERE setting = N'envelopes';
 GO
 
 -- For every account, the account that is invoiced for its mail (its own choice, else the account that holds the settings).
-CREATE VIEW idoc.v_account_invoicing AS
+CREATE VIEW intellidoc.v_account_invoicing AS
 SELECT a.account_id, COALESCE(a.invoicing_account_id, o.owner_account_id) AS invoicing_account_id
-FROM idoc.account AS a INNER JOIN idoc.v_account_owner AS o ON o.account_id = a.account_id;
+FROM intellidoc.account AS a INNER JOIN intellidoc.v_account_owner AS o ON o.account_id = a.account_id;
 GO
 
-CREATE TABLE idoc.account_notification_email (
-    account_id INT           NOT NULL CONSTRAINT fk_ane_account REFERENCES idoc.account (account_id),
+CREATE TABLE intellidoc.account_notification_email (
+    account_id INT           NOT NULL CONSTRAINT fk_ane_account REFERENCES intellidoc.account (account_id),
     email      NVARCHAR(320) NOT NULL,
     CONSTRAINT pk_account_notification_email PRIMARY KEY (account_id, email)
 );
 GO
 
-CREATE TABLE idoc.brand (
+CREATE TABLE intellidoc.brand (
     brand_id   INT IDENTITY(1, 1) NOT NULL CONSTRAINT pk_brand PRIMARY KEY,
-    account_id INT                NOT NULL CONSTRAINT fk_brand_account REFERENCES idoc.account (account_id),
+    account_id INT                NOT NULL CONSTRAINT fk_brand_account REFERENCES intellidoc.account (account_id),
     name       NVARCHAR(200)      NOT NULL,
     legacy_id  UNIQUEIDENTIFIER   NULL,
     CONSTRAINT uq_brand UNIQUE (account_id, name)
 );
 GO
-CREATE UNIQUE INDEX ux_brand_legacy ON idoc.brand (legacy_id) WHERE legacy_id IS NOT NULL;
+CREATE UNIQUE INDEX ux_brand_legacy ON intellidoc.brand (legacy_id) WHERE legacy_id IS NOT NULL;
 GO
 
 -- Address-matching rules (FileMaker 'Address Match Rules'; replaces addressMatchJSON).
 -- is_include = 1: the pack's passthrough value for this key is added to the match key.
 -- is_include = 0: a pack with this key/value is EXCLUDED from matching and always gets its own envelope.
-CREATE TABLE idoc.address_match_rule (
+CREATE TABLE intellidoc.address_match_rule (
     address_match_rule_id INT IDENTITY(1, 1) NOT NULL CONSTRAINT pk_address_match_rule PRIMARY KEY,
-    account_id            INT                NOT NULL CONSTRAINT fk_amr_account REFERENCES idoc.account (account_id),
+    account_id            INT                NOT NULL CONSTRAINT fk_amr_account REFERENCES intellidoc.account (account_id),
     sequence_no           INT                NOT NULL,
     is_include            BIT                NOT NULL,
-    passthrough_key_id    INT                NOT NULL CONSTRAINT fk_amr_key REFERENCES idoc.passthrough_key (passthrough_key_id),
+    passthrough_key_id    INT                NOT NULL CONSTRAINT fk_amr_key REFERENCES intellidoc.passthrough_key (passthrough_key_id),
     passthrough_value     NVARCHAR(400)      NULL,   -- required for exclude rules, NULL for include rules
     CONSTRAINT ck_amr_exclude_has_value CHECK (is_include = 1 OR passthrough_value IS NOT NULL)
 );
 GO
 
 -- Order of packs inside a merged envelope (FileMaker 'PackSequenceRules'; replaces packSequenceJSON). CONFIRM mapping.
-CREATE TABLE idoc.pack_sequence_rule (
-    account_id        INT           NOT NULL CONSTRAINT fk_psr_account REFERENCES idoc.account (account_id),
+CREATE TABLE intellidoc.pack_sequence_rule (
+    account_id        INT           NOT NULL CONSTRAINT fk_psr_account REFERENCES intellidoc.account (account_id),
     passthrough_value NVARCHAR(400) NOT NULL,   -- value of account.pack_sequence_key_id, e.g. 'Arrears'
     sequence_number   INT           NOT NULL,
     CONSTRAINT pk_pack_sequence_rule PRIMARY KEY (account_id, passthrough_value)
@@ -393,14 +393,14 @@ GO
 
 -- Addressee texts that must never be merged because they do not identify one person: always their own envelope.
 -- (Confirmed: anonymous addressees never merge. Global list; review the seed values at the bottom of this file.)
-CREATE TABLE idoc.anonymous_addressee (
+CREATE TABLE intellidoc.anonymous_addressee (
     normalised_text NVARCHAR(200) NOT NULL CONSTRAINT pk_anonymous_addressee PRIMARY KEY  -- upper case, punctuation stripped
 );
 GO
 
 -- The sizes an insert can be shown as (A4, A3, DL, ...). A list kept in Settings. The width and height (mm, optional) fill in the insert's own
 -- width and height when the size is chosen for it.
-CREATE TABLE idoc.insert_size (
+CREATE TABLE intellidoc.insert_size (
     insert_size_id INT IDENTITY(1, 1) NOT NULL CONSTRAINT pk_insert_size PRIMARY KEY,
     name           NVARCHAR(30)       NOT NULL CONSTRAINT uq_insert_size_name UNIQUE,
     width_mm       DECIMAL(7, 2)      NULL CONSTRAINT ck_insert_size_w CHECK (width_mm > 0),
@@ -408,11 +408,11 @@ CREATE TABLE idoc.insert_size (
 );
 GO
 
-CREATE TABLE idoc.stock_item (
+CREATE TABLE intellidoc.stock_item (
     stock_item_id        INT IDENTITY(1, 1) NOT NULL CONSTRAINT pk_stock_item PRIMARY KEY,
-    parent_stock_item_id INT                NULL CONSTRAINT fk_stock_parent REFERENCES idoc.stock_item (stock_item_id), -- linked items
-    account_id           INT                NULL CONSTRAINT fk_stock_account REFERENCES idoc.account (account_id),
-    brand_id             INT                NULL CONSTRAINT fk_stock_brand REFERENCES idoc.brand (brand_id),
+    parent_stock_item_id INT                NULL CONSTRAINT fk_stock_parent REFERENCES intellidoc.stock_item (stock_item_id), -- linked items
+    account_id           INT                NULL CONSTRAINT fk_stock_account REFERENCES intellidoc.account (account_id),
+    brand_id             INT                NULL CONSTRAINT fk_stock_brand REFERENCES intellidoc.brand (brand_id),
     stock_code           NVARCHAR(50)       NULL,   -- NULL until the warehouse code is assigned; unique when present
     stock_type           NVARCHAR(50)       NULL,   -- 'Outer Envelope', 'Booklet', 'Leaflet', ...
     reference            NVARCHAR(200)      NULL,
@@ -423,7 +423,7 @@ CREATE TABLE idoc.stock_item (
     description          NVARCHAR(300)      NOT NULL,
     is_envelope          BIT                NOT NULL CONSTRAINT df_stock_env DEFAULT (0),
     is_insert            BIT                NOT NULL CONSTRAINT df_stock_ins DEFAULT (0),
-    envelope_size_id     INT                NULL CONSTRAINT fk_stock_envsize REFERENCES idoc.envelope_size (envelope_size_id),
+    envelope_size_id     INT                NULL CONSTRAINT fk_stock_envsize REFERENCES intellidoc.envelope_size (envelope_size_id),
     weight_g             DECIMAL(8, 2)      NOT NULL CONSTRAINT df_stock_wt DEFAULT (0),
     thickness_mm         DECIMAL(6, 2)      NOT NULL CONSTRAINT df_stock_th DEFAULT (0),
     width_mm             DECIMAL(7, 2)      NULL,
@@ -431,7 +431,7 @@ CREATE TABLE idoc.stock_item (
     window_width_mm      DECIMAL(7, 2)      NULL,
     window_height_mm     DECIMAL(7, 2)      NULL,
     -- Inserts only (is_insert = 1): the size it is shown as, its H-POD id, whether the customer is charged for it, and what it costs and sells for (margin = sell - cost).
-    insert_size_id       INT                NULL CONSTRAINT fk_stock_insize REFERENCES idoc.insert_size (insert_size_id),
+    insert_size_id       INT                NULL CONSTRAINT fk_stock_insize REFERENCES intellidoc.insert_size (insert_size_id),
     hpod_guid            UNIQUEIDENTIFIER   NULL,
     is_chargeable        BIT                NOT NULL CONSTRAINT df_stock_chargeable DEFAULT (0),
     cost_price           DECIMAL(10, 4)     NULL,
@@ -442,20 +442,20 @@ CREATE TABLE idoc.stock_item (
     is_warehouse_code    AS (CAST(CASE WHEN stock_code LIKE N'WH%' THEN 1 ELSE 0 END AS BIT)) PERSISTED
 );
 GO
-CREATE UNIQUE INDEX uq_stock_code ON idoc.stock_item (stock_code) WHERE stock_code IS NOT NULL;
-CREATE UNIQUE INDEX ux_stock_legacy ON idoc.stock_item (legacy_id) WHERE legacy_id IS NOT NULL;
-CREATE UNIQUE INDEX ux_stock_hpod ON idoc.stock_item (hpod_guid) WHERE hpod_guid IS NOT NULL;
+CREATE UNIQUE INDEX uq_stock_code ON intellidoc.stock_item (stock_code) WHERE stock_code IS NOT NULL;
+CREATE UNIQUE INDEX ux_stock_legacy ON intellidoc.stock_item (legacy_id) WHERE legacy_id IS NOT NULL;
+CREATE UNIQUE INDEX ux_stock_hpod ON intellidoc.stock_item (hpod_guid) WHERE hpod_guid IS NOT NULL;
 GO
 
 -- Customer envelope configuration (FileMaker 'Envelopes', replaces envelopesJSON).
 -- Lookup: account + brand + delivery band + postal rate (which fixes format, service and weight band) -> outer envelope.
-CREATE TABLE idoc.account_envelope (
+CREATE TABLE intellidoc.account_envelope (
     account_envelope_id INT IDENTITY(1, 1) NOT NULL CONSTRAINT pk_account_envelope PRIMARY KEY,
-    account_id          INT                NOT NULL CONSTRAINT fk_ae_account REFERENCES idoc.account (account_id),
-    brand_id            INT                NULL CONSTRAINT fk_ae_brand REFERENCES idoc.brand (brand_id),
+    account_id          INT                NOT NULL CONSTRAINT fk_ae_account REFERENCES intellidoc.account (account_id),
+    brand_id            INT                NULL CONSTRAINT fk_ae_brand REFERENCES intellidoc.brand (brand_id),
     delivery_band       NVARCHAR(50)       NOT NULL,   -- customer-facing service, e.g. '1st Class'
-    postal_rate_id      INT                NOT NULL CONSTRAINT fk_ae_rate REFERENCES idoc.postal_rate (postal_rate_id),
-    outer_stock_item_id INT                NOT NULL CONSTRAINT fk_ae_stock REFERENCES idoc.stock_item (stock_item_id),
+    postal_rate_id      INT                NOT NULL CONSTRAINT fk_ae_rate REFERENCES intellidoc.postal_rate (postal_rate_id),
+    outer_stock_item_id INT                NOT NULL CONSTRAINT fk_ae_stock REFERENCES intellidoc.stock_item (stock_item_id),
     external_name       NVARCHAR(200)      NULL,
     reference           NVARCHAR(100)      NULL,
     is_oversticker      BIT                NOT NULL CONSTRAINT df_ae_overs DEFAULT (0),
@@ -463,19 +463,19 @@ CREATE TABLE idoc.account_envelope (
     legacy_id           UNIQUEIDENTIFIER   NULL
 );
 GO
-CREATE UNIQUE INDEX ux_account_envelope_legacy ON idoc.account_envelope (legacy_id) WHERE legacy_id IS NOT NULL;
+CREATE UNIQUE INDEX ux_account_envelope_legacy ON intellidoc.account_envelope (legacy_id) WHERE legacy_id IS NOT NULL;
 GO
 CREATE UNIQUE INDEX ux_account_envelope_lookup
-    ON idoc.account_envelope (account_id, brand_id, delivery_band, postal_rate_id, reference)
+    ON intellidoc.account_envelope (account_id, brand_id, delivery_band, postal_rate_id, reference)
     WHERE is_deleted = 0;
 GO
 
 /* ===========================================================================
    4. INGEST: JOB, SOURCE, ADDRESS, OPTIONS
    =========================================================================== */
-CREATE TABLE idoc.job (
+CREATE TABLE intellidoc.job (
     job_id        BIGINT IDENTITY(1, 1) NOT NULL CONSTRAINT pk_job PRIMARY KEY,
-    account_id    INT                   NOT NULL CONSTRAINT fk_job_account REFERENCES idoc.account (account_id), -- the root of the account tree (the batching boundary)
+    account_id    INT                   NOT NULL CONSTRAINT fk_job_account REFERENCES intellidoc.account (account_id), -- the root of the account tree (the batching boundary)
     base_name     NVARCHAR(260)         NOT NULL,   -- shared file stem of the .xml / .pdf pair
     xml_file_name NVARCHAR(260)         NOT NULL,
     pdf_file_name NVARCHAR(260)         NOT NULL,
@@ -494,10 +494,10 @@ CREATE TABLE idoc.job (
     CONSTRAINT ck_job_status CHECK (status IN (N'Received', N'Awaiting PDF', N'PDF Rejected'))
 );
 GO
-CREATE INDEX ix_job_awaiting_pdf ON idoc.job (status) WHERE status = N'Awaiting PDF';
+CREATE INDEX ix_job_awaiting_pdf ON intellidoc.job (status) WHERE status = N'Awaiting PDF';
 GO
 
-CREATE TABLE idoc.source (
+CREATE TABLE intellidoc.source (
     source_id     BIGINT IDENTITY(1, 1) NOT NULL CONSTRAINT pk_source PRIMARY KEY,
     source_guid   UNIQUEIDENTIFIER      NOT NULL,
     owner_account NVARCHAR(100)         NOT NULL,
@@ -509,7 +509,7 @@ GO
 /* One row per distinct printed addressee + address (FileMaker normalisation: upper case, spaces,
    hyphens, dots, commas and apostrophes removed, '&' = 'AND'). The addressee line(s) are INCLUDED,
    so two different people at one address never share an address row. */
-CREATE TABLE idoc.address (
+CREATE TABLE intellidoc.address (
     address_id   BIGINT IDENTITY(1, 1) NOT NULL CONSTRAINT pk_address PRIMARY KEY,
     address_hash CHAR(64)              NOT NULL,   -- SHA-256 of normalised lines (excluding the trailing postcode line)
     postcode     NVARCHAR(12)          NOT NULL,
@@ -520,8 +520,8 @@ CREATE TABLE idoc.address (
 );
 GO
 
-CREATE TABLE idoc.address_line (
-    address_id BIGINT        NOT NULL CONSTRAINT fk_address_line_address REFERENCES idoc.address (address_id),
+CREATE TABLE intellidoc.address_line (
+    address_id BIGINT        NOT NULL CONSTRAINT fk_address_line_address REFERENCES intellidoc.address (address_id),
     line_no    TINYINT       NOT NULL,
     text       NVARCHAR(200) NOT NULL,
     CONSTRAINT pk_address_line PRIMARY KEY (address_id, line_no)
@@ -529,7 +529,7 @@ CREATE TABLE idoc.address_line (
 GO
 
 -- Distinct combinations of print/delivery options seen in the XML (3 in the Fexco sample).
-CREATE TABLE idoc.option_set (
+CREATE TABLE intellidoc.option_set (
     option_set_id    INT IDENTITY(1, 1) NOT NULL CONSTRAINT pk_option_set PRIMARY KEY,
     colour           NVARCHAR(30)       NOT NULL,
     delivery_method  NVARCHAR(50)       NOT NULL,   -- '1st Class' / '2nd Class' (customer's requested service)
@@ -537,12 +537,12 @@ CREATE TABLE idoc.option_set (
     envelope_value   NVARCHAR(200)      NOT NULL,   -- as requested; advisory only - the envelope is derived
     envelope_code    NVARCHAR(50)       NULL,
     is_duplex        BIT                NOT NULL,
-    paper_id         INT                NOT NULL CONSTRAINT fk_option_set_paper REFERENCES idoc.paper (paper_id),
+    paper_id         INT                NOT NULL CONSTRAINT fk_option_set_paper REFERENCES intellidoc.paper (paper_id),
     CONSTRAINT uq_option_set UNIQUE (colour, delivery_method, delivery_band, envelope_value, envelope_code, is_duplex, paper_id)
 );
 GO
 
-CREATE TABLE idoc.passthrough_value (
+CREATE TABLE intellidoc.passthrough_value (
     passthrough_value_id BIGINT IDENTITY(1, 1) NOT NULL CONSTRAINT pk_passthrough_value PRIMARY KEY,
     value                NVARCHAR(400)         NOT NULL,
     CONSTRAINT uq_passthrough_value UNIQUE (value)
@@ -555,26 +555,26 @@ GO
 /* A batch = all mailpieces in ONE job that share the same production identity.
    Batches are never combined across different envelopes, brands etc. to reach the machine threshold. */
 /* One global running number for batch codes (FileMaker: Settings::batchCode). Start it at FileMaker's current value:
-   ALTER SEQUENCE idoc.batch_code_seq RESTART WITH <next number>; */
-CREATE SEQUENCE idoc.batch_code_seq AS BIGINT START WITH 1 INCREMENT BY 1 NO CYCLE NO CACHE;  -- NO CACHE: no gaps after a server restart
+   ALTER SEQUENCE intellidoc.batch_code_seq RESTART WITH <next number>; */
+CREATE SEQUENCE intellidoc.batch_code_seq AS BIGINT START WITH 1 INCREMENT BY 1 NO CYCLE NO CACHE;  -- NO CACHE: no gaps after a server restart
 GO
-CREATE TABLE idoc.batch (
+CREATE TABLE intellidoc.batch (
     batch_id                BIGINT IDENTITY(1, 1) NOT NULL CONSTRAINT pk_batch PRIMARY KEY,
-    job_id                  BIGINT                NOT NULL CONSTRAINT fk_batch_job REFERENCES idoc.job (job_id),
-    account_id              INT                   NOT NULL CONSTRAINT fk_batch_account REFERENCES idoc.account (account_id),
-    brand_id                INT                   NULL CONSTRAINT fk_batch_brand REFERENCES idoc.brand (brand_id),
-    invoicing_account_id    INT                   NOT NULL CONSTRAINT fk_batch_invoicing REFERENCES idoc.account (account_id), -- part of the batch key: one run sheet, one job number
-    outer_stock_item_id     INT                   NOT NULL CONSTRAINT fk_batch_envelope REFERENCES idoc.stock_item (stock_item_id),
-    postal_service_id       INT                   NOT NULL CONSTRAINT fk_batch_service REFERENCES idoc.postal_service (postal_service_id),
-    postal_format_id        INT                   NOT NULL CONSTRAINT fk_batch_format REFERENCES idoc.postal_format (postal_format_id),
-    paper_id                INT                   NOT NULL CONSTRAINT fk_batch_paper REFERENCES idoc.paper (paper_id),
+    job_id                  BIGINT                NOT NULL CONSTRAINT fk_batch_job REFERENCES intellidoc.job (job_id),
+    account_id              INT                   NOT NULL CONSTRAINT fk_batch_account REFERENCES intellidoc.account (account_id),
+    brand_id                INT                   NULL CONSTRAINT fk_batch_brand REFERENCES intellidoc.brand (brand_id),
+    invoicing_account_id    INT                   NOT NULL CONSTRAINT fk_batch_invoicing REFERENCES intellidoc.account (account_id), -- part of the batch key: one run sheet, one job number
+    outer_stock_item_id     INT                   NOT NULL CONSTRAINT fk_batch_envelope REFERENCES intellidoc.stock_item (stock_item_id),
+    postal_service_id       INT                   NOT NULL CONSTRAINT fk_batch_service REFERENCES intellidoc.postal_service (postal_service_id),
+    postal_format_id        INT                   NOT NULL CONSTRAINT fk_batch_format REFERENCES intellidoc.postal_format (postal_format_id),
+    paper_id                INT                   NOT NULL CONSTRAINT fk_batch_paper REFERENCES intellidoc.paper (paper_id),
     batching_value          NVARCHAR(400)         NOT NULL CONSTRAINT df_batch_bval DEFAULT (N''), -- customer match key, e.g. tenant / property id
     enclosing_route         NVARCHAR(20)          NOT NULL,   -- RECEPTION | MACHINE_CANDIDATE | HAND  (part of the key)
     insert_set_hash         CHAR(64)              NOT NULL,   -- SHA-256 of the SORTED stock item ids ('NO INSERTS' when empty)
     batch_key               CHAR(64)              NOT NULL,   -- SHA-256 of all of the above, canonical form
     fulfilment_department   NVARCHAR(30)          NOT NULL,   -- Reception | Machine enclosing | Hand enclosing (set after counting)
     mailpiece_count         INT                   NOT NULL CONSTRAINT df_batch_count DEFAULT (0),
-    batch_code              BIGINT                NOT NULL CONSTRAINT df_batch_code DEFAULT (NEXT VALUE FOR idoc.batch_code_seq), -- print file / run sheet name
+    batch_code              BIGINT                NOT NULL CONSTRAINT df_batch_code DEFAULT (NEXT VALUE FOR intellidoc.batch_code_seq), -- print file / run sheet name
     current_status          NVARCHAR(30)          NOT NULL CONSTRAINT df_batch_status DEFAULT (N'Created'),
     created_at              DATETIME2(0)          NOT NULL CONSTRAINT df_batch_created DEFAULT (SYSUTCDATETIME()),
     CONSTRAINT uq_batch_key UNIQUE (job_id, batch_key),
@@ -592,22 +592,22 @@ CREATE TABLE idoc.batch (
 GO
 
 -- One row per thing that happened to a batch, oldest first. batch.current_status always equals the latest event_type
--- (idoc.batch_event is written together with it, see MssqlRepository.recordBatchEvent). Rows are never updated or deleted.
-CREATE TABLE idoc.batch_event (
+-- (intellidoc.batch_event is written together with it, see MssqlRepository.recordBatchEvent). Rows are never updated or deleted.
+CREATE TABLE intellidoc.batch_event (
     batch_event_id BIGINT IDENTITY(1, 1) NOT NULL CONSTRAINT pk_batch_event PRIMARY KEY,
-    batch_id       BIGINT        NOT NULL CONSTRAINT fk_batch_event_batch REFERENCES idoc.batch (batch_id),
+    batch_id       BIGINT        NOT NULL CONSTRAINT fk_batch_event_batch REFERENCES intellidoc.batch (batch_id),
     event_type     NVARCHAR(30)  NOT NULL,
     occurred_at    DATETIME2(0)  NOT NULL CONSTRAINT df_batch_event_at DEFAULT (SYSUTCDATETIME()),
     recorded_by    NVARCHAR(100) NULL,    -- user or system that recorded it (NULL = the ingest watcher)
     note           NVARCHAR(400) NULL,
     CONSTRAINT ck_batch_event_type CHECK (event_type IN (N'Created', N'Printed', N'Enclosed', N'Despatched', N'Cancelled'))
 );
-CREATE INDEX ix_batch_event_batch ON idoc.batch_event (batch_id, occurred_at, batch_event_id);
+CREATE INDEX ix_batch_event_batch ON intellidoc.batch_event (batch_id, occurred_at, batch_event_id);
 GO
 
-CREATE TABLE idoc.batch_insert (
-    batch_id      BIGINT NOT NULL CONSTRAINT fk_batch_insert_batch REFERENCES idoc.batch (batch_id),
-    stock_item_id INT    NOT NULL CONSTRAINT fk_batch_insert_stock REFERENCES idoc.stock_item (stock_item_id),
+CREATE TABLE intellidoc.batch_insert (
+    batch_id      BIGINT NOT NULL CONSTRAINT fk_batch_insert_batch REFERENCES intellidoc.batch (batch_id),
+    stock_item_id INT    NOT NULL CONSTRAINT fk_batch_insert_stock REFERENCES intellidoc.stock_item (stock_item_id),
     quantity      INT    NOT NULL CONSTRAINT df_batch_insert_qty DEFAULT (1),
     CONSTRAINT pk_batch_insert PRIMARY KEY (batch_id, stock_item_id)
 );
@@ -617,7 +617,7 @@ GO
 -- Composing again replaces the rows (and the files) while the batch is still Created.
 -- What the watcher and the composer are doing now, and what they did lately, for the Activity screen. Rows are written by the programs as they go
 -- (a Running row is touched as it progresses); Done and Failed rows are kept for a few days. Nothing here is business data: losing it loses nothing.
-CREATE TABLE idoc.activity (
+CREATE TABLE intellidoc.activity (
     activity_id  BIGINT IDENTITY(1, 1) NOT NULL CONSTRAINT pk_activity PRIMARY KEY,
     kind         NVARCHAR(20)          NOT NULL,   -- Import (an XML, with or without its PDF) / PDF check (a PDF arriving for a waiting job) / Print files
     label        NVARCHAR(300)         NOT NULL,   -- the file name, or the job
@@ -634,12 +634,12 @@ CREATE TABLE idoc.activity (
     CONSTRAINT ck_activity_kind CHECK (kind IN (N'Import', N'PDF check', N'Print files')),
     CONSTRAINT ck_activity_state CHECK (state IN (N'Running', N'Done', N'Failed', N'Abandoned'))
 );
-CREATE INDEX ix_activity_recent ON idoc.activity (activity_id DESC) INCLUDE (state);
+CREATE INDEX ix_activity_recent ON intellidoc.activity (activity_id DESC) INCLUDE (state);
 GO
 
-CREATE TABLE idoc.batch_file (
+CREATE TABLE intellidoc.batch_file (
     batch_file_id    BIGINT IDENTITY(1, 1) NOT NULL CONSTRAINT pk_batch_file PRIMARY KEY,
-    batch_id         BIGINT        NOT NULL CONSTRAINT fk_batch_file_batch REFERENCES idoc.batch (batch_id),
+    batch_id         BIGINT        NOT NULL CONSTRAINT fk_batch_file_batch REFERENCES intellidoc.batch (batch_id),
     segment_number   INT           NOT NULL,
     file_name        NVARCHAR(260) NOT NULL,
     mailpiece_count  INT           NOT NULL,
@@ -652,18 +652,18 @@ CREATE TABLE idoc.batch_file (
 );
 GO
 
-CREATE TABLE idoc.mailpiece (
+CREATE TABLE intellidoc.mailpiece (
     mailpiece_id         BIGINT IDENTITY(1, 1) NOT NULL CONSTRAINT pk_mailpiece PRIMARY KEY,
-    job_id               BIGINT                NOT NULL CONSTRAINT fk_mp_job REFERENCES idoc.job (job_id),
-    account_id           INT                   NOT NULL CONSTRAINT fk_mp_account REFERENCES idoc.account (account_id),
-    address_id           BIGINT                NOT NULL CONSTRAINT fk_mp_address REFERENCES idoc.address (address_id),
-    batch_id             BIGINT                NULL CONSTRAINT fk_mp_batch REFERENCES idoc.batch (batch_id),
-    brand_id             INT                   NULL CONSTRAINT fk_mp_brand REFERENCES idoc.brand (brand_id),
-    invoicing_account_id INT                   NOT NULL CONSTRAINT fk_mp_invoicing REFERENCES idoc.account (account_id), -- as at production
-    account_envelope_id  INT                   NULL CONSTRAINT fk_mp_envelope REFERENCES idoc.account_envelope (account_envelope_id),
+    job_id               BIGINT                NOT NULL CONSTRAINT fk_mp_job REFERENCES intellidoc.job (job_id),
+    account_id           INT                   NOT NULL CONSTRAINT fk_mp_account REFERENCES intellidoc.account (account_id),
+    address_id           BIGINT                NOT NULL CONSTRAINT fk_mp_address REFERENCES intellidoc.address (address_id),
+    batch_id             BIGINT                NULL CONSTRAINT fk_mp_batch REFERENCES intellidoc.batch (batch_id),
+    brand_id             INT                   NULL CONSTRAINT fk_mp_brand REFERENCES intellidoc.brand (brand_id),
+    invoicing_account_id INT                   NOT NULL CONSTRAINT fk_mp_invoicing REFERENCES intellidoc.account (account_id), -- as at production
+    account_envelope_id  INT                   NULL CONSTRAINT fk_mp_envelope REFERENCES intellidoc.account_envelope (account_envelope_id),
     -- Snapshot at production time, so later renaming or restructuring never changes past reports. The submitting account is the sub-account
     -- that sent every pack in the mailpiece (packs from different sub-accounts are never merged). The path runs from the top of the tree to it.
-    submitting_account_id    INT               NOT NULL CONSTRAINT fk_mp_submitting REFERENCES idoc.account (account_id),
+    submitting_account_id    INT               NOT NULL CONSTRAINT fk_mp_submitting REFERENCES intellidoc.account (account_id),
     submitting_account_code  NVARCHAR(100)     NOT NULL,
     submitting_account_name  NVARCHAR(200)     NOT NULL,
     submitting_account_path  NVARCHAR(1000)    NOT NULL,   -- account names, top of the tree first, separated by ' > '
@@ -671,8 +671,8 @@ CREATE TABLE idoc.mailpiece (
     invoicing_account_name   NVARCHAR(200)     NOT NULL,
     brand_name               NVARCHAR(200)     NULL,
     outer_stock_code         NVARCHAR(50)      NULL,       -- the outer envelope's stock code
-    postal_format_id     INT                   NULL CONSTRAINT fk_mp_format REFERENCES idoc.postal_format (postal_format_id),
-    postal_rate_id       INT                   NULL CONSTRAINT fk_mp_rate REFERENCES idoc.postal_rate (postal_rate_id),
+    postal_format_id     INT                   NULL CONSTRAINT fk_mp_format REFERENCES intellidoc.postal_format (postal_format_id),
+    postal_rate_id       INT                   NULL CONSTRAINT fk_mp_rate REFERENCES intellidoc.postal_rate (postal_rate_id),
     delivery_band        NVARCHAR(50)          NULL,   -- best (first alphabetically) of the merged packs' requested services
     pack_count           INT                   NOT NULL,
     page_count           INT                   NOT NULL,
@@ -692,22 +692,22 @@ CREATE TABLE idoc.mailpiece (
     CONSTRAINT ck_mp_sequence CHECK (sequence_number IS NULL OR sequence_number >= 1)
 );
 GO
-CREATE UNIQUE INDEX ux_mailpiece_sequence ON idoc.mailpiece (batch_id, sequence_number) WHERE sequence_number IS NOT NULL;
+CREATE UNIQUE INDEX ux_mailpiece_sequence ON intellidoc.mailpiece (batch_id, sequence_number) WHERE sequence_number IS NOT NULL;
 GO
 
 /* ===========================================================================
    6. PACK
    =========================================================================== */
-CREATE TABLE idoc.pack (
+CREATE TABLE intellidoc.pack (
     pack_id               BIGINT IDENTITY(1, 1) NOT NULL CONSTRAINT pk_pack PRIMARY KEY,
     pack_guid             UNIQUEIDENTIFIER      NOT NULL,   -- idempotency / duplicate key
-    job_id                BIGINT                NOT NULL CONSTRAINT fk_pack_job REFERENCES idoc.job (job_id),
-    account_id            INT                   NOT NULL CONSTRAINT fk_pack_account REFERENCES idoc.account (account_id),            -- the root of the account tree (the batching boundary)
-    submitting_account_id INT                   NOT NULL CONSTRAINT fk_pack_submitting REFERENCES idoc.account (account_id),
-    source_id             BIGINT                NOT NULL CONSTRAINT fk_pack_source REFERENCES idoc.source (source_id),
-    address_id            BIGINT                NOT NULL CONSTRAINT fk_pack_address REFERENCES idoc.address (address_id),
-    option_set_id         INT                   NOT NULL CONSTRAINT fk_pack_options REFERENCES idoc.option_set (option_set_id),
-    brand_id              INT                   NULL CONSTRAINT fk_pack_brand REFERENCES idoc.brand (brand_id),
+    job_id                BIGINT                NOT NULL CONSTRAINT fk_pack_job REFERENCES intellidoc.job (job_id),
+    account_id            INT                   NOT NULL CONSTRAINT fk_pack_account REFERENCES intellidoc.account (account_id),            -- the root of the account tree (the batching boundary)
+    submitting_account_id INT                   NOT NULL CONSTRAINT fk_pack_submitting REFERENCES intellidoc.account (account_id),
+    source_id             BIGINT                NOT NULL CONSTRAINT fk_pack_source REFERENCES intellidoc.source (source_id),
+    address_id            BIGINT                NOT NULL CONSTRAINT fk_pack_address REFERENCES intellidoc.address (address_id),
+    option_set_id         INT                   NOT NULL CONSTRAINT fk_pack_options REFERENCES intellidoc.option_set (option_set_id),
+    brand_id              INT                   NULL CONSTRAINT fk_pack_brand REFERENCES intellidoc.brand (brand_id),
     mailpiece_id          BIGINT                NULL,
     -- Best-effort recipient name from H-POD (unreliable: guessed from line 1). NEVER used for matching.
     recipient_first_name  NVARCHAR(100)         NULL,
@@ -720,7 +720,7 @@ CREATE TABLE idoc.pack (
     mono_pages            INT                   NULL,
     blank_pages           INT                   NULL,
     -- Where the pack sits in the print file (PDF composition): its pages, including the blank page that makes it an even number of pages
-    batch_file_id         BIGINT                NULL CONSTRAINT fk_pack_batch_file REFERENCES idoc.batch_file (batch_file_id),
+    batch_file_id         BIGINT                NULL CONSTRAINT fk_pack_batch_file REFERENCES intellidoc.batch_file (batch_file_id),
     output_start_page     INT                   NULL,
     output_end_page       INT                   NULL,
     status                NVARCHAR(30)          NOT NULL,
@@ -740,41 +740,41 @@ CREATE TABLE idoc.pack (
     /* RULE 1 (GDPR): a pack can only belong to a mailpiece that has the SAME job, account AND address row.
        The address row includes the addressee lines, so two different recipients can never share an envelope. */
     CONSTRAINT fk_pack_mailpiece_same_recipient FOREIGN KEY (mailpiece_id, job_id, account_id, address_id)
-        REFERENCES idoc.mailpiece (mailpiece_id, job_id, account_id, address_id)
+        REFERENCES intellidoc.mailpiece (mailpiece_id, job_id, account_id, address_id)
 );
 GO
-CREATE INDEX ix_pack_job ON idoc.pack (job_id, start_page);
-CREATE INDEX ix_pack_mailpiece ON idoc.pack (mailpiece_id);
-CREATE INDEX ix_pack_match ON idoc.pack (job_id, match_key) INCLUDE (document_sequence);
-CREATE INDEX ix_pack_address ON idoc.pack (address_id);
+CREATE INDEX ix_pack_job ON intellidoc.pack (job_id, start_page);
+CREATE INDEX ix_pack_mailpiece ON intellidoc.pack (mailpiece_id);
+CREATE INDEX ix_pack_match ON intellidoc.pack (job_id, match_key) INCLUDE (document_sequence);
+CREATE INDEX ix_pack_address ON intellidoc.pack (address_id);
 -- An excluded pack may never share an envelope with another excluded pack
-CREATE UNIQUE INDEX ux_pack_excluded_alone ON idoc.pack (mailpiece_id)
+CREATE UNIQUE INDEX ux_pack_excluded_alone ON intellidoc.pack (mailpiece_id)
     WHERE is_match_excluded = 1 AND mailpiece_id IS NOT NULL;
 GO
 
-CREATE TABLE idoc.pack_passthrough (
-    pack_id              BIGINT NOT NULL CONSTRAINT fk_pp_pack REFERENCES idoc.pack (pack_id),
-    passthrough_key_id   INT    NOT NULL CONSTRAINT fk_pp_key REFERENCES idoc.passthrough_key (passthrough_key_id),
-    passthrough_value_id BIGINT NOT NULL CONSTRAINT fk_pp_value REFERENCES idoc.passthrough_value (passthrough_value_id),
+CREATE TABLE intellidoc.pack_passthrough (
+    pack_id              BIGINT NOT NULL CONSTRAINT fk_pp_pack REFERENCES intellidoc.pack (pack_id),
+    passthrough_key_id   INT    NOT NULL CONSTRAINT fk_pp_key REFERENCES intellidoc.passthrough_key (passthrough_key_id),
+    passthrough_value_id BIGINT NOT NULL CONSTRAINT fk_pp_value REFERENCES intellidoc.passthrough_value (passthrough_value_id),
     CONSTRAINT pk_pack_passthrough PRIMARY KEY (pack_id, passthrough_key_id)
 );
 GO
-CREATE INDEX ix_pack_passthrough_value ON idoc.pack_passthrough (passthrough_key_id, passthrough_value_id) INCLUDE (pack_id);
+CREATE INDEX ix_pack_passthrough_value ON intellidoc.pack_passthrough (passthrough_key_id, passthrough_value_id) INCLUDE (pack_id);
 GO
 
-CREATE TABLE idoc.pack_identifier (
-    pack_id            BIGINT        NOT NULL CONSTRAINT fk_pi_pack REFERENCES idoc.pack (pack_id),
-    identifier_type_id INT           NOT NULL CONSTRAINT fk_pi_type REFERENCES idoc.identifier_type (identifier_type_id),
+CREATE TABLE intellidoc.pack_identifier (
+    pack_id            BIGINT        NOT NULL CONSTRAINT fk_pi_pack REFERENCES intellidoc.pack (pack_id),
+    identifier_type_id INT           NOT NULL CONSTRAINT fk_pi_type REFERENCES intellidoc.identifier_type (identifier_type_id),
     value              NVARCHAR(200) NOT NULL,
     CONSTRAINT pk_pack_identifier PRIMARY KEY (pack_id, identifier_type_id, value)
 );
 GO
-CREATE INDEX ix_pack_identifier_value ON idoc.pack_identifier (identifier_type_id, value);
+CREATE INDEX ix_pack_identifier_value ON intellidoc.pack_identifier (identifier_type_id, value);
 GO
 
-CREATE TABLE idoc.pack_insert (
-    pack_id          BIGINT       NOT NULL CONSTRAINT fk_pins_pack REFERENCES idoc.pack (pack_id),
-    stock_item_id    INT          NOT NULL CONSTRAINT fk_pins_stock REFERENCES idoc.stock_item (stock_item_id),
+CREATE TABLE intellidoc.pack_insert (
+    pack_id          BIGINT       NOT NULL CONSTRAINT fk_pins_pack REFERENCES intellidoc.pack (pack_id),
+    stock_item_id    INT          NOT NULL CONSTRAINT fk_pins_stock REFERENCES intellidoc.stock_item (stock_item_id),
     quantity         INT          NOT NULL CONSTRAINT df_pins_qty DEFAULT (1),
     publication_date NVARCHAR(30) NULL,   -- XML Insert@PublicationDate (discarded by FileMaker; kept here)
     CONSTRAINT pk_pack_insert PRIMARY KEY (pack_id, stock_item_id)
@@ -785,56 +785,56 @@ GO
    7. VIEWS
    =========================================================================== */
 -- Inserts physically in a mailpiece = union of its packs' inserts, plus linked child stock items.
-CREATE VIEW idoc.v_mailpiece_insert AS
+CREATE VIEW intellidoc.v_mailpiece_insert AS
 SELECT u.mailpiece_id,
        u.stock_item_id,
        SUM(u.quantity) AS quantity
 FROM (
     -- the inserts named in the XML
     SELECT p.mailpiece_id, pi.stock_item_id, pi.quantity
-    FROM idoc.pack AS p
-    INNER JOIN idoc.pack_insert AS pi ON pi.pack_id = p.pack_id
+    FROM intellidoc.pack AS p
+    INNER JOIN intellidoc.pack_insert AS pi ON pi.pack_id = p.pack_id
     WHERE p.mailpiece_id IS NOT NULL
     UNION ALL
     -- plus the stock items linked to them (FileMaker 'Linked Stock Codes'), resolved at query time
     SELECT p.mailpiece_id, c.stock_item_id, pi.quantity
-    FROM idoc.pack AS p
-    INNER JOIN idoc.pack_insert AS pi ON pi.pack_id = p.pack_id
-    INNER JOIN idoc.stock_item AS c ON c.parent_stock_item_id = pi.stock_item_id
+    FROM intellidoc.pack AS p
+    INNER JOIN intellidoc.pack_insert AS pi ON pi.pack_id = p.pack_id
+    INNER JOIN intellidoc.stock_item AS c ON c.parent_stock_item_id = pi.stock_item_id
     WHERE p.mailpiece_id IS NOT NULL
 ) AS u
 GROUP BY u.mailpiece_id, u.stock_item_id;
 GO
 
 -- Audit view: any row returned is a business-rule breach that must be investigated.
-CREATE VIEW idoc.v_rule_violations AS
+CREATE VIEW intellidoc.v_rule_violations AS
 -- Rule 1: more than one distinct recipient in one mailpiece (cannot occur while the FK exists - belt and braces)
 SELECT N'MULTIPLE_RECIPIENTS_IN_ENVELOPE' AS rule_name, CAST(p.mailpiece_id AS BIGINT) AS entity_id
-FROM idoc.pack AS p
+FROM intellidoc.pack AS p
 WHERE p.mailpiece_id IS NOT NULL
 GROUP BY p.mailpiece_id
 HAVING COUNT(DISTINCT p.address_id) > 1
 UNION ALL
 -- Excluded pack merged with any other pack
 SELECT N'EXCLUDED_PACK_MERGED', p.mailpiece_id
-FROM idoc.pack AS p
+FROM intellidoc.pack AS p
 WHERE p.is_match_excluded = 1 AND p.mailpiece_id IS NOT NULL
-  AND EXISTS (SELECT 1 FROM idoc.pack AS o WHERE o.mailpiece_id = p.mailpiece_id AND o.pack_id <> p.pack_id)
+  AND EXISTS (SELECT 1 FROM intellidoc.pack AS o WHERE o.mailpiece_id = p.mailpiece_id AND o.pack_id <> p.pack_id)
 UNION ALL
 -- Machine enclosing needs MORE than the minimum number of mailpieces in the same batch AND the C5 envelope
 SELECT N'MACHINE_ENCLOSING_RULE', b.batch_id
-FROM idoc.batch AS b
-CROSS JOIN idoc.settings AS s
-INNER JOIN idoc.stock_item AS e ON e.stock_item_id = b.outer_stock_item_id
-INNER JOIN idoc.envelope_size AS z ON z.envelope_size_id = e.envelope_size_id
+FROM intellidoc.batch AS b
+CROSS JOIN intellidoc.settings AS s
+INNER JOIN intellidoc.stock_item AS e ON e.stock_item_id = b.outer_stock_item_id
+INNER JOIN intellidoc.envelope_size AS z ON z.envelope_size_id = e.envelope_size_id
 WHERE b.fulfilment_department = N'Machine enclosing'
   AND (b.mailpiece_count <= s.machine_enclosing_min_mailpieces OR z.code <> s.machine_enclosing_envelope_code)
 UNION ALL
 -- Every mailpiece in a batch must match the batch's envelope, brand and paper inputs
 SELECT N'MAILPIECE_BATCH_MISMATCH', m.mailpiece_id
-FROM idoc.mailpiece AS m
-INNER JOIN idoc.batch AS b ON b.batch_id = m.batch_id
-INNER JOIN idoc.account_envelope AS ae ON ae.account_envelope_id = m.account_envelope_id
+FROM intellidoc.mailpiece AS m
+INNER JOIN intellidoc.batch AS b ON b.batch_id = m.batch_id
+INNER JOIN intellidoc.account_envelope AS ae ON ae.account_envelope_id = m.account_envelope_id
 WHERE ae.outer_stock_item_id <> b.outer_stock_item_id
    OR COALESCE(m.brand_id, 0) <> COALESCE(b.brand_id, 0)
    OR m.job_id <> b.job_id;
@@ -843,27 +843,27 @@ GO
 /* ===========================================================================
    8. SEED DATA
    =========================================================================== */
-INSERT INTO idoc.settings (settings_id) VALUES (1);
-INSERT INTO idoc.insert_size (name, width_mm, height_mm) VALUES (N'A3', 297, 420), (N'A4', 210, 297), (N'A5', 148, 210), (N'A6', 105, 148), (N'DL', 99, 210);
+INSERT INTO intellidoc.settings (settings_id) VALUES (1);
+INSERT INTO intellidoc.insert_size (name, width_mm, height_mm) VALUES (N'A3', 297, 420), (N'A4', 210, 297), (N'A5', 148, 210), (N'A6', 105, 148), (N'DL', 99, 210);
 
-INSERT INTO idoc.postal_format (name, rank_order, max_weight_g, max_thickness_mm, max_sheets, max_length_mm, max_width_mm) VALUES
+INSERT INTO intellidoc.postal_format (name, rank_order, max_weight_g, max_thickness_mm, max_sheets, max_length_mm, max_width_mm) VALUES
     (N'Letter',        1,  100,  5.00,   16, 240, 165),
     (N'Large Letter',  2,  750, 25.00,  125, 353, 250),
     (N'Small Parcel',  3, 2000, 160.00, NULL, 450, 350),
     (N'Medium Parcel', 4, 20000, 460.00, NULL, 610, 460);   -- Royal Mail's maximums: weight, length x width x thickness (depth); sheets have no limit
 
 -- CONFIRM list with production before go-live
-INSERT INTO idoc.anonymous_addressee (normalised_text) VALUES
+INSERT INTO intellidoc.anonymous_addressee (normalised_text) VALUES
     (N'THEOCCUPIER'), (N'THERESIDENT'), (N'THEOWNER'), (N'THEHOMEOWNER'), (N'THEHOUSEHOLDER'), (N'THETENANT');
 GO
 
 /* ===========================================================================
    9. REQUESTED vs ACTUAL
-   The XML settings (service, delivery band, envelope text and code) are kept as received on idoc.option_set; the mailpiece
+   The XML settings (service, delivery band, envelope text and code) are kept as received on intellidoc.option_set; the mailpiece
    holds what was actually chosen from the real weight. This view lines them up and flags every difference.
    =========================================================================== */
 GO
-CREATE VIEW idoc.v_pack_requested_vs_actual AS
+CREATE VIEW intellidoc.v_pack_requested_vs_actual AS
 SELECT p.pack_id, p.pack_guid, p.job_id, p.mailpiece_id,
        os.delivery_method                 AS requested_service,
        os.delivery_band                   AS requested_band,
@@ -878,13 +878,13 @@ SELECT p.pack_id, p.pack_guid, p.job_id, p.mailpiece_id,
        CAST(CASE WHEN pf.name <> CASE WHEN CHARINDEX(N' (', os.delivery_band) > 0 THEN LEFT(os.delivery_band, CHARINDEX(N' (', os.delivery_band) - 1) ELSE os.delivery_band END
                  THEN 1 ELSE 0 END AS BIT) AS format_changed,
        CAST(CASE WHEN si.stock_code <> os.envelope_code THEN 1 ELSE 0 END AS BIT) AS envelope_changed
-FROM idoc.pack AS p
-INNER JOIN idoc.option_set AS os ON os.option_set_id = p.option_set_id
-LEFT JOIN idoc.mailpiece AS m ON m.mailpiece_id = p.mailpiece_id
-LEFT JOIN idoc.postal_format AS pf ON pf.postal_format_id = m.postal_format_id
-LEFT JOIN idoc.account_envelope AS ae ON ae.account_envelope_id = m.account_envelope_id
-LEFT JOIN idoc.stock_item AS si ON si.stock_item_id = ae.outer_stock_item_id
-LEFT JOIN idoc.envelope_size AS es ON es.envelope_size_id = si.envelope_size_id;
+FROM intellidoc.pack AS p
+INNER JOIN intellidoc.option_set AS os ON os.option_set_id = p.option_set_id
+LEFT JOIN intellidoc.mailpiece AS m ON m.mailpiece_id = p.mailpiece_id
+LEFT JOIN intellidoc.postal_format AS pf ON pf.postal_format_id = m.postal_format_id
+LEFT JOIN intellidoc.account_envelope AS ae ON ae.account_envelope_id = m.account_envelope_id
+LEFT JOIN intellidoc.stock_item AS si ON si.stock_item_id = ae.outer_stock_item_id
+LEFT JOIN intellidoc.envelope_size AS es ON es.envelope_size_id = si.envelope_size_id;
 GO
 
 /* ===========================================================================
@@ -894,7 +894,7 @@ GO
    MssqlRepository.recordBatchEvent checks this first and gives a readable message; the triggers are the backstop for any
    other writer (they stop a direct insert into batch_event or a direct update of batch.current_status).
    =========================================================================== */
-CREATE VIEW idoc.v_batch_production AS
+CREATE VIEW intellidoc.v_batch_production AS
 SELECT b.batch_id,
        b.batch_code,
        b.job_id,
@@ -905,28 +905,28 @@ SELECT b.batch_id,
             WHEN j.status = N'Awaiting PDF' THEN N'Waiting for the PDF'
             ELSE N'PDF rejected' + COALESCE(N': ' + j.pdf_error, N'') END AS hold_reason,
        CAST(CASE WHEN j.status = N'Received' AND b.current_status = N'Created' THEN 1 ELSE 0 END AS BIT) AS can_print
-FROM idoc.batch AS b
-INNER JOIN idoc.job AS j ON j.job_id = b.job_id;
+FROM intellidoc.batch AS b
+INNER JOIN intellidoc.job AS j ON j.job_id = b.job_id;
 GO
 
-CREATE TRIGGER idoc.trg_batch_event_gate ON idoc.batch_event AFTER INSERT AS
+CREATE TRIGGER intellidoc.trg_batch_event_gate ON intellidoc.batch_event AFTER INSERT AS
 BEGIN
     SET NOCOUNT ON;
     IF EXISTS (SELECT 1 FROM inserted AS i
-               INNER JOIN idoc.batch AS b ON b.batch_id = i.batch_id
-               INNER JOIN idoc.job AS j ON j.job_id = b.job_id
+               INNER JOIN intellidoc.batch AS b ON b.batch_id = i.batch_id
+               INNER JOIN intellidoc.job AS j ON j.job_id = b.job_id
                WHERE i.event_type IN (N'Printed', N'Enclosed', N'Despatched') AND j.status <> N'Received')
         THROW 50001, N'Production gate: a batch cannot be printed, enclosed or despatched until the PDF of its job has been received.', 1;
 END;
 GO
 
-CREATE TRIGGER idoc.trg_batch_status_gate ON idoc.batch AFTER UPDATE AS
+CREATE TRIGGER intellidoc.trg_batch_status_gate ON intellidoc.batch AFTER UPDATE AS
 BEGIN
     SET NOCOUNT ON;
     IF UPDATE(current_status)
        AND EXISTS (SELECT 1 FROM inserted AS i
                    INNER JOIN deleted AS d ON d.batch_id = i.batch_id
-                   INNER JOIN idoc.job AS j ON j.job_id = i.job_id
+                   INNER JOIN intellidoc.job AS j ON j.job_id = i.job_id
                    WHERE i.current_status <> d.current_status AND i.current_status IN (N'Printed', N'Enclosed', N'Despatched') AND j.status <> N'Received')
         THROW 50001, N'Production gate: a batch cannot be printed, enclosed or despatched until the PDF of its job has been received.', 1;
 END;
@@ -937,28 +937,28 @@ GO
    A costing model is a named price list that belongs to a customer (the account that holds the settings) and applies between two
    dates. A model with no first day is a draft (the FileMaker import creates them): it is switched off and prices nothing until it is given a
    first day and switched on. A customer can have several over time; the one in force on the production date prices the mailpiece. A sub-account that
-   inherits (costing_mode INHERIT, or inherits_settings = 1) uses the nearest ancestor's model (idoc.v_account_setting_source,
+   inherits (costing_mode INHERIT, or inherits_settings = 1) uses the nearest ancestor's model (intellidoc.v_account_setting_source,
    setting 'costing'). Every charge has a cost (what it costs Latcham), a sell price (what the customer pays) and an adjustment
-   (a per-customer change added to the sell price). Postage rates and their suggested sell price live on idoc.postal_rate.
+   (a per-customer change added to the sell price). Postage rates and their suggested sell price live on intellidoc.postal_rate.
    =========================================================================== */
-CREATE TABLE idoc.costing_model (
+CREATE TABLE intellidoc.costing_model (
     costing_model_id INT IDENTITY(1, 1) NOT NULL CONSTRAINT pk_costing_model PRIMARY KEY,
-    account_id       INT                NOT NULL CONSTRAINT fk_costing_model_account REFERENCES idoc.account (account_id),
+    account_id       INT                NOT NULL CONSTRAINT fk_costing_model_account REFERENCES intellidoc.account (account_id),
     name             NVARCHAR(200)      NOT NULL,
     valid_from       DATE               NULL,       -- NULL = a draft with no dates yet (never in force)
     valid_to         DATE               NULL,       -- NULL = until replaced
     is_active        BIT                NOT NULL CONSTRAINT df_costing_model_active DEFAULT (1),
-    copied_from_id   INT                NULL CONSTRAINT fk_costing_model_copy REFERENCES idoc.costing_model (costing_model_id),
+    copied_from_id   INT                NULL CONSTRAINT fk_costing_model_copy REFERENCES intellidoc.costing_model (costing_model_id),
     comments         NVARCHAR(1000)     NULL,
     created_at       DATETIME2(0)       NOT NULL CONSTRAINT df_costing_model_created DEFAULT (SYSUTCDATETIME()),
     CONSTRAINT ck_costing_model_dates CHECK (valid_to IS NULL OR valid_to >= valid_from),
     CONSTRAINT ck_costing_model_draft CHECK (valid_from IS NOT NULL OR (is_active = 0 AND valid_to IS NULL))
 );
-CREATE UNIQUE INDEX ux_costing_model_start ON idoc.costing_model (account_id, valid_from) WHERE valid_from IS NOT NULL;
+CREATE UNIQUE INDEX ux_costing_model_start ON intellidoc.costing_model (account_id, valid_from) WHERE valid_from IS NOT NULL;
 GO
 
-CREATE TABLE idoc.costing_model_rate (
-    costing_model_id INT           NOT NULL CONSTRAINT fk_cmr_model REFERENCES idoc.costing_model (costing_model_id),
+CREATE TABLE intellidoc.costing_model_rate (
+    costing_model_id INT           NOT NULL CONSTRAINT fk_cmr_model REFERENCES intellidoc.costing_model (costing_model_id),
     charge_code      NVARCHAR(40)  NOT NULL,
     cost             DECIMAL(12, 4) NOT NULL CONSTRAINT df_cmr_cost DEFAULT (0),
     sell_price       DECIMAL(12, 4) NOT NULL CONSTRAINT df_cmr_sell DEFAULT (0),
@@ -972,9 +972,9 @@ CREATE TABLE idoc.costing_model_rate (
 GO
 
 -- Price of each outer envelope for this model (the sell price can be adjusted per customer)
-CREATE TABLE idoc.costing_model_envelope (
-    costing_model_id INT            NOT NULL CONSTRAINT fk_cme_model REFERENCES idoc.costing_model (costing_model_id),
-    stock_item_id    INT            NOT NULL CONSTRAINT fk_cme_stock REFERENCES idoc.stock_item (stock_item_id),
+CREATE TABLE intellidoc.costing_model_envelope (
+    costing_model_id INT            NOT NULL CONSTRAINT fk_cme_model REFERENCES intellidoc.costing_model (costing_model_id),
+    stock_item_id    INT            NOT NULL CONSTRAINT fk_cme_stock REFERENCES intellidoc.stock_item (stock_item_id),
     cost             DECIMAL(12, 4) NOT NULL CONSTRAINT df_cme_cost DEFAULT (0),
     sell_price       DECIMAL(12, 4) NOT NULL CONSTRAINT df_cme_sell DEFAULT (0),
     adjustment       DECIMAL(12, 4) NOT NULL CONSTRAINT df_cme_adj DEFAULT (0),
@@ -983,9 +983,9 @@ CREATE TABLE idoc.costing_model_envelope (
 GO
 
 -- Per-customer adjustment to a postage rate's suggested sell price
-CREATE TABLE idoc.costing_model_postage (
-    costing_model_id INT            NOT NULL CONSTRAINT fk_cmp_model REFERENCES idoc.costing_model (costing_model_id),
-    postal_rate_id   INT            NOT NULL CONSTRAINT fk_cmp_rate REFERENCES idoc.postal_rate (postal_rate_id),
+CREATE TABLE intellidoc.costing_model_postage (
+    costing_model_id INT            NOT NULL CONSTRAINT fk_cmp_model REFERENCES intellidoc.costing_model (costing_model_id),
+    postal_rate_id   INT            NOT NULL CONSTRAINT fk_cmp_rate REFERENCES intellidoc.postal_rate (postal_rate_id),
     adjustment       DECIMAL(12, 4) NOT NULL CONSTRAINT df_cmp_adj DEFAULT (0),
     CONSTRAINT pk_costing_model_postage PRIMARY KEY (costing_model_id, postal_rate_id)
 );
@@ -998,8 +998,8 @@ GO
    changes what was charged. A mailpiece is left unpriced (priced_at NULL) when the customer has no costing model that day or a pack's page
    colours are unknown. price_warnings says what part of the price is missing (for example no postage rate).
    =========================================================================== */
-ALTER TABLE idoc.mailpiece ADD
-    costing_model_id INT            NULL CONSTRAINT fk_mp_costing_model REFERENCES idoc.costing_model (costing_model_id),
+ALTER TABLE intellidoc.mailpiece ADD
+    costing_model_id INT            NULL CONSTRAINT fk_mp_costing_model REFERENCES intellidoc.costing_model (costing_model_id),
     production_cost  DECIMAL(12, 4) NULL,
     production_sell  DECIMAL(12, 4) NULL,
     postage_cost     DECIMAL(12, 4) NULL,
@@ -1014,7 +1014,7 @@ GO
    mailpiece. The day is the date the mailpiece was produced (created_at is UTC, the day is the UK day). Mailpieces that are
    cancelled, or in a cancelled batch, are left out. Brand and invoicing account are as at production.
    =========================================================================== */
-CREATE VIEW idoc.v_usage_daily AS
+CREATE VIEW intellidoc.v_usage_daily AS
 SELECT m.invoicing_account_id,
        m.invoicing_account_code,
        m.invoicing_account_name,
@@ -1030,19 +1030,19 @@ SELECT m.invoicing_account_id,
        COALESCE(SUM(m.postage_sell), 0)                                                AS postage_sell,
        COALESCE(SUM(m.production_cost), 0)                                             AS production_cost,   -- internal: only the margin report reads the costs
        COALESCE(SUM(m.postage_cost), 0)                                                AS postage_cost
-FROM idoc.mailpiece AS m
-LEFT JOIN idoc.batch          AS b  ON b.batch_id = m.batch_id
-LEFT JOIN idoc.postal_format  AS pf ON pf.postal_format_id = m.postal_format_id
-LEFT JOIN idoc.postal_rate    AS r  ON r.postal_rate_id = m.postal_rate_id
-LEFT JOIN idoc.postal_service AS sv ON sv.postal_service_id = r.postal_service_id
+FROM intellidoc.mailpiece AS m
+LEFT JOIN intellidoc.batch          AS b  ON b.batch_id = m.batch_id
+LEFT JOIN intellidoc.postal_format  AS pf ON pf.postal_format_id = m.postal_format_id
+LEFT JOIN intellidoc.postal_rate    AS r  ON r.postal_rate_id = m.postal_rate_id
+LEFT JOIN intellidoc.postal_service AS sv ON sv.postal_service_id = r.postal_service_id
 WHERE m.is_cancelled = 0 AND COALESCE(b.current_status, N'') <> N'Cancelled'
 GROUP BY m.invoicing_account_id, m.invoicing_account_code, m.invoicing_account_name, COALESCE(m.brand_name, N'(no brand)'),
          CAST(m.created_at AT TIME ZONE N'UTC' AT TIME ZONE N'GMT Standard Time' AS DATE),
          COALESCE(pf.name, N'Unknown'), COALESCE(sv.name, m.delivery_band, N'Unknown');
 GO
 
-CREATE TABLE idoc.mailpiece_price_line (
-    mailpiece_id BIGINT         NOT NULL CONSTRAINT fk_mpl_mailpiece REFERENCES idoc.mailpiece (mailpiece_id),
+CREATE TABLE intellidoc.mailpiece_price_line (
+    mailpiece_id BIGINT         NOT NULL CONSTRAINT fk_mpl_mailpiece REFERENCES intellidoc.mailpiece (mailpiece_id),
     line_no      INT            NOT NULL,
     charge_code  NVARCHAR(50)   NOT NULL,   -- a costing charge code, or ENVELOPE
     label        NVARCHAR(100)  NOT NULL,

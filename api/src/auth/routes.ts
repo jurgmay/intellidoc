@@ -4,7 +4,7 @@ import { needsAdmin, hasRole, ROLE_ADMIN, ROLE_USER } from './access.js';
 import { SignInError, type EntraClient } from './oidc.js';
 import { clearCookie, cookieOf, seal, setCookie, unseal, type SessionUser } from './session.js';
 
-const SESSION = 'idoc_session', LOGIN = 'idoc_login';
+const SESSION = 'intellidoc_session', LOGIN = 'intellidoc_login';
 
 export interface AuthDeps {
   /** Entra ID sign-in. Left out only in development (see devUser). */

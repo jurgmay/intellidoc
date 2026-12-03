@@ -17,7 +17,7 @@ import { analysePageInk } from '../src/pdfInk.js';
 const GS = process.env['GS_PATH'] || (process.platform === 'win32' ? 'gswin64c' : 'gs');
 const haveGs = spawnSync(GS, ['--version']).error === undefined;
 const havePdftotext = spawnSync('pdftotext', ['-v']).error === undefined;
-const dir = mkdtempSync(join(tmpdir(), 'idoc-gs-test-'));
+const dir = mkdtempSync(join(tmpdir(), 'intellidoc-gs-test-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 function png(w: number, h: number, pixel: (x: number, y: number) => [number, number, number]): Uint8Array {

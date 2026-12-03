@@ -48,8 +48,8 @@ export class MssqlSettingsStore implements SettingsStore {
 
   async read(): Promise<Record<string, SettingValue>> {
     const row = (await this.pool.request().query(`SELECT ${SETTINGS.map((s) => `CAST(${s.column} AS ${s.type === 'boolean' ? 'BIT' : s.type === 'number' ? 'FLOAT' : s.type === 'integer' ? 'INT' : 'NVARCHAR(1000)'}) AS ${s.column}`).join(', ')}
-      FROM idoc.settings WHERE settings_id = 1`)).recordset[0] as Record<string, unknown> | undefined;
-    if (!row) throw new Error('idoc.settings has no row');
+      FROM intellidoc.settings WHERE settings_id = 1`)).recordset[0] as Record<string, unknown> | undefined;
+    if (!row) throw new Error('intellidoc.settings has no row');
     const out: Record<string, SettingValue> = {};
     for (const s of SETTINGS) {
       const v = row[s.column];
@@ -59,7 +59,7 @@ export class MssqlSettingsStore implements SettingsStore {
   }
 
   async envelopeSizes(): Promise<string[]> {
-    return (await this.pool.request().query('SELECT code FROM idoc.envelope_size ORDER BY code')).recordset.map((r: { code: string }) => r.code);
+    return (await this.pool.request().query('SELECT code FROM intellidoc.envelope_size ORDER BY code')).recordset.map((r: { code: string }) => r.code);
   }
 
   async update(changes: Change[], by: string): Promise<void> {
@@ -78,11 +78,11 @@ export class MssqlSettingsStore implements SettingsStore {
         else if (def.type === 'integer') req.input(`v${i}`, sql.Int, stored[i] as number);
         else req.input(`v${i}`, sql.NVarChar(1000), stored[i] as string);
       });
-      await req.query(`UPDATE idoc.settings SET ${sets.join(', ')} WHERE settings_id = 1`);
+      await req.query(`UPDATE intellidoc.settings SET ${sets.join(', ')} WHERE settings_id = 1`);
       for (const c of changes) {
         await new sql.Request(tx).input('by', sql.NVarChar(200), by).input('n', sql.NVarChar(100), nameOf(BY_KEY.get(c.key)!))
           .input('o', sql.NVarChar(1000), auditValue(c.key, c.oldValue)).input('v', sql.NVarChar(1000), auditValue(c.key, c.newValue))
-          .query('INSERT INTO idoc.settings_audit (changed_by, setting_name, old_value, new_value) VALUES (@by, @n, @o, @v)');
+          .query('INSERT INTO intellidoc.settings_audit (changed_by, setting_name, old_value, new_value) VALUES (@by, @n, @o, @v)');
       }
       await tx.commit();
     } catch (e) {
@@ -110,14 +110,14 @@ export class MssqlSettingsStore implements SettingsStore {
 
   async audit(limit: number): Promise<AuditRow[]> {
     const rows = (await this.pool.request().input('n', sql.Int, limit).query(
-      'SELECT TOP (@n) audit_id, changed_at, changed_by, setting_name, old_value, new_value FROM idoc.settings_audit ORDER BY audit_id DESC')).recordset;
+      'SELECT TOP (@n) audit_id, changed_at, changed_by, setting_name, old_value, new_value FROM intellidoc.settings_audit ORDER BY audit_id DESC')).recordset;
     return rows.map((r: { audit_id: number; changed_at: Date; changed_by: string; setting_name: string; old_value: string | null; new_value: string | null }) =>
       ({ id: Number(r.audit_id), changedAt: r.changed_at.toISOString(), changedBy: r.changed_by, setting: r.setting_name, oldValue: r.old_value, newValue: r.new_value }));
   }
 
   async batchCode(): Promise<BatchCodeInfo> {
-    const max = (await this.pool.request().query('SELECT MAX(batch_code) AS m FROM idoc.batch')).recordset[0].m as number | null;
-    const cur = (await this.pool.request().query(`SELECT CAST(current_value AS BIGINT) AS v FROM sys.sequences WHERE name = N'batch_code_seq' AND schema_id = SCHEMA_ID(N'idoc')`)).recordset[0];
+    const max = (await this.pool.request().query('SELECT MAX(batch_code) AS m FROM intellidoc.batch')).recordset[0].m as number | null;
+    const cur = (await this.pool.request().query(`SELECT CAST(current_value AS BIGINT) AS v FROM sys.sequences WHERE name = N'batch_code_seq' AND schema_id = SCHEMA_ID(N'intellidoc')`)).recordset[0];
     return nextBatchCodeInfo(max === null ? null : Number(max), cur?.v === undefined || cur.v === null ? null : Number(cur.v));
   }
 
@@ -125,9 +125,9 @@ export class MssqlSettingsStore implements SettingsStore {
     if (!Number.isSafeInteger(next) || next < 1) throw new Error('Next batch code must be a whole number of 1 or more');
     const old = await this.batchCode();
     // RESTART WITH cannot take a parameter; `next` has been checked to be an integer above.
-    await this.pool.request().query(`ALTER SEQUENCE idoc.batch_code_seq RESTART WITH ${next}`);
+    await this.pool.request().query(`ALTER SEQUENCE intellidoc.batch_code_seq RESTART WITH ${next}`);
     await this.pool.request().input('by', sql.NVarChar(200), by).input('o', sql.NVarChar(1000), String(old.next)).input('v', sql.NVarChar(1000), String(next))
-      .query(`INSERT INTO idoc.settings_audit (changed_by, setting_name, old_value, new_value) VALUES (@by, N'Next batch code', @o, @v)`);
+      .query(`INSERT INTO intellidoc.settings_audit (changed_by, setting_name, old_value, new_value) VALUES (@by, N'Next batch code', @o, @v)`);
   }
 }
 

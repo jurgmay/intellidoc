@@ -33,7 +33,7 @@ export interface ComposeJobOptions {
   onlyNew?: boolean;
   /**
    * With a mailer, and "E-mail run sheets" on in Settings, the run sheets are e-mailed once, when the job's print files are first made.
-   * A job that has been e-mailed (idoc.job.run_sheets_emailed_at) is not e-mailed again. A failure to send never fails the compose.
+   * A job that has been e-mailed (intellidoc.job.run_sheets_emailed_at) is not e-mailed again. A failure to send never fails the compose.
    */
   mailer?: Mailer;
   /** Where progress is recorded for the Activity screen (default: nowhere). */
@@ -148,7 +148,7 @@ async function maybeEmailRunSheets(o: ComposeJobOptions, say: (detail: string) =
   try {
     await say('checking the settings');
     if (!(await loadEmailSettings(o.pool)).enabled) return;
-    const sent = (await o.pool.request().input('j', sql.BigInt, o.jobId).query<{ at: Date | null }>('SELECT run_sheets_emailed_at AS at FROM idoc.job WHERE job_id = @j')).recordset[0]?.at;
+    const sent = (await o.pool.request().input('j', sql.BigInt, o.jobId).query<{ at: Date | null }>('SELECT run_sheets_emailed_at AS at FROM intellidoc.job WHERE job_id = @j')).recordset[0]?.at;
     if (sent) return;
     o.onRunSheetEmail?.(await emailRunSheets(o.pool, o.jobId, o.mailer!, o.logo, { ready, onStep: (d) => void say(d) }));
   } catch (e) {

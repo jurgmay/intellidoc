@@ -42,10 +42,10 @@ describe.skipIf(!hasDb)('composeJob', { timeout: 120_000 }, () => {
     const ref = await loadReferenceData(pool);
     const { xml, pages } = buildXml([person('Cy', 'Day', 3), person('Di', 'Day', 2)]);
     await ingest(xml, 'job-mrdf.xml', 'job-mrdf.pdf', { ref, pdf: new FakePdf(pages), repo });
-    const jobId = await scalar(`SELECT job_id AS n FROM idoc.job WHERE base_name = N'job-mrdf'`);
-    const batchId = await scalar(`SELECT TOP 1 batch_id AS n FROM idoc.batch WHERE job_id = ${jobId}`);
-    const batchCode = await scalar(`SELECT batch_code AS n FROM idoc.batch WHERE batch_id = ${batchId}`);
-    const dir = mkdtempSync(join(tmpdir(), 'idoc-mrdf-db-')); const pdfDir = join(dir, 'processed'), outDir = join(dir, 'out'), mrdfDir = join(dir, 'mrdf');
+    const jobId = await scalar(`SELECT job_id AS n FROM intellidoc.job WHERE base_name = N'job-mrdf'`);
+    const batchId = await scalar(`SELECT TOP 1 batch_id AS n FROM intellidoc.batch WHERE job_id = ${jobId}`);
+    const batchCode = await scalar(`SELECT batch_code AS n FROM intellidoc.batch WHERE batch_id = ${batchId}`);
+    const dir = mkdtempSync(join(tmpdir(), 'intellidoc-mrdf-db-')); const pdfDir = join(dir, 'processed'), outDir = join(dir, 'out'), mrdfDir = join(dir, 'mrdf');
     mkdirSync(pdfDir);
     await realPdf(pages, pdfDir, '20260101120000_job-mrdf.pdf');
 
@@ -53,8 +53,8 @@ describe.skipIf(!hasDb)('composeJob', { timeout: 120_000 }, () => {
     expect(off!.mrdfFile).toBeUndefined();
     expect(existsSync(join(mrdfDir, `${batchCode}.txt`))).toBe(false);
 
-    await pool.request().query(`UPDATE o SET is_use_mrdf = 1, return_address = N'Latcham Direct' + CHAR(13) + CHAR(10) + N'Unit 1' FROM idoc.account AS o
-      WHERE o.account_id = (SELECT v.owner_account_id FROM idoc.v_account_owner AS v INNER JOIN idoc.batch AS b ON b.account_id = v.account_id WHERE b.batch_id = ${batchId})`);
+    await pool.request().query(`UPDATE o SET is_use_mrdf = 1, return_address = N'Latcham Direct' + CHAR(13) + CHAR(10) + N'Unit 1' FROM intellidoc.account AS o
+      WHERE o.account_id = (SELECT v.owner_account_id FROM intellidoc.v_account_owner AS v INNER JOIN intellidoc.batch AS b ON b.account_id = v.account_id WHERE b.batch_id = ${batchId})`);
     const [on] = await composeJob({ pool, jobId, pdfDir, outDir, mrdfDir, grey: null });
     expect(on!.mrdfFile).toBe(join(mrdfDir, `${batchCode}.txt`));
     const lines = readFileSync(on!.mrdfFile!, 'latin1').split('\r\n');
@@ -73,10 +73,10 @@ describe.skipIf(!hasDb)('composeJob', { timeout: 120_000 }, () => {
     const ref = await loadReferenceData(pool);
     const { xml, pages } = buildXml([person('Ann', 'Lee', 3), person('Ann', 'Lee', 2), person('Bob', 'Lee', 1)]);
     await ingest(xml, 'job-compose.xml', 'job-compose.pdf', { ref, pdf: new FakePdf(pages), repo });
-    const jobId = Number(await scalar(`SELECT job_id AS n FROM idoc.job WHERE base_name = N'job-compose'`)); // BIGINT comes back as text
-    const batchId = await scalar(`SELECT TOP 1 batch_id AS n FROM idoc.batch WHERE job_id = ${jobId}`);
-    const batchCode = await scalar(`SELECT batch_code AS n FROM idoc.batch WHERE batch_id = ${batchId}`);
-    const dir = mkdtempSync(join(tmpdir(), 'idoc-compose-db-')); const pdfDir = join(dir, 'processed'), outDir = join(dir, 'out');
+    const jobId = Number(await scalar(`SELECT job_id AS n FROM intellidoc.job WHERE base_name = N'job-compose'`)); // BIGINT comes back as text
+    const batchId = await scalar(`SELECT TOP 1 batch_id AS n FROM intellidoc.batch WHERE job_id = ${jobId}`);
+    const batchCode = await scalar(`SELECT batch_code AS n FROM intellidoc.batch WHERE batch_id = ${batchId}`);
+    const dir = mkdtempSync(join(tmpdir(), 'intellidoc-compose-db-')); const pdfDir = join(dir, 'processed'), outDir = join(dir, 'out');
     mkdirSync(pdfDir);
     await realPdf(pages, pdfDir, '20260101120000_job-compose.pdf'); // the watcher puts a prefix on processed files
 
@@ -89,28 +89,28 @@ describe.skipIf(!hasDb)('composeJob', { timeout: 120_000 }, () => {
     expect(basename(file)).toMatch(new RegExp(`(^| - )IntelliDoc - .* - ${batchCode} - Batch 1 of 1\\.pdf$`)); // the name the run sheet gives
     expect(existsSync(file)).toBe(true);
 
-    const mps = (await pool.request().query(`SELECT mailpiece_id, sequence_number, pack_count FROM idoc.mailpiece WHERE batch_id = ${batchId} ORDER BY sequence_number`)).recordset;
+    const mps = (await pool.request().query(`SELECT mailpiece_id, sequence_number, pack_count FROM intellidoc.mailpiece WHERE batch_id = ${batchId} ORDER BY sequence_number`)).recordset;
     expect(mps.map((m) => m.sequence_number)).toEqual([1, 2]);
-    const f = (await pool.request().query(`SELECT * FROM idoc.batch_file WHERE batch_id = ${batchId}`)).recordset;
+    const f = (await pool.request().query(`SELECT * FROM intellidoc.batch_file WHERE batch_id = ${batchId}`)).recordset;
     expect(f).toHaveLength(1);
     expect(f[0]).toMatchObject({ segment_number: 1, file_name: basename(file), mailpiece_count: 2, first_sequence: 1, last_sequence: 2 });
     const doc = await PDFDocument.load(new Uint8Array(readFileSync(file)));
     expect(doc.getPageCount()).toBe(f[0].page_count);
     const run = f[0].page_count - 8; // run sheet (padded to even) + Ann 3+1 and 2, Bob 1+1
-    const packs = (await pool.request().query(`SELECT start_page, output_start_page, output_end_page FROM idoc.pack WHERE job_id = ${jobId} ORDER BY start_page`)).recordset;
+    const packs = (await pool.request().query(`SELECT start_page, output_start_page, output_end_page FROM intellidoc.pack WHERE job_id = ${jobId} ORDER BY start_page`)).recordset;
     expect(packs.map((p) => [p.output_start_page, p.output_end_page])).toEqual([[run + 1, run + 4], [run + 5, run + 6], [run + 7, run + 8]]);
     expect(run % 2).toBe(0);
 
     // again: the same numbers, one file record, nothing doubled
     await composeJob({ pool, jobId, pdfDir, outDir, grey: null });
-    expect(await scalar(`SELECT COUNT(*) AS n FROM idoc.batch_file WHERE batch_id = ${batchId}`)).toBe(1);
-    expect(await scalar(`SELECT COUNT(*) AS n FROM idoc.mailpiece WHERE batch_id = ${batchId} AND sequence_number IN (1, 2)`)).toBe(2);
+    expect(await scalar(`SELECT COUNT(*) AS n FROM intellidoc.batch_file WHERE batch_id = ${batchId}`)).toBe(1);
+    expect(await scalar(`SELECT COUNT(*) AS n FROM intellidoc.mailpiece WHERE batch_id = ${batchId} AND sequence_number IN (1, 2)`)).toBe(2);
 
     // the automatic run leaves a batch that already has files alone
     expect((await composeJob({ pool, jobId, pdfDir, outDir, grey: null, onlyNew: true }))[0]!.skipped).toBe('already composed');
 
     // once printed, the batch is left alone
-    await pool.request().query(`UPDATE idoc.batch SET current_status = N'Printed' WHERE batch_id = ${batchId}`);
+    await pool.request().query(`UPDATE intellidoc.batch SET current_status = N'Printed' WHERE batch_id = ${batchId}`);
     const [again] = await composeJob({ pool, jobId, pdfDir, outDir, grey: null });
     expect(again!.skipped).toMatch(/Printed/);
   });
@@ -119,10 +119,10 @@ describe.skipIf(!hasDb)('composeJob', { timeout: 120_000 }, () => {
     const ref = await loadReferenceData(pool);
     const { xml } = buildXml([person('Cy', 'Dee', 2)]);
     await ingest(xml, 'job-compose-wait.xml', null, { ref, pdf: new FakePdf(0), repo }); // Awaiting PDF
-    const jobId = Number(await scalar(`SELECT job_id AS n FROM idoc.job WHERE base_name = N'job-compose-wait'`));
+    const jobId = Number(await scalar(`SELECT job_id AS n FROM intellidoc.job WHERE base_name = N'job-compose-wait'`));
     expect(await jobsToCompose(pool)).not.toContain(jobId); // not Received
     await expect(composeJob({ pool, jobId, pdfDir: tmpdir(), outDir: tmpdir(), grey: null })).rejects.toThrow(/Awaiting PDF/);
-    const batchId = await scalar(`SELECT TOP 1 batch_id AS n FROM idoc.batch WHERE batch_code = (SELECT MIN(batch_code) FROM idoc.batch)`);
-    await expect(pool.request().query(`UPDATE idoc.mailpiece SET sequence_number = 1 WHERE batch_id = ${batchId} AND sequence_number = 2`)).rejects.toThrow(/ux_mailpiece_sequence/);
+    const batchId = await scalar(`SELECT TOP 1 batch_id AS n FROM intellidoc.batch WHERE batch_code = (SELECT MIN(batch_code) FROM intellidoc.batch)`);
+    await expect(pool.request().query(`UPDATE intellidoc.mailpiece SET sequence_number = 1 WHERE batch_id = ${batchId} AND sequence_number = 2`)).rejects.toThrow(/ux_mailpiece_sequence/);
   });
 });

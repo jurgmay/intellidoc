@@ -12,7 +12,7 @@ import { MssqlSettingsStore } from '../../src/settings/store.js';
 import { SecretBox, SecretKeyMissing } from '../../src/settings/secret.js';
 import { buildApp } from '../../src/app.js';
 
-/** Runs against the scratch database named in INTELLIDOC_TEST_DB. It DROPS and recreates the idoc schema. */
+/** Runs against the scratch database named in INTELLIDOC_TEST_DB. It DROPS and recreates the intellidoc schema. */
 const cs = process.env['INTELLIDOC_TEST_DB'];
 describe.skipIf(!cs)('MssqlSettingsStore', { timeout: 120_000 }, () => {
   let pool: sql.ConnectionPool; let store: MssqlSettingsStore;
@@ -37,7 +37,7 @@ describe.skipIf(!cs)('MssqlSettingsStore', { timeout: 120_000 }, () => {
     expect(await store.read()).toMatchObject({ pdfWaitMinutes: 45, xmlFirstEnabled: false, alertRecipients: 'ops@latcham.co.uk' });
     const audit = await store.audit(10);
     expect(audit.map((a) => `${a.setting}: ${a.oldValue} -> ${a.newValue}`)).toEqual(expect.arrayContaining(['Alert if the PDF has not arrived after: 30 -> 45']));
-    await expect(pool.request().query('UPDATE idoc.settings SET pdf_wait_minutes = 0')).rejects.toThrow(/ck_settings_positive/);
+    await expect(pool.request().query('UPDATE intellidoc.settings SET pdf_wait_minutes = 0')).rejects.toThrow(/ck_settings_positive/);
   });
 
   it('batch code: shows the next number and can be moved up but not onto a used number', async () => {
@@ -45,18 +45,18 @@ describe.skipIf(!cs)('MssqlSettingsStore', { timeout: 120_000 }, () => {
     expect((await store.batchCode()).highestUsed).toBeNull();
     const ok = await app.inject({ method: 'PUT', url: '/api/settings/batch-code', payload: { next: 5000 } });
     expect(ok.json()).toEqual({ highestUsed: null, next: 5000 });
-    const n = (await pool.request().query('SELECT NEXT VALUE FOR idoc.batch_code_seq AS n')).recordset[0].n;
+    const n = (await pool.request().query('SELECT NEXT VALUE FOR intellidoc.batch_code_seq AS n')).recordset[0].n;
     expect(Number(n)).toBe(5000);
   });
 
   it('network settings: paths are saved as text, the password is encrypted in the table and logged only as (set)', async () => {
     const keyed = new MssqlSettingsStore(pool, new SecretBox('a passphrase long enough'));
     await keyed.update([{ key: 'folderIn', oldValue: '', newValue: '\\\\wf01\\in' }, { key: 'networkPassword', oldValue: '', newValue: 'Tr0ub4dor&3' }], 'tester');
-    const raw = (await pool.request().query('SELECT folder_in, network_password FROM idoc.settings')).recordset[0];
+    const raw = (await pool.request().query('SELECT folder_in, network_password FROM intellidoc.settings')).recordset[0];
     expect(raw.folder_in).toBe('\\\\wf01\\in');
     expect(raw.network_password).toMatch(/^v1:/); expect(raw.network_password).not.toContain('Tr0ub4dor');
     expect(await keyed.secret('networkPassword')).toBe('Tr0ub4dor&3');
-    const log = (await pool.request().query(`SELECT setting_name, new_value FROM idoc.settings_audit WHERE setting_name LIKE N'Network access%'`)).recordset;
+    const log = (await pool.request().query(`SELECT setting_name, new_value FROM intellidoc.settings_audit WHERE setting_name LIKE N'Network access%'`)).recordset;
     expect(log).toEqual([{ setting_name: 'Network access: password', new_value: '(set)' }]);
     await keyed.clearSecret('networkPassword', 'tester');
     expect(await keyed.secret('networkPassword')).toBeNull();

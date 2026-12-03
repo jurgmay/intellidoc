@@ -18,15 +18,15 @@ const tx = new sql.Transaction(pool);
 await tx.begin();
 try {
   const q = async <T>(text: string): Promise<T[]> => (await new sql.Request(tx).query(text)).recordset as T[];
-  const used = (await q<{ stock_code: string }>('SELECT stock_code FROM idoc.stock_item WHERE stock_code IS NOT NULL')).map((r) => r.stock_code);
+  const used = (await q<{ stock_code: string }>('SELECT stock_code FROM intellidoc.stock_item WHERE stock_code IS NOT NULL')).map((r) => r.stock_code);
   const items = await q<{ stock_item_id: number; customer: string | null; stock_type: string | null; description: string }>(
-    `SELECT s.stock_item_id, a.name AS customer, s.stock_type, s.description FROM idoc.stock_item s LEFT JOIN idoc.account a ON a.account_id = s.account_id
+    `SELECT s.stock_item_id, a.name AS customer, s.stock_type, s.description FROM intellidoc.stock_item s LEFT JOIN intellidoc.account a ON a.account_id = s.account_id
      WHERE s.stock_code IS NULL ORDER BY a.name, s.stock_type, s.description, s.stock_item_id`);
   const codes = allocateCodes(used, items.length, start);
   items.forEach((it, i) => console.log(`${codes[i]}  ${it.customer ?? '(no owner)'} | ${it.stock_type ?? ''} | ${it.description}`));
   if (apply) {
     for (const [i, it] of items.entries())
-      await new sql.Request(tx).input('c', sql.NVarChar(50), codes[i]).input('i', sql.Int, it.stock_item_id).query('UPDATE idoc.stock_item SET stock_code = @c WHERE stock_item_id = @i AND stock_code IS NULL');
+      await new sql.Request(tx).input('c', sql.NVarChar(50), codes[i]).input('i', sql.Int, it.stock_item_id).query('UPDATE intellidoc.stock_item SET stock_code = @c WHERE stock_item_id = @i AND stock_code IS NULL');
     await tx.commit();
     console.log(`\nAssigned ${items.length} codes.`);
   } else { await tx.rollback(); console.log(`\n${items.length} items would get a code. Add --apply to assign them.`); }

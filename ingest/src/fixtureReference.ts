@@ -3,7 +3,7 @@ import { DEFAULT_ANONYMOUS, type AccountConfig, type EnvelopeOption, type Refere
 /**
  * TEST DATA ONLY - not real configuration.
  * ILLUSTRATIVE reference data for the dry-run and tests. Stock weights/thicknesses, C4 envelope codes
- * (prefixed C4-) and postal format limits are placeholders to be replaced by the real idoc.* data.
+ * (prefixed C4-) and postal format limits are placeholders to be replaced by the real intellidoc.* data.
  */
 export function fixtureReference(): ReferenceData {
   const stock = new Map<string, { code: string; weightG: number; thicknessMm: number; linked?: string[] }>();

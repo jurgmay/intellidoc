@@ -39,7 +39,7 @@ describe('tracked', () => {
     expect(a.events[1]).toBe('finish Failed boom');
   });
   it('passes on progress at most once per interval, and records the size of the file and whether a PDF is read', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'idoc-tracked-')); const f = join(dir, 'big.pdf'); writeFileSync(f, 'x'.repeat(1234));
+    const dir = mkdtempSync(join(tmpdir(), 'intellidoc-tracked-')); const f = join(dir, 'big.pdf'); writeFileSync(f, 'x'.repeat(1234));
     const a = new Rec(); let t = 1_000_000;
     await tracked(a, 'PDF check', f, async (report) => {
       report(1, 100, 'a'); t += 400; report(2, 100, 'b'); t += 700; report(3, 100, 'c'); t += 1500; report(4, 100, 'd');
@@ -49,7 +49,7 @@ describe('tracked', () => {
     expect(a.meta).toEqual({ bytes: 1234, withPdf: true });
   });
   it('sizes an import by the file named, and an XML-only import is not a PDF read', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'idoc-tracked-')); const x = join(dir, 'a.xml'); writeFileSync(x, 'xx');
+    const dir = mkdtempSync(join(tmpdir(), 'intellidoc-tracked-')); const x = join(dir, 'a.xml'); writeFileSync(x, 'xx');
     const a = new Rec(); await tracked(a, 'Import', x, async () => ({ kind: 'processed' as const, summary: {} }));
     expect(a.meta).toEqual({ bytes: 2, withPdf: false });
   });

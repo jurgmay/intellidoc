@@ -64,7 +64,7 @@ describe('GET /api/activity', () => {
 
 describe('FsInboxReader', () => {
   const make = (files: Record<string, string>) => {
-    const dir = mkdtempSync(join(tmpdir(), 'idoc-inbox-')); mkdirSync(join(dir, 'inbox'));
+    const dir = mkdtempSync(join(tmpdir(), 'intellidoc-inbox-')); mkdirSync(join(dir, 'inbox'));
     for (const [n, body] of Object.entries(files)) writeFileSync(join(dir, 'inbox', n), body);
     return new FsInboxReader({ WATCH_DIR: dir });
   };
@@ -77,7 +77,7 @@ describe('FsInboxReader', () => {
     expect(items[3]).toMatchObject({ xmlName: null, pdfName: 'only.pdf' });
   });
   it('is empty for an empty or missing inbox, and unavailable without WATCH_DIR', async () => {
-    expect(await new FsInboxReader({ WATCH_DIR: join(tmpdir(), 'idoc-does-not-exist') }).list()).toEqual([]);
+    expect(await new FsInboxReader({ WATCH_DIR: join(tmpdir(), 'intellidoc-does-not-exist') }).list()).toEqual([]);
     const none = new FsInboxReader({});
     expect(none.unavailable()).toMatch(/WATCH_DIR/); expect(await none.list()).toEqual([]);
   });
@@ -130,7 +130,7 @@ describe('retrying a failed row', () => {
 
 describe('FsInboxReader.restoreFailed', () => {
   const make = (failedFiles: string[], inboxFiles: string[] = []) => {
-    const dir = mkdtempSync(join(tmpdir(), 'idoc-failed-')); mkdirSync(join(dir, 'inbox')); mkdirSync(join(dir, 'failed'));
+    const dir = mkdtempSync(join(tmpdir(), 'intellidoc-failed-')); mkdirSync(join(dir, 'inbox')); mkdirSync(join(dir, 'failed'));
     for (const n of failedFiles) writeFileSync(join(dir, 'failed', n), n);
     for (const n of inboxFiles) writeFileSync(join(dir, 'inbox', n), n);
     return { dir, reader: new FsInboxReader({ WATCH_DIR: dir }) };

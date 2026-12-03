@@ -17,7 +17,7 @@ import { MemoryCostingStore } from '../src/costing/memoryStore.js';
 import { MemoryRecipientStore } from '../src/recipients/memoryStore.js';
 import { MemorySettingsStore } from '../src/settings/store.js';
 
-const TENANT = '11111111-1111-4111-8111-111111111111', CLIENT = '22222222-2222-4222-8222-222222222222', PUBLIC = 'https://idoc.example.com';
+const TENANT = '11111111-1111-4111-8111-111111111111', CLIENT = '22222222-2222-4222-8222-222222222222', PUBLIC = 'https://intellidoc.example.com';
 const ISSUER = `https://login.microsoftonline.com/${TENANT}/v2.0`;
 const SECRET = 'a-test-secret-that-is-at-least-32-characters-long';
 let privateKey: CryptoKey, jwk: JWK;
@@ -75,7 +75,7 @@ describe('sign-in flow', () => {
     expect(u.searchParams.get('code_challenge_method')).toBe('S256');
     for (const k of ['state', 'nonce', 'code_challenge']) expect(u.searchParams.get(k)).toBeTruthy();
     const c = setCookies(r);
-    expect(c).toMatch(/^idoc_login=/); expect(c).toMatch(/HttpOnly/); expect(c).toMatch(/SameSite=Lax/); expect(c).toMatch(/Secure/);
+    expect(c).toMatch(/^intellidoc_login=/); expect(c).toMatch(/HttpOnly/); expect(c).toMatch(/SameSite=Lax/); expect(c).toMatch(/Secure/);
   });
 
   it('signs in, sets a session cookie and returns to the page asked for', async () => {
@@ -95,7 +95,7 @@ describe('sign-in flow', () => {
     const login = await app.inject({ method: 'GET', url: '/api/auth/login' });
     const nonce = new URL(login.headers.location as string).searchParams.get('nonce');
     const bad = await app.inject({ method: 'GET', url: `/api/auth/callback?code=code-for-${nonce}&state=wrong`, headers: { cookie: cookieHeader(login) } });
-    expect(bad.statusCode).toBe(403); expect(bad.body).toMatch(/Sign-in failed/); expect(setCookies(bad)).not.toMatch(/idoc_session=[^;]/);
+    expect(bad.statusCode).toBe(403); expect(bad.body).toMatch(/Sign-in failed/); expect(setCookies(bad)).not.toMatch(/intellidoc_session=[^;]/);
     expect((await app.inject({ method: 'GET', url: '/api/auth/callback?code=x&state=y' })).statusCode).toBe(403);
     const denied = await app.inject({ method: 'GET', url: '/api/auth/callback?error=access_denied&error_description=AADSTS65004%3A%20declined%0D%0ATrace' });
     expect(denied.statusCode).toBe(403); expect(denied.body).toMatch(/AADSTS65004: declined/); expect(denied.body).not.toMatch(/Trace/);
@@ -135,7 +135,7 @@ describe('sign-in flow', () => {
     expect((await app.inject({ method: 'GET', url: '/api/auth/logout', headers: { cookie } })).statusCode).toBe(404);
     const out = await app.inject({ method: 'POST', url: '/api/auth/logout', headers: { cookie } });
     expect(out.json().redirect).toBe(`https://login.example/logout?post_logout_redirect_uri=${encodeURIComponent(`${PUBLIC}/signed-out`)}`);
-    expect(setCookies(out)).toMatch(/idoc_session=; .*Max-Age=0/);
+    expect(setCookies(out)).toMatch(/intellidoc_session=; .*Max-Age=0/);
   });
 });
 
@@ -180,7 +180,7 @@ describe('who may do what', () => {
     expect(evil.statusCode).toBe(403); expect(evil.json().error).toMatch(/another site/);
     const own = await app.inject({ method: 'POST', url: '/api/reports/audit.pdf', headers: { cookie, origin: PUBLIC }, payload: {} });
     expect(own.statusCode).not.toBe(403);
-    const forged = cookie.replace(/idoc_session=([^.]+)\.[^;]+/, 'idoc_session=$1.AAAA');
+    const forged = cookie.replace(/intellidoc_session=([^.]+)\.[^;]+/, 'intellidoc_session=$1.AAAA');
     expect((await app.inject({ method: 'GET', url: '/api/customers', headers: { cookie: forged } })).statusCode).toBe(401);
     t += 9 * 3_600_000;   // past the 8 hours
     expect((await app.inject({ method: 'GET', url: '/api/customers', headers: { cookie } })).statusCode).toBe(401);
@@ -223,7 +223,7 @@ describe('pieces', () => {
     const full = { ENTRA_TENANT_ID: TENANT, ENTRA_CLIENT_ID: CLIENT, ENTRA_CLIENT_SECRET: 's', AUTH_PUBLIC_URL: PUBLIC, SESSION_SECRET: SECRET };
     expect(authFromEnv(full).entra).toBeDefined();
     expect(() => authFromEnv({ ...full, SESSION_SECRET: 'short' })).toThrow(/32 characters/);
-    expect(() => authFromEnv({ ...full, AUTH_PUBLIC_URL: 'http://idoc.example.com' })).toThrow(/https/);
+    expect(() => authFromEnv({ ...full, AUTH_PUBLIC_URL: 'http://intellidoc.example.com' })).toThrow(/https/);
     expect(authFromEnv({ ...full, AUTH_PUBLIC_URL: 'http://localhost:5173/' }).publicUrl).toBe('http://localhost:5173');
     expect(() => authFromEnv({ AUTH_MODE: 'off', NODE_ENV: 'production' })).toThrow(/only allowed in development/);
     expect(() => authFromEnv({ AUTH_MODE: 'off', API_HOST: '0.0.0.0' })).toThrow(/only allowed in development/);

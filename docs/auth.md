@@ -1,6 +1,6 @@
 # Sign-in (Microsoft Entra ID)
 
-Staff sign in with their Microsoft work account. IntelliDoc stores no passwords. The API does the sign-in (OpenID Connect, authorisation code with PKCE), checks the ID token against Entra's published keys and puts the person in a signed, HTTP-only cookie (`idoc_session`, 8 hours by default). There is no session table to maintain; a restart of the API does not sign anyone out. Changing `SESSION_SECRET` signs everyone out.
+Staff sign in with their Microsoft work account. IntelliDoc stores no passwords. The API does the sign-in (OpenID Connect, authorisation code with PKCE), checks the ID token against Entra's published keys and puts the person in a signed, HTTP-only cookie (`intellidoc_session`, 8 hours by default). There is no session table to maintain; a restart of the API does not sign anyone out. Changing `SESSION_SECRET` signs everyone out.
 
 ## Roles
 
@@ -48,4 +48,4 @@ Serve the site and `/api` from the same address, over https, for example IIS or 
 
 ## Who is recorded
 
-`userOf(req)` gives the signed-in person's e-mail address (or name) for the audit log (`idoc.audit_log.changed_by`). Each mailpiece audit report is logged there too (entity `audit report`, the account, the number of mailpieces and the search terms), because it holds personal data. The batch events table's `recorded_by` is not set from the web app yet (batches are changed by the watcher and print tools).
+`userOf(req)` gives the signed-in person's e-mail address (or name) for the audit log (`intellidoc.audit_log.changed_by`). Each mailpiece audit report is logged there too (entity `audit report`, the account, the number of mailpieces and the search terms), because it holds personal data. The batch events table's `recorded_by` is not set from the web app yet (batches are changed by the watcher and print tools).

@@ -8,9 +8,9 @@ const UNLISTED = 99;
 
 export const TREE = `
 WITH tree (account_id) AS (
-  SELECT account_id FROM idoc.account WHERE account_id = @scope
+  SELECT account_id FROM intellidoc.account WHERE account_id = @scope
   UNION ALL
-  SELECT a.account_id FROM idoc.account a JOIN tree t ON a.parent_account_id = t.account_id
+  SELECT a.account_id FROM intellidoc.account a JOIN tree t ON a.parent_account_id = t.account_id
 )`;
 
 /** The SQL behind recipient search. Every search starts from one account and walks down the tree, so it can never cover the whole system. */
@@ -20,10 +20,10 @@ export class MssqlRecipientStore implements RecipientStore {
   async scopes(): Promise<SearchScope[]> {
     const r = await this.pool.request().query(`
       WITH t (account_id, label, depth, is_customer) AS (
-        SELECT account_id, CAST(name AS NVARCHAR(1000)), 0, CAST(1 AS BIT) FROM idoc.account WHERE parent_account_id IS NULL AND is_deleted = 0
+        SELECT account_id, CAST(name AS NVARCHAR(1000)), 0, CAST(1 AS BIT) FROM intellidoc.account WHERE parent_account_id IS NULL AND is_deleted = 0
         UNION ALL
         SELECT a.account_id, CAST(t.label + N' > ' + a.name AS NVARCHAR(1000)), t.depth + 1, CAST(1 - a.inherits_settings AS BIT)
-        FROM idoc.account a JOIN t ON a.parent_account_id = t.account_id WHERE a.is_deleted = 0
+        FROM intellidoc.account a JOIN t ON a.parent_account_id = t.account_id WHERE a.is_deleted = 0
       )
       SELECT account_id AS id, label, is_customer AS isCustomer FROM t ORDER BY label`);
     return r.recordset as SearchScope[];
@@ -39,27 +39,27 @@ export class MssqlRecipientStore implements RecipientStore {
     const ofPack: string[] = [];
     if (q.name) {
       req.input('name', sql.NVarChar(400), containsPattern(q.name));
-      where.push(`EXISTS (SELECT 1 FROM idoc.address_line l WHERE l.address_id = m.address_id AND l.line_no = 1 AND l.text LIKE @name ESCAPE N'\\')`);
+      where.push(`EXISTS (SELECT 1 FROM intellidoc.address_line l WHERE l.address_id = m.address_id AND l.line_no = 1 AND l.text LIKE @name ESCAPE N'\\')`);
     }
     if (q.address) {
       req.input('addr', sql.NVarChar(400), containsPattern(q.address));
-      where.push(`(EXISTS (SELECT 1 FROM idoc.address_line l WHERE l.address_id = m.address_id AND l.line_no > 1 AND l.text LIKE @addr ESCAPE N'\\') OR ad.postcode LIKE @addr ESCAPE N'\\')`);
+      where.push(`(EXISTS (SELECT 1 FROM intellidoc.address_line l WHERE l.address_id = m.address_id AND l.line_no > 1 AND l.text LIKE @addr ESCAPE N'\\') OR ad.postcode LIKE @addr ESCAPE N'\\')`);
     }
     if (q.reference) {
       req.input('ref', sql.NVarChar(400), referencePattern(q.reference));
       let keyTest = '';
       if (q.referenceKey) { req.input('refKey', sql.NVarChar(100), q.referenceKey); keyTest = ' AND k.name = @refKey'; }
-      ofPack.push(`EXISTS (SELECT 1 FROM idoc.pack_passthrough pp
-                          JOIN idoc.passthrough_value v ON v.passthrough_value_id = pp.passthrough_value_id
-                          JOIN idoc.passthrough_key k ON k.passthrough_key_id = pp.passthrough_key_id
+      ofPack.push(`EXISTS (SELECT 1 FROM intellidoc.pack_passthrough pp
+                          JOIN intellidoc.passthrough_value v ON v.passthrough_value_id = pp.passthrough_value_id
+                          JOIN intellidoc.passthrough_key k ON k.passthrough_key_id = pp.passthrough_key_id
                           WHERE pp.pack_id = p.pack_id AND v.value LIKE @ref ESCAPE N'\\'${keyTest})`);
     }
     if (q.packGuid) { req.input('packGuid', sql.UniqueIdentifier, q.packGuid); ofPack.push('p.pack_guid = @packGuid'); }
-    if (q.jobGuid) { req.input('jobGuid', sql.UniqueIdentifier, q.jobGuid); ofPack.push('EXISTS (SELECT 1 FROM idoc.source sc WHERE sc.source_id = p.source_id AND sc.source_guid = @jobGuid)'); }
+    if (q.jobGuid) { req.input('jobGuid', sql.UniqueIdentifier, q.jobGuid); ofPack.push('EXISTS (SELECT 1 FROM intellidoc.source sc WHERE sc.source_id = p.source_id AND sc.source_guid = @jobGuid)'); }
     if (q.from) { req.input('from', sql.Date, q.from); ofPack.push('p.release_date >= @from'); }
     if (q.to) { req.input('to', sql.Date, q.to); ofPack.push('p.release_date < DATEADD(DAY, 1, @to)'); }
     if (q.batchId !== null) { req.input('batch', sql.BigInt, q.batchId); where.push('m.batch_id = @batch'); }
-    if (ofPack.length) where.push(`EXISTS (SELECT 1 FROM idoc.pack p WHERE p.mailpiece_id = m.mailpiece_id AND ${ofPack.join(' AND ')})`);
+    if (ofPack.length) where.push(`EXISTS (SELECT 1 FROM intellidoc.pack p WHERE p.mailpiece_id = m.mailpiece_id AND ${ofPack.join(' AND ')})`);
 
     const found = (await req.query(`${TREE}
       SELECT m.mailpiece_id, m.sequence_number, b.batch_code, b.current_status AS batch_status, j.base_name AS job,
@@ -68,13 +68,13 @@ export class MssqlRecipientStore implements RecipientStore {
              m.invoicing_account_code, m.invoicing_account_name, COALESCE(m.brand_name, br.name) AS brand,
              CASE WHEN m.priced_at IS NULL THEN NULL ELSE m.production_sell + m.postage_sell END AS price_sell,
              CASE WHEN m.priced_at IS NOT NULL AND NULLIF(m.price_warnings, N'') IS NOT NULL THEN 1 ELSE 0 END AS price_incomplete
-      FROM idoc.mailpiece m
+      FROM intellidoc.mailpiece m
       JOIN tree ON tree.account_id = m.submitting_account_id
-      JOIN idoc.job j ON j.job_id = m.job_id
-      JOIN idoc.address ad ON ad.address_id = m.address_id
-      LEFT JOIN idoc.batch b ON b.batch_id = m.batch_id
-      LEFT JOIN idoc.brand br ON br.brand_id = m.brand_id
-      CROSS APPLY (SELECT MAX(p.release_date) AS release_date FROM idoc.pack p WHERE p.mailpiece_id = m.mailpiece_id) rel
+      JOIN intellidoc.job j ON j.job_id = m.job_id
+      JOIN intellidoc.address ad ON ad.address_id = m.address_id
+      LEFT JOIN intellidoc.batch b ON b.batch_id = m.batch_id
+      LEFT JOIN intellidoc.brand br ON br.brand_id = m.brand_id
+      CROSS APPLY (SELECT MAX(p.release_date) AS release_date FROM intellidoc.pack p WHERE p.mailpiece_id = m.mailpiece_id) rel
       ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
       ORDER BY ${q.batchId !== null ? 'CASE WHEN m.sequence_number IS NULL THEN 1 ELSE 0 END, m.sequence_number, m.mailpiece_id' : 'rel.release_date DESC, m.mailpiece_id DESC'}
       OFFSET @skip ROWS FETCH NEXT @top ROWS ONLY`)).recordset as Record<string, any>[]; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -88,22 +88,22 @@ export class MssqlRecipientStore implements RecipientStore {
       const ids = page.map((r) => Number(r['mailpiece_id']));
       const inList = (r: sql.Request): string => ids.map((id, i) => { r.input(`m${i}`, sql.BigInt, id); return `@m${i}`; }).join(',');
       const r1 = this.pool.request();
-      for (const l of (await r1.query(`SELECT m.mailpiece_id, l.text FROM idoc.mailpiece m JOIN idoc.address_line l ON l.address_id = m.address_id
+      for (const l of (await r1.query(`SELECT m.mailpiece_id, l.text FROM intellidoc.mailpiece m JOIN intellidoc.address_line l ON l.address_id = m.address_id
                                        WHERE m.mailpiece_id IN (${inList(r1)}) ORDER BY m.mailpiece_id, l.line_no`)).recordset as { mailpiece_id: number; text: string }[]) {
         (lines.get(Number(l.mailpiece_id)) ?? lines.set(Number(l.mailpiece_id), []).get(Number(l.mailpiece_id))!).push(l.text);
       }
       const r2 = this.pool.request();
-      for (const x of (await r2.query(`SELECT pp.pack_id, k.name AS [key], v.value FROM idoc.pack p
-                                       JOIN idoc.pack_passthrough pp ON pp.pack_id = p.pack_id
-                                       JOIN idoc.passthrough_key k ON k.passthrough_key_id = pp.passthrough_key_id
-                                       JOIN idoc.passthrough_value v ON v.passthrough_value_id = pp.passthrough_value_id
+      for (const x of (await r2.query(`SELECT pp.pack_id, k.name AS [key], v.value FROM intellidoc.pack p
+                                       JOIN intellidoc.pack_passthrough pp ON pp.pack_id = p.pack_id
+                                       JOIN intellidoc.passthrough_key k ON k.passthrough_key_id = pp.passthrough_key_id
+                                       JOIN intellidoc.passthrough_value v ON v.passthrough_value_id = pp.passthrough_value_id
                                        WHERE p.mailpiece_id IN (${inList(r2)}) ORDER BY pp.pack_id, k.name`)).recordset as { pack_id: number; key: string; value: string }[]) {
         (refs.get(Number(x.pack_id)) ?? refs.set(Number(x.pack_id), {}).get(Number(x.pack_id))!)[x.key] = x.value;
       }
       // the order the packs go into the envelope: the customer's pack sequence, then the order in the PDF (as the composer does)
       const r3 = this.pool.request();
       for (const k of (await r3.query(`SELECT p.mailpiece_id, p.pack_id, LOWER(CONVERT(CHAR(36), p.pack_guid)) AS pack_guid, LOWER(CONVERT(CHAR(36), sc.source_guid)) AS job_guid, p.document_sequence, p.start_page, p.page_count, CONVERT(NVARCHAR(19), p.release_date, 126) AS release_date
-                                       FROM idoc.pack p JOIN idoc.source sc ON sc.source_id = p.source_id WHERE p.mailpiece_id IN (${inList(r3)}) ORDER BY p.mailpiece_id, p.document_sequence, p.start_page, p.pack_id`)).recordset as Record<string, any>[]) { // eslint-disable-line @typescript-eslint/no-explicit-any
+                                       FROM intellidoc.pack p JOIN intellidoc.source sc ON sc.source_id = p.source_id WHERE p.mailpiece_id IN (${inList(r3)}) ORDER BY p.mailpiece_id, p.document_sequence, p.start_page, p.pack_id`)).recordset as Record<string, any>[]) { // eslint-disable-line @typescript-eslint/no-explicit-any
         const list = packs.get(Number(k['mailpiece_id'])) ?? packs.set(Number(k['mailpiece_id']), []).get(Number(k['mailpiece_id']))!;
         list.push({ packId: Number(k['pack_id']), packGuid: k['pack_guid'], jobGuid: k['job_guid'], position: list.length + 1, sequence: Number(k['document_sequence']) >= UNLISTED ? null : Number(k['document_sequence']),
           startPage: Number(k['start_page']), pageCount: Number(k['page_count']), releaseDate: k['release_date'], references: refs.get(Number(k['pack_id'])) ?? {} });
@@ -129,21 +129,21 @@ export class MssqlRecipientStore implements RecipientStore {
              CONVERT(CHAR(10), CAST(m.created_at AT TIME ZONE N'UTC' AT TIME ZONE N'GMT Standard Time' AS DATE), 23) AS usage_day,
              CONVERT(NVARCHAR(19), m.priced_at, 126) AS priced_text,
              pk.unknown_packs, pk.colour, pk.mono, pk.blank,
-             (SELECT TOP 1 1 FROM idoc.v_account_setting_source AS s
-                INNER JOIN idoc.costing_model AS x ON x.account_id = s.source_account_id
+             (SELECT TOP 1 1 FROM intellidoc.v_account_setting_source AS s
+                INNER JOIN intellidoc.costing_model AS x ON x.account_id = s.source_account_id
                 WHERE s.account_id = m.account_id AND s.setting = N'costing' AND x.is_active = 1
                   AND x.valid_from <= CAST(m.created_at AT TIME ZONE N'UTC' AT TIME ZONE N'GMT Standard Time' AS DATE)
                   AND (x.valid_to IS NULL OR x.valid_to >= CAST(m.created_at AT TIME ZONE N'UTC' AT TIME ZONE N'GMT Standard Time' AS DATE))) AS has_model
-      FROM idoc.mailpiece AS m
-      LEFT JOIN idoc.batch AS b ON b.batch_id = m.batch_id
-      LEFT JOIN idoc.costing_model AS cm ON cm.costing_model_id = m.costing_model_id
+      FROM intellidoc.mailpiece AS m
+      LEFT JOIN intellidoc.batch AS b ON b.batch_id = m.batch_id
+      LEFT JOIN intellidoc.costing_model AS cm ON cm.costing_model_id = m.costing_model_id
       CROSS APPLY (SELECT SUM(CASE WHEN p.colour_pages IS NULL OR p.mono_pages IS NULL OR p.blank_pages IS NULL THEN 1 ELSE 0 END) AS unknown_packs,
                           SUM(COALESCE(p.colour_pages, 0)) AS colour, SUM(COALESCE(p.mono_pages, 0)) AS mono, SUM(COALESCE(p.blank_pages, 0)) AS blank
-                   FROM idoc.pack AS p WHERE p.mailpiece_id = m.mailpiece_id) AS pk
+                   FROM intellidoc.pack AS p WHERE p.mailpiece_id = m.mailpiece_id) AS pk
       WHERE m.mailpiece_id = @m`)).recordset[0] as Record<string, any> | undefined; // eslint-disable-line @typescript-eslint/no-explicit-any
     if (!m) throw new NotFoundError('Mailpiece not found');
     const lines = (await this.pool.request().input('m', sql.BigInt, mailpieceId).query(
-      `SELECT charge_code, label, quantity, unit_cost, unit_sell, cost, sell FROM idoc.mailpiece_price_line WHERE mailpiece_id = @m ORDER BY line_no`)).recordset as Record<string, any>[]; // eslint-disable-line @typescript-eslint/no-explicit-any
+      `SELECT charge_code, label, quantity, unit_cost, unit_sell, cost, sell FROM intellidoc.mailpiece_price_line WHERE mailpiece_id = @m ORDER BY line_no`)).recordset as Record<string, any>[]; // eslint-disable-line @typescript-eslint/no-explicit-any
     const priced = m['priced_at'] != null;
     let reason: string | null = null;
     if (!priced) {

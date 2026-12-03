@@ -12,14 +12,14 @@ export class MssqlAuditStore implements AuditStore {
 
   async logReport(by: string, accountId: number, summary: string): Promise<void> {
     await this.pool.request().input('by', sql.NVarChar(200), by.slice(0, 200)).input('a', sql.BigInt, accountId).input('s', sql.NVarChar(1000), summary.slice(0, 1000))
-      .query(`INSERT INTO idoc.audit_log (changed_by, entity, entity_id, summary) VALUES (@by, N'audit report', @a, @s)`);
+      .query(`INSERT INTO intellidoc.audit_log (changed_by, entity, entity_id, summary) VALUES (@by, N'audit report', @a, @s)`);
   }
 
   async details(accountId: number, ids: number[]) {
     const label = ((await this.pool.request().input('a', sql.Int, accountId).query(`
       WITH t (account_id, label) AS (
-        SELECT account_id, CAST(name AS NVARCHAR(1000)) FROM idoc.account WHERE parent_account_id IS NULL AND is_deleted = 0
-        UNION ALL SELECT a.account_id, CAST(t.label + N' > ' + a.name AS NVARCHAR(1000)) FROM idoc.account a JOIN t ON a.parent_account_id = t.account_id WHERE a.is_deleted = 0)
+        SELECT account_id, CAST(name AS NVARCHAR(1000)) FROM intellidoc.account WHERE parent_account_id IS NULL AND is_deleted = 0
+        UNION ALL SELECT a.account_id, CAST(t.label + N' > ' + a.name AS NVARCHAR(1000)) FROM intellidoc.account a JOIN t ON a.parent_account_id = t.account_id WHERE a.is_deleted = 0)
       SELECT label FROM t WHERE account_id = @a`)).recordset[0] as { label: string } | undefined)?.label;
     if (label === undefined) throw new NotFoundError('That account does not exist.');
     const inList = (r: sql.Request, prefix: string, values: number[]): string => values.map((v, i) => { r.input(`${prefix}${i}`, sql.BigInt, v); return `@${prefix}${i}`; }).join(',');
@@ -32,15 +32,15 @@ export class MssqlAuditStore implements AuditStore {
              j.job_id, j.base_name, j.xml_file_name, j.pdf_file_name, ${utc('j.export_date')} AS job_received, CASE WHEN j.pdf_received_at IS NULL THEN NULL ELSE ${utc('j.pdf_received_at')} END AS pdf_received,
              b.batch_id, b.batch_code, b.current_status, ${utc('b.created_at')} AS batch_created, b.fulfilment_department,
              pp.name AS provider, ps.name AS service, pf.name AS format, ps.is_tracked
-      FROM idoc.mailpiece m
+      FROM intellidoc.mailpiece m
       JOIN tree ON tree.account_id = m.submitting_account_id
-      JOIN idoc.job j ON j.job_id = m.job_id
-      JOIN idoc.address ad ON ad.address_id = m.address_id
-      LEFT JOIN idoc.brand br ON br.brand_id = m.brand_id
-      LEFT JOIN idoc.batch b ON b.batch_id = m.batch_id
-      LEFT JOIN idoc.postal_service ps ON ps.postal_service_id = b.postal_service_id
-      LEFT JOIN idoc.postal_provider pp ON pp.postal_provider_id = ps.postal_provider_id
-      LEFT JOIN idoc.postal_format pf ON pf.postal_format_id = b.postal_format_id
+      JOIN intellidoc.job j ON j.job_id = m.job_id
+      JOIN intellidoc.address ad ON ad.address_id = m.address_id
+      LEFT JOIN intellidoc.brand br ON br.brand_id = m.brand_id
+      LEFT JOIN intellidoc.batch b ON b.batch_id = m.batch_id
+      LEFT JOIN intellidoc.postal_service ps ON ps.postal_service_id = b.postal_service_id
+      LEFT JOIN intellidoc.postal_provider pp ON pp.postal_provider_id = ps.postal_provider_id
+      LEFT JOIN intellidoc.postal_format pf ON pf.postal_format_id = b.postal_format_id
       WHERE m.mailpiece_id IN (${inList(r1, 'm', ids)})`)).recordset);
     if (!mps.length) return { scopeLabel: label, rows: [] };
     const mpIds = mps.map((m) => Number(m['mailpiece_id']));
@@ -48,16 +48,16 @@ export class MssqlAuditStore implements AuditStore {
 
     const r2 = this.pool.request();
     const lines = new Map<number, string[]>();
-    for (const l of any((await r2.query(`SELECT m.mailpiece_id, l.text FROM idoc.mailpiece m JOIN idoc.address_line l ON l.address_id = m.address_id
+    for (const l of any((await r2.query(`SELECT m.mailpiece_id, l.text FROM intellidoc.mailpiece m JOIN intellidoc.address_line l ON l.address_id = m.address_id
                                          WHERE m.mailpiece_id IN (${inList(r2, 'm', mpIds)}) ORDER BY m.mailpiece_id, l.line_no`)).recordset)) {
       const id = Number(l['mailpiece_id']); (lines.get(id) ?? lines.set(id, []).get(id)!).push(l['text']);
     }
     const r3 = this.pool.request();
     const refs = new Map<number, Record<string, string>>();
-    for (const x of any((await r3.query(`SELECT pp.pack_id, k.name AS [key], v.value FROM idoc.pack p
-                                         JOIN idoc.pack_passthrough pp ON pp.pack_id = p.pack_id
-                                         JOIN idoc.passthrough_key k ON k.passthrough_key_id = pp.passthrough_key_id
-                                         JOIN idoc.passthrough_value v ON v.passthrough_value_id = pp.passthrough_value_id
+    for (const x of any((await r3.query(`SELECT pp.pack_id, k.name AS [key], v.value FROM intellidoc.pack p
+                                         JOIN intellidoc.pack_passthrough pp ON pp.pack_id = p.pack_id
+                                         JOIN intellidoc.passthrough_key k ON k.passthrough_key_id = pp.passthrough_key_id
+                                         JOIN intellidoc.passthrough_value v ON v.passthrough_value_id = pp.passthrough_value_id
                                          WHERE p.mailpiece_id IN (${inList(r3, 'm', mpIds)}) ORDER BY pp.pack_id, k.name`)).recordset)) {
       const id = Number(x['pack_id']); (refs.get(id) ?? refs.set(id, {}).get(id)!)[x['key']] = x['value'];
     }
@@ -65,7 +65,7 @@ export class MssqlAuditStore implements AuditStore {
     const packs = new Map<number, AuditPack[]>();
     for (const k of any((await r4.query(`SELECT p.mailpiece_id, p.pack_id, LOWER(CONVERT(CHAR(36), p.pack_guid)) AS pack_guid, LOWER(CONVERT(CHAR(36), sc.source_guid)) AS job_guid,
                                                 p.document_sequence, p.start_page, p.page_count, ${utc('p.release_date')} AS release_date, ${utc('p.created_at')} AS received_at, sc.owner_account, sc.owner_user
-                                         FROM idoc.pack p JOIN idoc.source sc ON sc.source_id = p.source_id
+                                         FROM intellidoc.pack p JOIN intellidoc.source sc ON sc.source_id = p.source_id
                                          WHERE p.mailpiece_id IN (${inList(r4, 'm', mpIds)}) ORDER BY p.mailpiece_id, p.document_sequence, p.start_page, p.pack_id`)).recordset)) {
       const id = Number(k['mailpiece_id']); const list = packs.get(id) ?? packs.set(id, []).get(id)!;
       list.push({ packId: Number(k['pack_id']), packGuid: k['pack_guid'], jobGuid: k['job_guid'], position: list.length + 1, sequence: Number(k['document_sequence']) >= UNLISTED ? null : Number(k['document_sequence']),
@@ -74,11 +74,11 @@ export class MssqlAuditStore implements AuditStore {
     const events = new Map<number, AuditEvent[]>(); const files = new Map<number, { segment: number; fileName: string; createdAt: string }[]>();
     if (batchIds.length) {
       const r5 = this.pool.request();
-      for (const e of any((await r5.query(`SELECT batch_id, event_type, ${utc('occurred_at')} AS at, recorded_by, note FROM idoc.batch_event WHERE batch_id IN (${inList(r5, 'b', batchIds)}) ORDER BY batch_id, occurred_at, batch_event_id`)).recordset)) {
+      for (const e of any((await r5.query(`SELECT batch_id, event_type, ${utc('occurred_at')} AS at, recorded_by, note FROM intellidoc.batch_event WHERE batch_id IN (${inList(r5, 'b', batchIds)}) ORDER BY batch_id, occurred_at, batch_event_id`)).recordset)) {
         const id = Number(e['batch_id']); (events.get(id) ?? events.set(id, []).get(id)!).push({ type: e['event_type'], at: e['at'], by: e['recorded_by'] ?? null, note: e['note'] ?? null });
       }
       const r6 = this.pool.request();
-      for (const f of any((await r6.query(`SELECT batch_id, segment_number, file_name, ${utc('created_at')} AS created_at FROM idoc.batch_file WHERE batch_id IN (${inList(r6, 'b', batchIds)}) ORDER BY batch_id, segment_number`)).recordset)) {
+      for (const f of any((await r6.query(`SELECT batch_id, segment_number, file_name, ${utc('created_at')} AS created_at FROM intellidoc.batch_file WHERE batch_id IN (${inList(r6, 'b', batchIds)}) ORDER BY batch_id, segment_number`)).recordset)) {
         const id = Number(f['batch_id']); (files.get(id) ?? files.set(id, []).get(id)!).push({ segment: Number(f['segment_number']), fileName: f['file_name'], createdAt: f['created_at'] });
       }
     }

@@ -21,7 +21,7 @@ export class GhostscriptGrey implements GreyConverter {
   constructor(private readonly exe: string = process.env['GS_PATH'] || (process.platform === 'win32' ? 'gswin64c' : 'gs')) {}
 
   async convert(pdf: Uint8Array): Promise<Uint8Array> {
-    const dir = await mkdtemp(join(tmpdir(), 'idoc-grey-'));
+    const dir = await mkdtemp(join(tmpdir(), 'intellidoc-grey-'));
     try {
       const input = join(dir, 'in.pdf'), output = join(dir, 'out.pdf');
       await writeFile(input, pdf);

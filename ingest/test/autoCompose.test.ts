@@ -73,7 +73,7 @@ describe('AutoComposer waiting for the PDF', () => {
 
 describe('findSourcePdf', () => {
   it('finds the name itself or the watcher clash prefix, and nothing else that merely ends the same', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'idoc-find-'));
+    const dir = mkdtempSync(join(tmpdir(), 'intellidoc-find-'));
     for (const f of ['job.pdf', 'ajob.pdf', 'x_job.pdf', '20260101120000_other.pdf']) writeFileSync(join(dir, f), 'x');
     expect(await findSourcePdf(dir, 'job.pdf')).toBe(join(dir, 'job.pdf'));
     writeFileSync(join(dir, '20260101120000-1_job.pdf'), 'x');

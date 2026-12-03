@@ -10,12 +10,12 @@ Pipeline: parse (SAX, v6 only) -> validate page ranges vs PDF -> duplicate GUID 
 -> physical (sheets, weight, thickness, format, envelope) -> route -> batch key -> batches. All-or-nothing save.
 
 `src/fixtureReference.ts` holds ILLUSTRATIVE (TEST ONLY) reference data (weights, C4 codes, format limits). The MSSQL
-repository (idoc.* schema) is not implemented here.
+repository (intellidoc.* schema) is not implemented here.
 
 ## SQL Server repository
 
 `src/mssql/reference.ts` (`loadReferenceData`) reads settings, postal formats, stock, accounts/brands/rules and
-envelope options from the `idoc.*` tables; `src/mssql/repository.ts` (`MssqlRepository`) saves an ingest result
+envelope options from the `intellidoc.*` tables; `src/mssql/repository.ts` (`MssqlRepository`) saves an ingest result
 in one transaction.
 
     const pool = new sql.ConnectionPool(connectionString); await pool.connect();
@@ -24,7 +24,7 @@ in one transaction.
     await ingest(xml, xmlName, pdfPath, { ref, pdf: new CliPdfInspector(), repo });
 
 Behaviour worth knowing:
-- Account config (matching flag, batching key, rules, pack sequence, brands, envelopes) is read per group from the accounts that make it up (`idoc.v_account_setting_source`): the account itself, its parents, or both, as the account's inheritance choice says; an account that inherits all its settings follows its parent;
+- Account config (matching flag, batching key, rules, pack sequence, brands, envelopes) is read per group from the accounts that make it up (`intellidoc.v_account_setting_source`): the account itself, its parents, or both, as the account's inheritance choice says; an account that inherits all its settings follows its parent;
   the submitting account is kept on each pack. Batches and mailpieces belong to the customer.
 - Unknown paper and brand values arriving in the XML are created (paper `batch_name` defaults to the upper-cased name).
   Unknown accounts, stock codes, postal formats and postal services are errors and roll the whole job back.
@@ -35,7 +35,7 @@ Behaviour worth knowing:
 
 ### Running the database tests
 
-They run against a REAL scratch database and DROP/recreate the `idoc` schema, then load `db/test_seed.sql`.
+They run against a REAL scratch database and DROP/recreate the `intellidoc` schema, then load `db/test_seed.sql`.
 The database name must contain `test`, `scratch` or `tmp`; anything else is refused.
 
 Copy `.env.test.example` to `.env.test` and put the test database's connection string in it (`INTELLIDOC_TEST_DB`), then:
@@ -72,7 +72,7 @@ The data must not be held up by a missing PDF, so an XML is imported as soon as 
 
 A PDF that arrives before its XML waits in the inbox and is handled together with the XML as before. If the alert e-mail cannot be sent
 it is tried again at the next check (once a minute). Without `SMTP_HOST` the alerts are only written to the log (with a warning at start-up).
-Switching "Import an XML without waiting for its PDF" off in Settings restores the old behaviour (wait for both files). Existing databases need the new `idoc.job` columns: `initDevDb.ts --reset`.
+Switching "Import an XML without waiting for its PDF" off in Settings restores the old behaviour (wait for both files). Existing databases need the new `intellidoc.job` columns: `initDevDb.ts --reset`.
 
 ### Settings (environment variables)
 
@@ -84,7 +84,7 @@ Switching "Import an XML without waiting for its PDF" off in Settings restores t
 | `PDF_ENGINE` | `auto` (qpdf if installed, else built-in pdf-lib), `qpdf`, `pdflib` |
 | `CHECK_POSTCODES` | `1` warns when a pack's postcode is not on its first PDF page (needs qpdf + pdftotext) |
 | `LOG_FILE` | also append the log to this file |
-| `XML_FIRST` / `PDF_WAIT_MINUTES` / `PDF_REMINDER_MINUTES` / `ALERT_TO` | only a fallback now: these are set on the web app's **Settings** screen (stored in `idoc.settings`) and re-read every minute. The `.env` values are used only until the first successful read |
+| `XML_FIRST` / `PDF_WAIT_MINUTES` / `PDF_REMINDER_MINUTES` / `ALERT_TO` | only a fallback now: these are set on the web app's **Settings** screen (stored in `intellidoc.settings`) and re-read every minute. The `.env` values are used only until the first successful read |
 | `MRDF_OUT_DIR` | optional. The Bluecrest inserter's input folder: the MRDF file (`<batchCode>.txt`) of each batch of a customer that uses MRDF is written here when print files are made (see `docs/pdf-composition.md`). Without it the MRDF page codes are printed but no file is written |
 | `COMPOSE_OUT_DIR` / `GS_PATH` | optional. The folder print PDFs are written to when "Make print files automatically" is on in Settings (see `docs/pdf-composition.md`), and the Ghostscript executable if it is not `gs` (`gswin64c` on Windows). Without `COMPOSE_OUT_DIR` the watcher never makes print files |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` / `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` | mail server (port 587 + `SMTP_SECURE=0` = STARTTLS; 465 + `1` = TLS). `SMTP_FROM` defaults to `SMTP_USER` |
@@ -94,9 +94,9 @@ Flags: `--dry-run` (read and validate against the database, save nothing, leave 
 
 ### Trying it on a scratch database (Windows PowerShell, in the `ingest` folder)
 
-    $env:INTELLIDOC_DB = "Server=HOST,1433;Database=idoc_dev;User Id=USER;Password=PASSWORD;Encrypt=true;TrustServerCertificate=true"
+    $env:INTELLIDOC_DB = "Server=HOST,1433;Database=intellidoc_dev;User Id=USER;Password=PASSWORD;Encrypt=true;TrustServerCertificate=true"
     $env:WATCH_DIR = "C:\IntelliDoc\watch"
-    npm run db:init            # idoc schema + TEST reference data; the DB name must contain test, scratch, tmp or dev
+    npm run db:init            # intellidoc schema + TEST reference data; the DB name must contain test, scratch, tmp or dev
     npm run watch -- --dry-run # first look: validates and logs what it WOULD do
     npm run watch              # real run; copy an xml+pdf pair into C:\IntelliDoc\watch\inbox
 
@@ -104,11 +104,11 @@ Alternatively copy `.env.example` to `.env`, edit it, and use `npm run db:init:e
 
 To wipe the scratch database and rebuild it from the current schema (deletes everything in it): `npm run db:reset` (reads `.env`).
 
-`npm run db:rebuild:real C:\idoc-import` is the same but leaves out the test data (the accounts `FEXCO_CUSTOMER` and `NATIONAL_GRID_PSR`, their brands, test stock, and the test postal provider), so Customers lists only what is in your export. The DB tests are not affected: they always load the test data themselves.
+`npm run db:rebuild:real C:\intellidoc-import` is the same but leaves out the test data (the accounts `FEXCO_CUSTOMER` and `NATIONAL_GRID_PSR`, their brands, test stock, and the test postal provider), so Customers lists only what is in your export. The DB tests are not affected: they always load the test data themselves.
 
-To do the whole job (reset, import the FileMaker export, assign stock codes): `npm run db:rebuild C:\idoc-import` (add `--start=N` to choose the first stock code; the folder holds the four `.mer` files). It stops at the first step that fails. Stock codes are handed out in a fixed order starting at 10001, so the same export gives the same codes, but a changed export can shift them: do not use this once codes have been printed on anything.
+To do the whole job (reset, import the FileMaker export, assign stock codes): `npm run db:rebuild C:\intellidoc-import` (add `--start=N` to choose the first stock code; the folder holds the four `.mer` files). It stops at the first step that fails. Stock codes are handed out in a fixed order starting at 10001, so the same export gives the same codes, but a changed export can shift them: do not use this once codes have been printed on anything.
 
-**Keeping your Settings across a rebuild.** A rebuild resets every setting to the schema's `DEFAULT`. To keep yours: set them on the Settings page, then run `npm run settings:export` (it writes `db/local_settings.sql`, which is not in git). From then on `db:rebuild` applies that file as its last step (`npm run settings:apply` applies it on its own). Run `settings:export` again whenever you want the file to follow a change; add `-- --print` to see the SQL instead of writing it. The file is one `UPDATE idoc.settings` you can edit by hand: delete a line to keep the schema default for that setting. If a later schema change removes a column named in the file, the apply step names it and you delete that line. The file also ends with `ALTER SEQUENCE idoc.batch_code_seq RESTART WITH <n>`, the next batch code at the time of the export, so a rebuilt database numbers its batches from there. To start at a different number, edit `<n>` (or set the next batch code on the Settings page and export again). Change history (the change log) is not kept.
+**Keeping your Settings across a rebuild.** A rebuild resets every setting to the schema's `DEFAULT`. To keep yours: set them on the Settings page, then run `npm run settings:export` (it writes `db/local_settings.sql`, which is not in git). From then on `db:rebuild` applies that file as its last step (`npm run settings:apply` applies it on its own). Run `settings:export` again whenever you want the file to follow a change; add `-- --print` to see the SQL instead of writing it. The file is one `UPDATE intellidoc.settings` you can edit by hand: delete a line to keep the schema default for that setting. If a later schema change removes a column named in the file, the apply step names it and you delete that line. The file also ends with `ALTER SEQUENCE intellidoc.batch_code_seq RESTART WITH <n>`, the next batch code at the time of the export, so a rebuilt database numbers its batches from there. To start at a different number, edit `<n>` (or set the next batch code on the Settings page and export again). Change history (the change log) is not kept.
 Stop with Ctrl+C: the current file is finished first.
 
 `db:init` loads **test** reference data (placeholder stock weights, accounts `FEXCO`, `NATIONAL_GRID_PSR`). Real
@@ -121,8 +121,8 @@ customer envelope mappings from four FileMaker **Merge (.mer)** exports (UTF-8, 
 `customers.mer`, `brands.mer`, `stock_items.mer`, `envelopes.mer` in one folder.
 
 ```
-npm run import:ref -- C:\idoc-import             # dry run: summary + import-warnings.txt, nothing written
-npm run import:ref:env -- C:\idoc-import --apply # load into INTELLIDOC_DB (one transaction, safe to re-run)
+npm run import:ref -- C:\intellidoc-import             # dry run: summary + import-warnings.txt, nothing written
+npm run import:ref:env -- C:\intellidoc-import --apply # load into INTELLIDOC_DB (one transaction, safe to re-run)
 ```
 
 Rules baked in (confirmed with the business):
@@ -152,9 +152,9 @@ Decisions applied by the import: stock with no owner and no WH code is dropped; 
 3. If nothing configured fits, the customer's own selection is used and a warning is recorded.
 4. Brand: the `Brand` passthrough (from the letter template) wins, then the bracketed brand in the envelope text. Reference: text after `ref: ` up to the end or ` (`
    (a configured reference that itself contains brackets takes precedence).
-5. Machine enclosing: C5, at most 12 sheets, in a batch of MORE than 25 mailpieces. Everything else is hand enclosed. The limits live in `idoc.settings`.
+5. Machine enclosing: C5, at most 12 sheets, in a batch of MORE than 25 mailpieces. Everything else is hand enclosed. The limits live in `intellidoc.settings`.
 
-For an existing database the machine limit must be changed by hand:  `UPDATE idoc.settings SET machine_enclosing_max_sheets = 12;`
+For an existing database the machine limit must be changed by hand:  `UPDATE intellidoc.settings SET machine_enclosing_max_sheets = 12;`
 
 ### Trial run of a real XML/PDF pair (no database)
 Runs the full ingest of one pair against the real configuration in the FileMaker exports (same four .mer files as the import) and prints the batches,
@@ -167,8 +167,8 @@ npx tsx src/import/trial.ts C:\imports C:\samples\file.xml C:\samples\file.pdf
 
 One A4 run sheet per batch, plus one merged PDF per job (FileMaker: "Create Run Sheets" + "Merge Run Sheets").
 
-- **Batch code**: one global running number, from the SQL sequence `idoc.batch_code_seq`. To continue from FileMaker's current value:
-  `ALTER SEQUENCE idoc.batch_code_seq RESTART WITH <next number>;` The file name on the sheet is `<batch code>.pdf`.
+- **Batch code**: one global running number, from the SQL sequence `intellidoc.batch_code_seq`. To continue from FileMaker's current value:
+  `ALTER SEQUENCE intellidoc.batch_code_seq RESTART WITH <next number>;` The file name on the sheet is `<batch code>.pdf`.
 - **Real job** (after it has been ingested): `npx tsx --env-file=.env src/runsheet/cli.ts <jobId> <outDir> [logo.png]`
   writes `<batchCode>.pdf` for each batch and `job-<jobId>.pdf` (all sheets merged).
 - **Trial, no database**: add `--runsheets <outDir> [logo.png]` to the trial command. Batch codes are temporary (1, 2, 3...).
@@ -182,11 +182,11 @@ An existing database needs the new sequence/column: re-run `initDevDb.ts --reset
 
 A customer can be given next month's job number in advance (Customers > Details > Pending job number). On the customer's rollover day (the 1st by default, 1 to 28, set on the same tab) it replaces the job number and the pending field is cleared; each move is written to the customer's History. `src/mssql/jobNumbers.ts` does the move. The watcher runs it every minute, and `runsheets` runs it before it reads a job number, so a run sheet made on the 1st already has the new number. It is safe to run repeatedly.
 
-This added three columns to `idoc.account` (`pending_mis_job_number`, `pending_job_number_from`, `job_number_rollover_day`) and removed `is_nhs` and `is_create_separate_batches`: reset the scratch database (`npm run db:reset`, or `npm run db:rebuild <folder>`).
+This added three columns to `intellidoc.account` (`pending_mis_job_number`, `pending_job_number_from`, `job_number_rollover_day`) and removed `is_nhs` and `is_create_separate_batches`: reset the scratch database (`npm run db:reset`, or `npm run db:rebuild <folder>`).
 
 ## Settings inheritance
 
-Five groups of settings each have their own choice on the account: `envelopes_mode`, `brands_mode`, `matching_mode` (address matching on or off, batching key, matching rules), `sequence_mode` (pack sequence key and rules) and `emails_mode`. A group is the account's own rows (`OWN`), its parent's effective rows (`INHERIT`) or the parent's plus its own (`EXTEND`). `idoc.v_account_setting_source` resolves them (nearest source first; `idoc.v_account_envelope_source` is its envelope part). The loader reads the effective lists; where a nearer source has an entry with the same key (envelopes: brand name, delivery band, postal rate and reference; brands: name; sequence: value) it uses the nearer one. The single values (address matching, batching key, pack sequence key) come from the nearest source: the parent's under `INHERIT`, the account's own otherwise. The schema changed, so reset the scratch database (`npm run db:rebuild <folder>`).
+Five groups of settings each have their own choice on the account: `envelopes_mode`, `brands_mode`, `matching_mode` (address matching on or off, batching key, matching rules), `sequence_mode` (pack sequence key and rules) and `emails_mode`. A group is the account's own rows (`OWN`), its parent's effective rows (`INHERIT`) or the parent's plus its own (`EXTEND`). `intellidoc.v_account_setting_source` resolves them (nearest source first; `intellidoc.v_account_envelope_source` is its envelope part). The loader reads the effective lists; where a nearer source has an entry with the same key (envelopes: brand name, delivery band, postal rate and reference; brands: name; sequence: value) it uses the nearer one. The single values (address matching, batching key, pack sequence key) come from the nearest source: the parent's under `INHERIT`, the account's own otherwise. The schema changed, so reset the scratch database (`npm run db:rebuild <folder>`).
 
 ## Invoicing account and batching boundary
 
@@ -198,15 +198,15 @@ Accounts form one tree through `parent_account_id`; `grouping_account_id` is gon
 
 ## Mailpiece snapshot
 
-Each mailpiece records, as at production, its sub-account (id, code, name and path from the top of the tree), invoicing account (code and name), brand name and outer envelope stock code (`submitting_account_*`, `invoicing_account_*`, `brand_name`, `outer_stock_code` on `idoc.mailpiece`). They are written at ingest and never updated, so renaming or restructuring accounts later does not change past reports. The schema changed, so reset the scratch database (`npm run db:rebuild <folder>`).
+Each mailpiece records, as at production, its sub-account (id, code, name and path from the top of the tree), invoicing account (code and name), brand name and outer envelope stock code (`submitting_account_*`, `invoicing_account_*`, `brand_name`, `outer_stock_code` on `intellidoc.mailpiece`). They are written at ingest and never updated, so renaming or restructuring accounts later does not change past reports. The schema changed, so reset the scratch database (`npm run db:rebuild <folder>`).
 
 ## Batch event log
 
-Every batch gets a `Created` row in `idoc.batch_event` when it is made. `MssqlRepository.recordBatchEvent(batchId, 'Printed' | 'Enclosed' | 'Despatched' | 'Cancelled', { by, note, at })` adds a later event and sets `batch.current_status` to it in one transaction; `batchEvents(batchId)` reads them oldest first. Nothing is ever updated or deleted, and a cancelled batch takes no more events.
+Every batch gets a `Created` row in `intellidoc.batch_event` when it is made. `MssqlRepository.recordBatchEvent(batchId, 'Printed' | 'Enclosed' | 'Despatched' | 'Cancelled', { by, note, at })` adds a later event and sets `batch.current_status` to it in one transaction; `batchEvents(batchId)` reads them oldest first. Nothing is ever updated or deleted, and a cancelled batch takes no more events.
 
 ## Costing models
 
-`idoc.costing_model` (named price list, per customer, between two dates) with its rates, envelope prices and postage adjustments. `findCostingModel(pool, accountId, day)` (src/mssql/costing.ts) returns the model in force for an account, following the account's `costing_mode` (OWN or INHERIT). `priceMailpiece(model, input)` (src/costing) returns the price line by line. See "Price at production" below for when it is used.
+`intellidoc.costing_model` (named price list, per customer, between two dates) with its rates, envelope prices and postage adjustments. `findCostingModel(pool, accountId, day)` (src/mssql/costing.ts) returns the model in force for an account, following the account's `costing_mode` (OWN or INHERIT). `priceMailpiece(model, input)` (src/costing) returns the price line by line. See "Price at production" below for when it is used.
 
 ## Page colour analysis
 
@@ -218,7 +218,7 @@ When a job is Received, `priceJob` (`src/mssql/pricing.ts`) prices each mailpiec
 
 ## Production gate
 
-`recordBatchEvent` refuses `Printed`, `Enclosed` and `Despatched` while the job is `Awaiting PDF` or `PDF Rejected` (a `ProductionGateError`; `Cancelled` is always allowed), and database triggers refuse the same for any other writer. `idoc.v_batch_production` shows each batch's job status, `hold_reason` and `can_print`. Rebuild the scratch DB after pulling this (`npm run db:rebuild <folder>`).
+`recordBatchEvent` refuses `Printed`, `Enclosed` and `Despatched` while the job is `Awaiting PDF` or `PDF Rejected` (a `ProductionGateError`; `Cancelled` is always allowed), and database triggers refuse the same for any other writer. `intellidoc.v_batch_production` shows each batch's job status, `hold_reason` and `can_print`. Rebuild the scratch DB after pulling this (`npm run db:rebuild <folder>`).
 
 ## Costing model import
 

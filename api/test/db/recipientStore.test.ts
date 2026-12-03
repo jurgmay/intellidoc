@@ -10,7 +10,7 @@ import { NotFoundError } from '../../src/errors.js';
 import { MssqlRecipientStore } from '../../src/recipients/mssqlStore.js';
 import type { RecipientQuery } from '../../src/recipients/types.js';
 
-/** Runs against the scratch database named in INTELLIDOC_TEST_DB. It DROPS and recreates the idoc schema. */
+/** Runs against the scratch database named in INTELLIDOC_TEST_DB. It DROPS and recreates the intellidoc schema. */
 const cs = process.env['INTELLIDOC_TEST_DB'];
 describe.skipIf(!cs)('MssqlRecipientStore', { timeout: 120_000 }, () => {
   // The ingest code has its own copy of the mssql package, so it gets its own connection (mixing the two breaks parameter types).
@@ -20,7 +20,7 @@ describe.skipIf(!cs)('MssqlRecipientStore', { timeout: 120_000 }, () => {
   const names = async (over: Partial<RecipientQuery>): Promise<string[]> => (await store.search(q(over))).rows.map((r) => r.addressLines[0]!).sort();
   const person = (first: string, surname: string, extra: Partial<PackSpec> = {}): PackSpec =>
     ({ first, surname, lines: [`${first} ${surname}`, '1 High Street', 'Town', 'AB1 2CD'], ...extra });
-  const id = async (code: string): Promise<number> => (await pool.request().query(`SELECT account_id AS n FROM idoc.account WHERE account_code = N'${code}'`)).recordset[0].n;
+  const id = async (code: string): Promise<number> => (await pool.request().query(`SELECT account_id AS n FROM intellidoc.account WHERE account_code = N'${code}'`)).recordset[0].n;
 
   beforeAll(async () => {
     pool = new sql.ConnectionPool(cs!); await pool.connect();
@@ -36,11 +36,11 @@ describe.skipIf(!cs)('MssqlRecipientStore', { timeout: 120_000 }, () => {
     await ingest(xml, 'job-search.xml', 'job-search.pdf', { ref, pdf: new FakePdf(pages), repo });
     customer = await id('FEXCO_CUSTOMER'); sub = await id('FEXCO');
     // a sub-account below FEXCO, and a customer with nothing in it
-    child = (await pool.request().query(`INSERT INTO idoc.account (account_code, name, parent_account_id, inherits_settings) OUTPUT INSERTED.account_id AS n VALUES (N'FEXCO_CHILD', N'Child', ${sub}, 1)`)).recordset[0].n;
-    other = (await pool.request().query(`INSERT INTO idoc.account (account_code, name) OUTPUT INSERTED.account_id AS n VALUES (N'SEARCH_OTHER', N'Other customer')`)).recordset[0].n;
+    child = (await pool.request().query(`INSERT INTO intellidoc.account (account_code, name, parent_account_id, inherits_settings) OUTPUT INSERTED.account_id AS n VALUES (N'FEXCO_CHILD', N'Child', ${sub}, 1)`)).recordset[0].n;
+    other = (await pool.request().query(`INSERT INTO intellidoc.account (account_code, name) OUTPUT INSERTED.account_id AS n VALUES (N'SEARCH_OTHER', N'Other customer')`)).recordset[0].n;
     // Zed Quinn's mailpiece was submitted from the child account (a search covers the mailpiece's submitting account, as it was at production)
-    await pool.request().query(`UPDATE idoc.mailpiece SET submitting_account_id = ${child} WHERE address_id IN (SELECT address_id FROM idoc.address_line WHERE line_no = 1 AND text = N'Zed Quinn')`);
-    await pool.request().query(`UPDATE idoc.pack SET submitting_account_id = ${child} WHERE address_id IN (SELECT address_id FROM idoc.address_line WHERE line_no = 1 AND text = N'Zed Quinn')`);
+    await pool.request().query(`UPDATE intellidoc.mailpiece SET submitting_account_id = ${child} WHERE address_id IN (SELECT address_id FROM intellidoc.address_line WHERE line_no = 1 AND text = N'Zed Quinn')`);
+    await pool.request().query(`UPDATE intellidoc.pack SET submitting_account_id = ${child} WHERE address_id IN (SELECT address_id FROM intellidoc.address_line WHERE line_no = 1 AND text = N'Zed Quinn')`);
   });
   afterAll(async () => { await pool?.close(); await ipool?.close(); });
 
@@ -98,7 +98,7 @@ describe.skipIf(!cs)('MssqlRecipientStore', { timeout: 120_000 }, () => {
   });
 
   it('filters by release date and limits the rows', async () => {
-    const day = (await pool.request().query(`SELECT CONVERT(NVARCHAR(10), MIN(release_date), 23) AS d FROM idoc.pack`)).recordset[0].d as string;
+    const day = (await pool.request().query(`SELECT CONVERT(NVARCHAR(10), MIN(release_date), 23) AS d FROM intellidoc.pack`)).recordset[0].d as string;
     expect(await names({ name: 'patel', from: day, to: day })).toEqual(['Ann Patel', 'Joe Patel']);
     expect(await names({ name: 'patel', from: '2999-01-01' })).toEqual([]);
     const r = await store.search(q({ name: 'patel', limit: 1 }));
@@ -111,14 +111,14 @@ describe.skipIf(!cs)('MssqlRecipientStore', { timeout: 120_000 }, () => {
     const two = buildXml([person('Mia', 'Merge', { passthrough: { 'Tenant Reference': 'M-1', 'Document Type': 'Leaflet' } }), person('Mia', 'Merge', { passthrough: { 'Tenant Reference': 'M-2', 'Document Type': 'Statement' } })]);
     await ingest(two.xml, 'job-merge.xml', 'job-merge.pdf', { ref, pdf: new FakePdf(two.pages), repo });
     // both letters in one envelope: the customer's matching rules do this at import. (If they did not, it is done directly here.) The second letter in the file goes in first.
-    const [first, second] = (await pool.request().query(`SELECT m.mailpiece_id AS id FROM idoc.mailpiece m JOIN idoc.job j ON j.job_id = m.job_id WHERE j.base_name = N'job-merge' ORDER BY m.mailpiece_id`)).recordset.map((r) => Number(r.id)) as [number, number | undefined];
+    const [first, second] = (await pool.request().query(`SELECT m.mailpiece_id AS id FROM intellidoc.mailpiece m JOIN intellidoc.job j ON j.job_id = m.job_id WHERE j.base_name = N'job-merge' ORDER BY m.mailpiece_id`)).recordset.map((r) => Number(r.id)) as [number, number | undefined];
     if (second !== undefined) await pool.request().query(`
-      UPDATE idoc.pack SET mailpiece_id = ${first} WHERE mailpiece_id = ${second};
-      DELETE FROM idoc.mailpiece WHERE mailpiece_id = ${second};
-      UPDATE idoc.mailpiece SET pack_count = 2 WHERE mailpiece_id = ${first}`);
-    expect((await pool.request().query(`SELECT pack_count AS n FROM idoc.mailpiece WHERE mailpiece_id = ${first}`)).recordset[0].n).toBe(2);
+      UPDATE intellidoc.pack SET mailpiece_id = ${first} WHERE mailpiece_id = ${second};
+      DELETE FROM intellidoc.mailpiece WHERE mailpiece_id = ${second};
+      UPDATE intellidoc.mailpiece SET pack_count = 2 WHERE mailpiece_id = ${first}`);
+    expect((await pool.request().query(`SELECT pack_count AS n FROM intellidoc.mailpiece WHERE mailpiece_id = ${first}`)).recordset[0].n).toBe(2);
     await pool.request().query(`
-      UPDATE p SET document_sequence = 2 FROM idoc.pack p JOIN idoc.pack_passthrough pp ON pp.pack_id = p.pack_id JOIN idoc.passthrough_value v ON v.passthrough_value_id = pp.passthrough_value_id WHERE p.mailpiece_id = ${first} AND v.value = N'M-2'`);
+      UPDATE p SET document_sequence = 2 FROM intellidoc.pack p JOIN intellidoc.pack_passthrough pp ON pp.pack_id = p.pack_id JOIN intellidoc.passthrough_value v ON v.passthrough_value_id = pp.passthrough_value_id WHERE p.mailpiece_id = ${first} AND v.value = N'M-2'`);
     for (const search of [{ name: 'mia merge' }, { reference: 'M-1' }, { reference: 'M-2' }]) {
       const rows = (await store.search(q(search))).rows;
       expect(rows).toHaveLength(1);
@@ -130,14 +130,14 @@ describe.skipIf(!cs)('MssqlRecipientStore', { timeout: 120_000 }, () => {
 
   it('the price of a mailpiece: its lines and totals once priced, and the reason when it has none', async () => {
     const mp = async (first: string): Promise<number> => (await pool.request().query(`
-      SELECT p.mailpiece_id AS n FROM idoc.pack p JOIN idoc.address_line l ON l.address_id = p.address_id AND l.line_no = 1 WHERE l.text = N'${first}'`)).recordset[0].n;
+      SELECT p.mailpiece_id AS n FROM intellidoc.pack p JOIN intellidoc.address_line l ON l.address_id = p.address_id AND l.line_no = 1 WHERE l.text = N'${first}'`)).recordset[0].n;
     // before any costing model exists, the mailpiece from the first job has no price, and the reason says so
     const early = await mp('Ann Patel');
     expect(await store.price(early)).toMatchObject({ mailpieceId: early, priced: false, reason: expect.stringMatching(/No costing model was in force for this customer on \d{4}-\d{2}-\d{2}/), lines: [] });
     expect((await store.search(q({ name: 'ann' }))).rows[0]!.priceSell).toBeNull();
 
-    const model = (await pool.request().query(`INSERT INTO idoc.costing_model (account_id, name, valid_from) OUTPUT INSERTED.costing_model_id AS n VALUES (${customer}, N'Search prices', '2000-01-01')`)).recordset[0].n as number;
-    await pool.request().query(`INSERT INTO idoc.costing_model_rate (costing_model_id, charge_code, cost, sell_price, adjustment) VALUES (${model}, N'HPOD', 0.1, 0.2, 0), (${model}, N'MONO_PAGE', 0.02, 0.04, 0.01)`);
+    const model = (await pool.request().query(`INSERT INTO intellidoc.costing_model (account_id, name, valid_from) OUTPUT INSERTED.costing_model_id AS n VALUES (${customer}, N'Search prices', '2000-01-01')`)).recordset[0].n as number;
+    await pool.request().query(`INSERT INTO intellidoc.costing_model_rate (costing_model_id, charge_code, cost, sell_price, adjustment) VALUES (${model}, N'HPOD', 0.1, 0.2, 0), (${model}, N'MONO_PAGE', 0.02, 0.04, 0.01)`);
     expect((await store.price(early)).reason).toBe('It has not been priced yet.'); // a model exists now, but this mailpiece was not priced with it
 
     const repo = new MssqlRepository(ipool); const ref = await loadReferenceData(ipool);

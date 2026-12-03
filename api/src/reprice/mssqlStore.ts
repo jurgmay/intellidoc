@@ -7,7 +7,7 @@ import type { RepriceEngine, RepriceInput, RepricePreview, RepriceResult, Repric
 export class MssqlRepriceStore implements RepriceStore {
   constructor(private readonly pool: sql.ConnectionPool, private readonly engine: RepriceEngine) {}
   private async check(id: number): Promise<void> {
-    const r = await this.pool.request().input('a', sql.Int, id).query('SELECT 1 AS x FROM idoc.account WHERE account_id = @a AND is_deleted = 0');
+    const r = await this.pool.request().input('a', sql.Int, id).query('SELECT 1 AS x FROM intellidoc.account WHERE account_id = @a AND is_deleted = 0');
     if (r.recordset.length === 0) throw new NotFoundError('Customer not found');
   }
   async preview(customerId: number, input: RepriceInput): Promise<RepricePreview> { await this.check(customerId); return this.engine.preview({ accountId: customerId, ...input }); }
@@ -15,7 +15,7 @@ export class MssqlRepriceStore implements RepriceStore {
     await this.check(customerId);
     const result = await this.engine.run({ accountId: customerId, ...input });
     await this.pool.request().input('c', sql.BigInt, customerId).input('by', sql.NVarChar(200), by).input('s', sql.NVarChar(1000), describeReprice(input, result).slice(0, 1000))
-      .query(`INSERT INTO idoc.audit_log (changed_by, entity, entity_id, summary) VALUES (@by, N'customer', @c, @s)`);
+      .query(`INSERT INTO intellidoc.audit_log (changed_by, entity, entity_id, summary) VALUES (@by, N'customer', @c, @s)`);
     return result;
   }
 }

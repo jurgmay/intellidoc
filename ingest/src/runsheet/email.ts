@@ -81,8 +81,8 @@ export async function sendRunSheetEmail(d: RunSheetEmailDeps): Promise<RunSheetE
 }
 
 export async function loadEmailSettings(pool: sql.ConnectionPool): Promise<EmailSettings> {
-  const r = (await pool.request().query<{ on: number; rs: string; al: string }>('SELECT CAST(email_run_sheets AS INT) AS [on], run_sheet_recipients AS rs, alert_recipients AS al FROM idoc.settings WHERE settings_id = 1')).recordset[0];
-  if (!r) throw new Error('idoc.settings has no row');
+  const r = (await pool.request().query<{ on: number; rs: string; al: string }>('SELECT CAST(email_run_sheets AS INT) AS [on], run_sheet_recipients AS rs, alert_recipients AS al FROM intellidoc.settings WHERE settings_id = 1')).recordset[0];
+  if (!r) throw new Error('intellidoc.settings has no row');
   const list = (s: string): string[] => s.split(/[;,]/).map((x) => x.trim()).filter(Boolean);
   return { enabled: r.on === 1, runSheetRecipients: list(r.rs), alertRecipients: list(r.al) };
 }
@@ -91,21 +91,21 @@ export async function loadEmailSettings(pool: sql.ConnectionPool): Promise<Email
 export async function loadJobEmailSummary(pool: sql.ConnectionPool, jobId: number): Promise<JobEmailSummary> {
   const job = (await pool.request().input('j', sql.BigInt, jobId).query<{ account_id: number; base_name: string; name: string; testing: boolean; archive: boolean }>(`
     SELECT j.account_id, j.base_name, a.name, CAST(CASE WHEN a.is_testing = 1 OR o.is_testing = 1 THEN 1 ELSE 0 END AS BIT) AS testing, o.is_archive_mailpieces AS archive
-    FROM idoc.job AS j INNER JOIN idoc.account AS a ON a.account_id = j.account_id
-    INNER JOIN idoc.v_account_owner AS v ON v.account_id = a.account_id INNER JOIN idoc.account AS o ON o.account_id = v.owner_account_id
+    FROM intellidoc.job AS j INNER JOIN intellidoc.account AS a ON a.account_id = j.account_id
+    INNER JOIN intellidoc.v_account_owner AS v ON v.account_id = a.account_id INNER JOIN intellidoc.account AS o ON o.account_id = v.owner_account_id
     WHERE j.job_id = @j`)).recordset[0];
   if (!job) throw new Error(`Job ${jobId} does not exist`);
   const emails = (await pool.request().input('a', sql.Int, job.account_id).query<{ email: string }>(`
-    SELECT DISTINCT e.email FROM idoc.v_account_setting_source AS s INNER JOIN idoc.account_notification_email AS e ON e.account_id = s.source_account_id
+    SELECT DISTINCT e.email FROM intellidoc.v_account_setting_source AS s INNER JOIN intellidoc.account_notification_email AS e ON e.account_id = s.source_account_id
     WHERE s.account_id = @a AND s.setting = N'emails' ORDER BY e.email`)).recordset.map((r) => r.email);
   const mps = (await pool.request().input('j', sql.BigInt, jobId).query<{ batch_code: number; pack_count: number; sheet_count: number; colour_mode: string; packs_json: string | null }>(`
     SELECT b.batch_code, m.pack_count, m.sheet_count,
-           COALESCE((SELECT a.colour_mode FROM idoc.v_account_owner AS o INNER JOIN idoc.account AS a ON a.account_id = o.owner_account_id WHERE o.account_id = m.submitting_account_id), N'ORIGINAL') AS colour_mode,
+           COALESCE((SELECT a.colour_mode FROM intellidoc.v_account_owner AS o INNER JOIN intellidoc.account AS a ON a.account_id = o.owner_account_id WHERE o.account_id = m.submitting_account_id), N'ORIGINAL') AS colour_mode,
            (SELECT COALESCE(x.colour_pages, 0) AS colour, COALESCE(x.mono_pages, 0) AS mono, COALESCE(x.blank_pages, 0) AS blank,
                    CASE WHEN o.colour LIKE N'Mono%' THEN CAST(1 AS BIT) ELSE CAST(0 AS BIT) END AS forceMono
-            FROM idoc.pack AS x INNER JOIN idoc.option_set AS o ON o.option_set_id = x.option_set_id
+            FROM intellidoc.pack AS x INNER JOIN intellidoc.option_set AS o ON o.option_set_id = x.option_set_id
             WHERE x.mailpiece_id = m.mailpiece_id ORDER BY x.document_sequence, x.pack_id FOR JSON PATH) AS packs_json
-    FROM idoc.mailpiece AS m INNER JOIN idoc.batch AS b ON b.batch_id = m.batch_id
+    FROM intellidoc.mailpiece AS m INNER JOIN intellidoc.batch AS b ON b.batch_id = m.batch_id
     WHERE b.job_id = @j AND m.is_cancelled = 0 AND b.current_status <> N'Cancelled'`)).recordset;
   const per = new Map<number, PackPages>();
   let packs = 0, sheets = 0;
@@ -149,6 +149,6 @@ export async function jobRunSheetsPdf(pool: sql.ConnectionPool, jobId: number, l
 export function emailRunSheets(pool: sql.ConnectionPool, jobId: number, mailer: Mailer, logo?: Uint8Array, reuse: RunSheetReuse = {}): Promise<RunSheetEmailResult> {
   return sendRunSheetEmail({
     mailer, summary: () => loadJobEmailSummary(pool, jobId), settings: () => loadEmailSettings(pool), pdf: async () => { const r = await jobRunSheetsPdf(pool, jobId, logo, reuse); reuse.onStep?.('sending the e-mail'); return r; },
-    sent: async () => { await pool.request().input('j', sql.BigInt, jobId).query('UPDATE idoc.job SET run_sheets_emailed_at = SYSUTCDATETIME() WHERE job_id = @j'); },
+    sent: async () => { await pool.request().input('j', sql.BigInt, jobId).query('UPDATE intellidoc.job SET run_sheets_emailed_at = SYSUTCDATETIME() WHERE job_id = @j'); },
   });
 }

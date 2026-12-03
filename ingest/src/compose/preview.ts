@@ -108,7 +108,7 @@ export class GhostscriptPng implements PngRenderer {
   constructor(private readonly exe: string = process.env['GS_PATH'] || (process.platform === 'win32' ? 'gswin64c' : 'gs'), private readonly dpi = 200) {}
 
   async png(pdf: Uint8Array): Promise<Uint8Array> {
-    const dir = await mkdtemp(join(tmpdir(), 'idoc-preview-'));
+    const dir = await mkdtemp(join(tmpdir(), 'intellidoc-preview-'));
     try {
       const input = join(dir, 'in.pdf'), output = join(dir, 'out.png');
       await writeFile(input, pdf);

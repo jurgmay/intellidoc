@@ -4,7 +4,7 @@ import { assertScratchDatabase } from '../../../ingest/src/mssql/devDb.js';
 import { connect as connectIngest, resetAndSeed } from '../../../ingest/test/db/setup.js';
 import { MssqlActivityStore } from '../../src/activity/mssqlStore.js';
 
-/** Runs against the scratch database named in INTELLIDOC_TEST_DB. It DROPS and recreates the idoc schema. */
+/** Runs against the scratch database named in INTELLIDOC_TEST_DB. It DROPS and recreates the intellidoc schema. */
 const cs = process.env['INTELLIDOC_TEST_DB'];
 describe.skipIf(!cs)('MssqlActivityStore', { timeout: 120_000 }, () => {
   let pool: sql.ConnectionPool; let ipool: Awaited<ReturnType<typeof connectIngest>>; let store: MssqlActivityStore;
@@ -16,7 +16,7 @@ describe.skipIf(!cs)('MssqlActivityStore', { timeout: 120_000 }, () => {
   afterAll(async () => { await pool?.close(); await ipool?.close(); });
   const add = (kind: string, label: string, state: string, o: { bytes?: number; pdf?: boolean; seconds?: number; staleMinutes?: number } = {}) => pool.request()
     .input('k', kind).input('l', label).input('s', state).input('b', sql.BigInt, o.bytes ?? null).input('p', sql.Bit, o.pdf ?? false).input('sec', sql.Int, o.seconds ?? 0).input('st', sql.Int, o.staleMinutes ?? 0)
-    .query(`INSERT INTO idoc.activity (kind, label, state, bytes, with_pdf, step_done, step_total, started_at, updated_at, finished_at)
+    .query(`INSERT INTO intellidoc.activity (kind, label, state, bytes, with_pdf, step_done, step_total, started_at, updated_at, finished_at)
             VALUES (@k, @l, @s, @b, @p, 2, 5, DATEADD(SECOND, -@sec, SYSUTCDATETIME()), DATEADD(MINUTE, -@st, SYSUTCDATETIME()), CASE WHEN @s = N'Running' THEN NULL ELSE SYSUTCDATETIME() END)`);
 
   it('lists what is running (flagging work that has stopped moving) and what finished, newest first', async () => {

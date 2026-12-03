@@ -17,7 +17,7 @@ to expose it on the network (do that only behind the company network, or the rev
 
 ## Settings
 
-`src/settings/catalogue.ts` lists every setting in `idoc.settings` with its label, limits, what it does, where the app uses it and
+`src/settings/catalogue.ts` lists every setting in `intellidoc.settings` with its label, limits, what it does, where the app uses it and
 when a change takes effect. The Settings page is generated from that list, so the explanations live next to the code.
 
 | Endpoint | |
@@ -50,9 +50,9 @@ Routes: `GET /api/hpod/operations` (the catalogue the page builds its forms from
 
 ### Customers
 
-Accounts form one tree through `parent_account_id`. A customer is an account that holds its own settings (`inherits_settings = 0`); a sub-account is an account that reads them from its parent, at any depth (`idoc.v_account_owner` gives the account that holds the settings). Everything the importer reads
+Accounts form one tree through `parent_account_id`. A customer is an account that holds its own settings (`inherits_settings = 0`); a sub-account is an account that reads them from its parent, at any depth (`intellidoc.v_account_owner` gives the account that holds the settings). Everything the importer reads
 (flags, brands, envelopes, matching rules, batching and sequence keys) is edited here. Errors: 422 `{ errors: { field: message } }`,
-409 `{ error }` for duplicates or a record in use, 404 for an unknown id. Every change writes a readable line to `idoc.audit_log` in the same transaction.
+409 `{ error }` for duplicates or a record in use, 404 for an unknown id. Every change writes a readable line to `intellidoc.audit_log` in the same transaction.
 
 | Endpoint | |
 |---|---|
@@ -70,7 +70,7 @@ Accounts form one tree through `parent_account_id`. A customer is an account tha
 | `POST /api/customers/:id/envelopes`, `PUT` / `DELETE /api/envelopes/:id` | envelope settings (delete is soft) |
 | `PUT /api/customers/:id/match-rules`, `/sequence-rules`, `/emails` | each replaces the whole list |
 
-Tests: `npm test`. The database tests (`npm run test:db`) read `INTELLIDOC_TEST_DB` from `api/.env.test` (copy `.env.test.example`). They drop and recreate the `idoc` schema in that database, so point it at a test database, never at real data.
+Tests: `npm test`. The database tests (`npm run test:db`) read `INTELLIDOC_TEST_DB` from `api/.env.test` (copy `.env.test.example`). They drop and recreate the `intellidoc` schema in that database, so point it at a test database, never at real data.
 
 ## Recipient search (the Mailpieces page)
 
@@ -103,7 +103,7 @@ For when a customer's customer says they never received a letter. On the Reports
 
 The internal margin report has the same parameters at `GET /api/reports/margin`, and `GET /api/reports/margin.pdf` returns it as a PDF in the same style as the usage PDF (sell and cost for each day, then the numbers; marked INTERNAL because it shows costs).
 
-`GET /api/reports/invoicing-accounts` lists the invoicing accounts that have produced anything. `GET /api/reports/usage?invoicingAccountId=…&from=YYYY-MM-DD&to=YYYY-MM-DD` returns the daily usage for one invoicing account (at most 366 days), and `GET /api/reports/usage.pdf` with the same parameters returns it as a PDF. The numbers come from the view `idoc.v_usage_daily`, so the view has to exist (it also carries the sell value of production and postage, which the report adds up as `productionSell`, `postageSell`, `totalSell` and counts `unpriced` mailpieces): rebuild the scratch DB (`npm run db:rebuild <folder>` in `ingest`) after pulling this change.
+`GET /api/reports/invoicing-accounts` lists the invoicing accounts that have produced anything. `GET /api/reports/usage?invoicingAccountId=…&from=YYYY-MM-DD&to=YYYY-MM-DD` returns the daily usage for one invoicing account (at most 366 days), and `GET /api/reports/usage.pdf` with the same parameters returns it as a PDF. The numbers come from the view `intellidoc.v_usage_daily`, so the view has to exist (it also carries the sell value of production and postage, which the report adds up as `productionSell`, `postageSell`, `totalSell` and counts `unpriced` mailpieces): rebuild the scratch DB (`npm run db:rebuild <folder>` in `ingest`) after pulling this change.
 
 ### Postal price import
 

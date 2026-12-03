@@ -137,7 +137,7 @@ describe('FolderWatcher with XML-first', () => {
     log: () => undefined, now: () => t,
   }, { stableMs: 10_000, retryMs: 60_000, orphanWarnMs: 120_000 });
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), 'idoc-xf-'));
+    root = await mkdtemp(join(tmpdir(), 'intellidoc-xf-'));
     dirs = { inbox: join(root, 'inbox'), processing: join(root, 'processing'), processed: join(root, 'processed'), duplicates: join(root, 'duplicates'), failed: join(root, 'failed') };
     t = 1_000_000; calls = []; attachResult = { kind: 'processed', summary: { attached: true } };
   });
@@ -212,7 +212,7 @@ describe('XML-first settings', () => {
 
 describe('processor without a PDF', () => {
   it('imports from the XML alone', async () => {
-    const root2 = await mkdtemp(join(tmpdir(), 'idoc-xf2-'));
+    const root2 = await mkdtemp(join(tmpdir(), 'intellidoc-xf2-'));
     const f = join(root2, 'p.xml'); await writeFile(f, buildXml([person('A', 'B')]).xml);
     const repo = new InMemoryRepository();
     const o = await makeProcessor({ loadReference: async () => fixtureReference(), repo, pdf: new FakePdf(0) })(f, null);
