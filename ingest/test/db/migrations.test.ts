@@ -34,6 +34,9 @@ UNION ALL
 SELECT 'trigger', CAST(OBJECT_NAME(g.parent_id) + '.' + g.name AS NVARCHAR(400)) COLLATE DATABASE_DEFAULT, CAST(REPLACE(REPLACE(REPLACE(m.definition, CHAR(13), ''), CHAR(10), ' '), '  ', ' ') AS NVARCHAR(MAX)) COLLATE DATABASE_DEFAULT
 FROM sys.triggers g JOIN sys.sql_modules m ON m.object_id = g.object_id WHERE g.parent_class = 1 AND OBJECT_SCHEMA_NAME(g.parent_id) = N'intellidoc'
 UNION ALL
+SELECT 'temporal', CAST(t.name COLLATE DATABASE_DEFAULT AS NVARCHAR(400)) COLLATE DATABASE_DEFAULT, CAST(ISNULL(OBJECT_NAME(t.history_table_id) COLLATE DATABASE_DEFAULT, '') AS NVARCHAR(MAX)) COLLATE DATABASE_DEFAULT
+FROM sys.tables t WHERE t.schema_id = SCHEMA_ID(N'intellidoc') AND t.temporal_type = 2
+UNION ALL
 SELECT 'sequence', CAST(s.name COLLATE DATABASE_DEFAULT AS NVARCHAR(400)) COLLATE DATABASE_DEFAULT, CAST(CAST(s.start_value AS VARCHAR(30)) + ',' + CAST(s.increment AS VARCHAR(30)) + ',' + CAST(s.is_cycling AS VARCHAR(5)) + ',' + CAST(s.cache_size AS VARCHAR(10)) AS NVARCHAR(MAX)) COLLATE DATABASE_DEFAULT FROM sys.sequences s WHERE s.schema_id = SCHEMA_ID(N'intellidoc')
 ORDER BY 1, 2`;
 

@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { needsAdmin, hasRole, ROLE_ADMIN, ROLE_USER } from './access.js';
 import { SignInError, type EntraClient } from './oidc.js';
 import { clearCookie, cookieOf, seal, setCookie, unseal, type SessionUser } from './session.js';
+import type { UserDirectory } from './userStore.js';
 
 const SESSION = 'intellidoc_session', LOGIN = 'intellidoc_login';
 
@@ -17,6 +18,8 @@ export interface AuthDeps {
   devUser?: SessionUser;
   /** How long a sign-in lasts (default 8 hours). */
   sessionHours?: number;
+  /** Told who is using the system, so intellidoc.app_user has a row for them. Left out in tests that do not care. */
+  users?: UserDirectory;
   now?: () => number;
 }
 
@@ -36,6 +39,16 @@ export function authRoutes(app: FastifyInstance, a: AuthDeps): void {
     return s?.user ?? null;
   };
   const cookies = (reply: FastifyReply, ...c: string[]): void => { void reply.header('Set-Cookie', c); };
+  // Tell the directory about each person at most every 10 minutes (and again if their address, name or roles change). A failure never stops a request.
+  const told = new Map<string, { at: number; key: string }>();
+  const tell = async (user: SessionUser): Promise<void> => {
+    if (!a.users || !user.id) return;
+    const key = `${user.email}|${user.name}|${user.roles.join(',')}`;
+    const last = told.get(user.id);
+    if (last && last.key === key && now() - last.at < 10 * 60_000) return;
+    told.set(user.id, { at: now(), key });
+    try { await a.users.record(user); } catch (e) { told.delete(user.id); console.error('Could not record the signed-in user', e); }
+  };
 
   app.addHook('onRequest', async (req, reply) => {
     const path = req.url.split('?')[0]!;
@@ -48,6 +61,7 @@ export function authRoutes(app: FastifyInstance, a: AuthDeps): void {
     if (!hasRole(user, ROLE_USER)) return reply.code(403).send({ error: 'Your account has not been given access to IntelliDoc. Ask an administrator to assign you a role.' });
     if (needsAdmin(req.method, path) && !hasRole(user, ROLE_ADMIN)) return reply.code(403).send({ error: 'Only an administrator can do that.' });
     req.user = user;
+    await tell(user);
   });
 
   app.get('/api/auth/me', async (req, reply) => {

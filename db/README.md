@@ -50,3 +50,20 @@ Things that also move a row's version, and so can cause a conflict nobody typed:
 - **0005, never-null columns and range checks (plan 1.4).** Every nullable column was read against the import and the screens: nearly all are genuinely optional (an unpriced rate, a recipient with no first name, a batch not yet numbered). Only `job.pack_count` and `job.page_count` became `NOT NULL`. Prices, weights, sizes, counts and page ranges got `CHECK` constraints that match what the API already enforces. Costing adjustments, and the amounts on a mailpiece's price lines, may still be negative. The migration checks existing rows and stops, naming the constraint, if one breaks it.
 - **0006, the charge list (plan 1.5).** The other status and type lists (job, batch and activity states, enclosing routes, inheritance modes, colour mode) are decided by the application's logic and stay as `CHECK` constraints. The list of charges is used by costing and the reports, so it is now the `intellidoc.charge` table that `costing_model_rate` and `mailpiece_price_line` point at. The same list is in `api/src/costing/types.ts`; a database test fails if they differ. To add a charge, add a row in a migration and an entry in that file.
 - **0007, search indexes (plan 1.6).** `mailpiece (batch_id)`, and `pack (mailpiece_id)` now carries `release_date`. "Contains" matching on name and address (`LIKE '%text%'`) cannot use an ordinary index and is left as it is: the search narrows by customer, batch, date, GUID or reference first. Making a bare "contains" search fast needs full-text search, which is an open question in the build plan.
+
+## People and history (migrations 0008 and 0009)
+
+**People.** `intellidoc.app_user` has one row per person who has signed in, keyed by their Entra object id (so a change of e-mail address does not create a second person). The API updates it at most every 10 minutes per person, and straight away if their name, address or roles change. A failure to record never stops a request. Roles stay in Entra; the row only keeps what Entra said last time. `audit_log`, `settings_audit` and `batch_event` keep their e-mail text and also have `app_user_id`, filled in by a trigger when the row is written. Text that matches nobody (`system`, someone who has never signed in) leaves it empty. The `created_by`/`updated_by` columns from 1.2 are still plain text and are not linked.
+
+**History.** These tables keep every old version of a row, whoever or whatever changed it: `account`, `stock_item`, `account_envelope`, `costing_model`, `costing_model_rate`, `costing_model_envelope`, `costing_model_postage`, `postal_rate`, `settings`. SQL Server fills `<table>_history`. Ask for the past with `FOR SYSTEM_TIME`:
+
+```sql
+SELECT * FROM intellidoc.postal_rate FOR SYSTEM_TIME AS OF '2026-03-01' WHERE postal_service_id = 4;   -- as it was on that day (UTC)
+SELECT * FROM intellidoc.account FOR SYSTEM_TIME ALL WHERE account_id = 12 ORDER BY sys_start;         -- every version
+```
+
+- `sys_start` and `sys_end` are hidden: `SELECT *` and inserts are unchanged.
+- History is kept 7 years on SQL Server 2017 or later (database compatibility 140+). On 2016 there is no such setting and history is kept until someone removes it by hand. The 7 years is a placeholder until the business decides (plan 2.3).
+- `TRUNCATE` is refused on these tables. `db:rebuild` and the test set-up switch versioning off before dropping.
+- Rarely, two changes to the same row at the same instant can fail with error 13535; the second can simply be tried again.
+- Rowversion columns in the history tables are stored as binary(8) by SQL Server; they are not used for concurrency there.

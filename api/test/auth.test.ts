@@ -7,6 +7,7 @@ import { authFromEnv } from '../src/auth/config.js';
 import { EntraClient } from '../src/auth/oidc.js';
 import { safeReturn } from '../src/auth/routes.js';
 import { seal, unseal } from '../src/auth/session.js';
+import { MemoryUserDirectory, type UserDirectory } from '../src/auth/userStore.js';
 import { MemoryAuditStore } from '../src/audit/memoryStore.js';
 import { MemoryReportStore } from '../src/reports/memoryStore.js';
 import { MemoryReferenceStore } from '../src/reference/memoryStore.js';
@@ -227,5 +228,45 @@ describe('pieces', () => {
     expect(authFromEnv({ ...full, AUTH_PUBLIC_URL: 'http://localhost:5173/' }).publicUrl).toBe('http://localhost:5173');
     expect(() => authFromEnv({ AUTH_MODE: 'off', NODE_ENV: 'production' })).toThrow(/only allowed in development/);
     expect(() => authFromEnv({ AUTH_MODE: 'off', API_HOST: '0.0.0.0' })).toThrow(/only allowed in development/);
+  });
+});
+
+describe('recording who is using the system', () => {
+  const setup = async (users: UserDirectory): Promise<{ app: FastifyInstance; cookie: string; clock: { t: number } }> => {
+    claims = {};
+    const clock = { t: Date.now() };
+    const app = await build({ entra: entra(), secret: SECRET, publicUrl: PUBLIC, users, now: () => clock.t });
+    const { cookie } = await signIn(app);
+    return { app, cookie, clock };
+  };
+  const get = (app: FastifyInstance, cookie: string) => app.inject({ method: 'GET', url: '/api/customers', headers: { cookie } });
+
+  it('records the person on their first request, and only once within ten minutes', async () => {
+    const users = new MemoryUserDirectory();
+    const { app, cookie, clock } = await setup(users);
+    expect(users.calls).toBe(0);
+    expect((await get(app, cookie)).statusCode).toBe(200);
+    expect((await get(app, cookie)).statusCode).toBe(200);
+    expect(users.calls).toBe(1);
+    expect([...users.users.values()][0]).toMatchObject({ email: 'jo@latcham.co.uk', name: 'Jo Staff', roles: ['User'] });
+    clock.t += 11 * 60_000;
+    await get(app, cookie);
+    expect(users.calls).toBe(2);
+  });
+
+  it('does not record anyone who is refused', async () => {
+    const users = new MemoryUserDirectory();
+    const { app } = await setup(users);
+    expect((await app.inject({ method: 'GET', url: '/api/customers' })).statusCode).toBe(401);
+    expect(users.calls).toBe(0);
+  });
+
+  it('never stops a request because the directory failed, and tries again on the next one', async () => {
+    let calls = 0;
+    const broken: UserDirectory = { record: async () => { calls++; throw new Error('database is down'); } };
+    const { app, cookie } = await setup(broken);
+    expect((await get(app, cookie)).statusCode).toBe(200);
+    expect((await get(app, cookie)).statusCode).toBe(200);
+    expect(calls).toBe(2);
   });
 });

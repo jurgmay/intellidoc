@@ -7,6 +7,14 @@ const dbDir = fileURLToPath(new URL('../../../db/', import.meta.url));
 
 const DROP_ALL = `
 DECLARE @s NVARCHAR(MAX) = N'';
+-- a table with system versioning on cannot be dropped: switch it off first (the history tables are then ordinary tables and go with the rest)
+IF COL_LENGTH('sys.tables', 'temporal_type') IS NOT NULL
+BEGIN
+  EXEC sp_executesql N'SELECT @x += N''ALTER TABLE intellidoc.'' + QUOTENAME(name) + N'' SET (SYSTEM_VERSIONING = OFF);'' FROM sys.tables WHERE schema_id = SCHEMA_ID(N''intellidoc'') AND temporal_type = 2',
+    N'@x NVARCHAR(MAX) OUTPUT', @x = @s OUTPUT;
+  EXEC sp_executesql @s;
+  SET @s = N'';
+END
 SELECT @s += N'ALTER TABLE ' + QUOTENAME(SCHEMA_NAME(schema_id)) + N'.' + QUOTENAME(OBJECT_NAME(parent_object_id)) + N' DROP CONSTRAINT ' + QUOTENAME(name) + N';'
 FROM sys.foreign_keys WHERE schema_id = SCHEMA_ID(N'intellidoc');
 EXEC sp_executesql @s;
