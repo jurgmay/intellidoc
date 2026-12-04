@@ -69,7 +69,7 @@ interface RawBatch {
   batch_id: string | number; batch_code: number; job_number: string; account_name: string; postal_provider_id: number; postal_service_id: number; service: string;
   is_signed_for: boolean; is_tracked: boolean; is_recorded: boolean; posting_date: string;
 }
-interface RawPiece { batch_id: string | number; mailpiece_id: string | number; sequence_number: number | null; weight_g: number | null; format_name: string; postcode: string; line_no: number | null; text: string | null }
+interface RawPiece { unit: string; batch_id: string | number; mailpiece_id: string | number; sequence_number: number | null; weight_g: number | null; format_name: string; postcode: string; line_no: number | null; text: string | null }
 
 const codesList = (codes: readonly number[]): string => {
   if (codes.some((c) => !Number.isInteger(c))) throw new Error('A batch code is not a whole number');
@@ -98,31 +98,93 @@ export async function loadDataBatches(pool: sql.ConnectionPool, by: { day: strin
   if (!batches.length) return [];
   const ids = batches.map((b) => Number(b.batch_id));
   const pieces = (await pool.request().query<RawPiece>(`
-    SELECT m.batch_id, m.mailpiece_id, m.sequence_number, m.weight_g, pf.name AS format_name, a.postcode, al.line_no, al.text
+    SELECT CAST(m.batch_id AS NVARCHAR(30)) AS unit, m.batch_id, m.mailpiece_id, m.sequence_number, m.weight_g, pf.name AS format_name, a.postcode, al.line_no, al.text
     FROM intellidoc.mailpiece AS m
     INNER JOIN intellidoc.address AS a ON a.address_id = m.address_id
     INNER JOIN intellidoc.batch AS b ON b.batch_id = m.batch_id
     INNER JOIN intellidoc.postal_format AS pf ON pf.postal_format_id = COALESCE(m.postal_format_id, b.postal_format_id)
     LEFT JOIN intellidoc.address_line AS al ON al.address_id = a.address_id
     WHERE m.is_cancelled = 0 AND m.batch_id IN (${ids.join(',')})
+      AND NOT EXISTS (SELECT 1 FROM intellidoc.mrdf_select_record AS s WHERE s.mailpiece_id = m.mailpiece_id)   -- a spoilt mailpiece is deducted from the batch...
+      AND NOT EXISTS (SELECT 1 FROM intellidoc.spoils_run_mailpiece AS r WHERE r.mailpiece_id = m.mailpiece_id)  -- ...and goes on the docket of the day its spoils run is docketed
     ORDER BY m.batch_id, COALESCE(m.sequence_number, 2147483647), m.mailpiece_id, al.line_no`)).recordset;
 
-  const byBatch = new Map<number, DataMailpiece[]>();
+  const byBatch = groupPieces(pieces);
+  return batches.map((b): DataBatch => ({
+    batchId: Number(b.batch_id), batchCode: Number(b.batch_code), jobNumber: b.job_number, accountName: b.account_name, providerId: b.postal_provider_id, serviceId: b.postal_service_id, service: b.service,
+    signedFor: Boolean(b.is_signed_for), tracked: Boolean(b.is_tracked), recorded: Boolean(b.is_recorded), postingDate: b.posting_date, mailpieces: byBatch.get(String(b.batch_id)) ?? [],
+  }));
+}
+
+/** The mailpieces of each unit (the unit is the key of the rows) with their address lines, in the order printed. */
+function groupPieces(pieces: readonly RawPiece[]): Map<string, DataMailpiece[]> {
+  const byUnit = new Map<string, DataMailpiece[]>();
   let last: { key: string; piece: DataMailpiece } | null = null;
   for (const r of pieces) {
-    const batchId = Number(r.batch_id), key = `${batchId}/${r.mailpiece_id}`;
+    const key = `${r.unit}/${r.mailpiece_id}`;
     if (!last || last.key !== key) {
-      const list = byBatch.get(batchId) ?? []; byBatch.set(batchId, list);
+      const list = byUnit.get(r.unit) ?? []; byUnit.set(r.unit, list);
       // a mailpiece made before sequence numbers existed is numbered by its place in the batch
       const piece: DataMailpiece = { number: r.sequence_number ?? list.length + 1, lines: [], postcode: r.postcode, weightG: r.weight_g, format: r.format_name };
       list.push(piece); last = { key, piece };
     }
     if (r.text !== null) last.piece.lines.push(r.text);
   }
+  return byUnit;
+}
+
+/**
+ * The data of spoils runs docketed on a UK day (`day`) or the runs with these ids: one entry for each batch and day, holding the run's mailpieces under their own sequence numbers and the batch
+ * code. Its despatch date is the day the run was docketed. Cancelled batches and services that need no data file are left out.
+ */
+export async function loadSpoilsDataBatches(pool: sql.ConnectionPool, by: { day: string } | { runIds: readonly number[] }): Promise<DataBatch[]> {
+  const day = 'day' in by ? assertIsoDate(by.day) : null;
+  if (!day && !(by as { runIds: readonly number[] }).runIds.length) return [];
+  if (!day && (by as { runIds: readonly number[] }).runIds.some((i) => !Number.isInteger(i))) throw new Error('A spoils run id is not a whole number');
+  const filter = day ? `sr.docketed_at >= @from AND sr.docketed_at < @to` : `sr.spoils_run_id IN (${(by as { runIds: readonly number[] }).runIds.join(',')}) AND sr.docketed_at IS NOT NULL`;
+  const head = day ? UK_DAY_SQL : `DECLARE @d NVARCHAR(10) = N'2000-01-01';`;
+  const posting = `CONVERT(NVARCHAR(10), CAST(CAST(sr.docketed_at AS DATETIMEOFFSET(0)) AT TIME ZONE 'GMT Standard Time' AS DATE), 23)`;
+  const req = pool.request().input('d', sql.NVarChar(10), day ?? '2000-01-01');
+  const batches = (await req.query<RawBatch>(`
+    ${day ? head : ''}
+    SELECT b.batch_id, b.batch_code, COALESCE(c.mis_job_number, N'') AS job_number, c.name AS account_name, ps.postal_provider_id, ps.postal_service_id, ps.name AS service,
+           ps.is_signed_for, ps.is_tracked, ps.is_recorded, ${posting} AS posting_date
+    FROM intellidoc.spoils_run AS sr
+    INNER JOIN intellidoc.batch AS b ON b.batch_id = sr.batch_id AND b.current_status <> N'Cancelled'
+    INNER JOIN intellidoc.account AS c ON c.account_id = b.invoicing_account_id
+    INNER JOIN intellidoc.postal_service AS ps ON ps.postal_service_id = b.postal_service_id
+    WHERE ${filter} AND (ps.is_signed_for = 1 OR ps.is_tracked = 1 OR ps.is_recorded = 1)
+    GROUP BY b.batch_id, b.batch_code, c.mis_job_number, c.name, ps.postal_provider_id, ps.postal_service_id, ps.name, ps.is_signed_for, ps.is_tracked, ps.is_recorded, ${posting}
+    ORDER BY b.batch_code, posting_date`)).recordset;
+  if (!batches.length) return [];
+  const pieces = (await pool.request().query<RawPiece>(`
+    SELECT CONCAT(m.batch_id, N'|', ${posting}) AS unit, m.batch_id, m.mailpiece_id, m.sequence_number, m.weight_g, pf.name AS format_name, a.postcode, al.line_no, al.text
+    FROM intellidoc.spoils_run AS sr
+    INNER JOIN intellidoc.spoils_run_mailpiece AS r ON r.spoils_run_id = sr.spoils_run_id
+    INNER JOIN intellidoc.mailpiece AS m ON m.mailpiece_id = r.mailpiece_id AND m.is_cancelled = 0
+    INNER JOIN intellidoc.address AS a ON a.address_id = m.address_id
+    INNER JOIN intellidoc.batch AS b ON b.batch_id = m.batch_id
+    INNER JOIN intellidoc.postal_format AS pf ON pf.postal_format_id = COALESCE(m.postal_format_id, b.postal_format_id)
+    LEFT JOIN intellidoc.address_line AS al ON al.address_id = a.address_id
+    WHERE sr.batch_id IN (${[...new Set(batches.map((b) => Number(b.batch_id)))].join(',')}) AND sr.docketed_at IS NOT NULL
+    ORDER BY unit, COALESCE(m.sequence_number, 2147483647), m.mailpiece_id, al.line_no`)).recordset;
+  const byUnit = groupPieces(pieces);
   return batches.map((b): DataBatch => ({
     batchId: Number(b.batch_id), batchCode: Number(b.batch_code), jobNumber: b.job_number, accountName: b.account_name, providerId: b.postal_provider_id, serviceId: b.postal_service_id, service: b.service,
-    signedFor: Boolean(b.is_signed_for), tracked: Boolean(b.is_tracked), recorded: Boolean(b.is_recorded), postingDate: b.posting_date, mailpieces: byBatch.get(Number(b.batch_id)) ?? [],
+    signedFor: Boolean(b.is_signed_for), tracked: Boolean(b.is_tracked), recorded: Boolean(b.is_recorded), postingDate: b.posting_date, mailpieces: byUnit.get(`${b.batch_id}|${b.posting_date}`) ?? [],
   }));
+}
+
+/** Joins entries for the same batch and despatch date (the batch and its spoils run docketed on the same day) into one, its mailpieces in sequence order. */
+export function mergeDataBatches(batches: readonly DataBatch[]): DataBatch[] {
+  const out = new Map<string, DataBatch>();
+  for (const b of batches) {
+    const key = `${b.batchId}|${b.postingDate}`, have = out.get(key);
+    if (!have) { out.set(key, { ...b, mailpieces: [...b.mailpieces] }); continue; }
+    have.mailpieces.push(...b.mailpieces);
+    have.mailpieces.sort((x, y) => x.number - y.number);
+  }
+  return [...out.values()].sort((x, y) => x.batchCode - y.batchCode || x.postingDate.localeCompare(y.postingDate));
 }
 
 export interface MadeDataFile { kind: DataKind; batchCode: number; fileName: string; mailpieces: number }
@@ -170,5 +232,15 @@ export async function makeDataFilesForCodes(pool: sql.ConnectionPool, codes: rea
 
 /** Makes the data files of every batch docketed on a UK day (YYYY-MM-DD). */
 export async function makeDataFilesForDay(pool: sql.ConnectionPool, day: string, o: MakeDataFilesOptions): Promise<MakeDataFilesResult> {
-  return makeDataFiles(pool, await loadDataBatches(pool, { day }), o);
+  return makeDataFiles(pool, mergeDataBatches([...(await loadDataBatches(pool, { day })), ...(await loadSpoilsDataBatches(pool, { day }))]), o);
+}
+
+/** Makes the data files of the spoils runs with these ids (the ones just docketed). On the day their batch is docketed the file is the whole batch. */
+export async function makeDataFilesForSpoilsRuns(pool: sql.ConnectionPool, runIds: readonly number[], o: MakeDataFilesOptions): Promise<MakeDataFilesResult> {
+  if (!runIds.length) return { files: [], problems: [] };
+  const spoils = await loadSpoilsDataBatches(pool, { runIds });
+  const days = [...new Set(spoils.map((b) => b.postingDate))];
+  const whole = (await Promise.all(days.map((day) => loadDataBatches(pool, { day })))).flat().filter((b) => spoils.some((s) => s.batchId === b.batchId && s.postingDate === b.postingDate));
+  const sameDay = (await Promise.all(days.map((day) => loadSpoilsDataBatches(pool, { day })))).flat().filter((b) => spoils.some((s) => s.batchId === b.batchId && s.postingDate === b.postingDate));
+  return makeDataFiles(pool, mergeDataBatches([...whole, ...sameDay]), o);
 }

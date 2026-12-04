@@ -90,9 +90,11 @@ export function sqlSchedulerDeps(pool: sql.ConnectionPool, mailer: Mailer, log: 
       const r = (await day(date).query<{ total: number; after_made: number }>(`
         ${UK_DAY_SQL}
         DECLARE @made DATETIME2(0) = (SELECT MAX(created_at) FROM intellidoc.docket_file WHERE kind = N'MailingSummary' AND posting_date = @day AND created_by IS NULL);
-        SELECT COUNT(DISTINCT e.batch_id) AS total, COUNT(DISTINCT CASE WHEN e.occurred_at > @made THEN e.batch_id END) AS after_made
-        FROM intellidoc.batch_event AS e INNER JOIN intellidoc.batch AS b ON b.batch_id = e.batch_id AND b.current_status <> N'Cancelled'
-        WHERE e.event_type = N'Docketed' AND e.occurred_at >= @from AND e.occurred_at < @to`)).recordset[0]!;
+        SELECT COUNT(DISTINCT x.batch_id) AS total, COUNT(DISTINCT CASE WHEN x.at > @made THEN x.batch_id END) AS after_made
+        FROM (SELECT e.batch_id, e.occurred_at AS at FROM intellidoc.batch_event AS e WHERE e.event_type = N'Docketed' AND e.occurred_at >= @from AND e.occurred_at < @to
+              UNION ALL
+              SELECT sr.batch_id, sr.docketed_at FROM intellidoc.spoils_run AS sr WHERE sr.docketed_at >= @from AND sr.docketed_at < @to) AS x   -- a spoils run docketed on the day is on that day's docket
+        INNER JOIN intellidoc.batch AS b ON b.batch_id = x.batch_id AND b.current_status <> N'Cancelled'`)).recordset[0]!;
       return { total: Number(r.total), afterMade: Number(r.after_made) };
     },
     make: (date, s) => makeDockets(pool, { postingDate: date, folder: s.folder, recipients: s.recipients, email: true, mailer, by: null }),

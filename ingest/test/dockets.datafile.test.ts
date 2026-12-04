@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type sql from 'mssql';
-import { DATA_COLUMNS, csvField, dataFileCsv, dataFileName, kindsOf, loadDataBatches, makeDataFiles, makeDataFilesForCodes, mailpieceReference, type DataBatch } from '../src/dockets/datafile.js';
+import { DATA_COLUMNS, csvField, dataFileCsv, dataFileName, kindsOf, loadDataBatches, makeDataFiles, mergeDataBatches, makeDataFilesForCodes, mailpieceReference, type DataBatch } from '../src/dockets/datafile.js';
 
 /** A small CSV reader, to check that what was written reads back as it was. */
 function parseCsv(text: string): string[][] {
@@ -84,9 +84,9 @@ describe('the CSV', () => {
 });
 
 interface RawB { batch_id: string; batch_code: number; job_number: string; account_name: string; postal_provider_id: number; postal_service_id: number; service: string; is_signed_for: boolean; is_tracked: boolean; is_recorded: boolean; posting_date: string }
-interface RawP { batch_id: string; mailpiece_id: string; sequence_number: number | null; weight_g: number | null; format_name: string; postcode: string; line_no: number | null; text: string | null }
+interface RawP { unit?: string; batch_id: string; mailpiece_id: string; sequence_number: number | null; weight_g: number | null; format_name: string; postcode: string; line_no: number | null; text: string | null }
 const rawBatch = (o: Partial<RawB> = {}): RawB => ({ batch_id: '1', batch_code: 7250, job_number: 'J100', account_name: 'Acme Ltd', postal_provider_id: 1, postal_service_id: 10, service: 'Signed For 1st Class', is_signed_for: true, is_tracked: false, is_recorded: false, posting_date: '2026-12-04', ...o });
-const rawPiece = (o: Partial<RawP> = {}): RawP => ({ batch_id: '1', mailpiece_id: '500', sequence_number: 1, weight_g: 42, format_name: 'Letter', postcode: 'LS1 1AA', line_no: 1, text: 'Mr A Smith', ...o });
+const rawPiece = (o: Partial<RawP> = {}): RawP => { const p = { batch_id: '1', mailpiece_id: '500', sequence_number: 1, weight_g: 42, format_name: 'Letter', postcode: 'LS1 1AA', line_no: 1, text: 'Mr A Smith', ...o }; return { unit: p.batch_id, ...p }; };
 
 /** A pool answering the batch query and the mailpiece query of the data files, and recording docket_file rows and every statement. */
 function fakePool(batches: RawB[], pieces: RawP[]) {
@@ -214,5 +214,18 @@ describe('making the files', () => {
   it('leaves no half-written .part file behind', async () => {
     await makeDataFiles(db().pool, [batch()], { folders, by: null });
     expect((await readdir(folders.signedFor)).some((f) => f.endsWith('.part'))).toBe(false);
+  });
+});
+
+describe('merging the original and spoils parts of a batch', () => {
+  it('joins parts with the same batch and posting date, in sequence order, and keeps other days apart', () => {
+    const a = batch({ mailpieces: [piece(1), piece(3)] });
+    const b = batch({ mailpieces: [piece(2)] });
+    const later = batch({ postingDate: '2026-12-05', mailpieces: [piece(4)] });
+    const other = batch({ batchId: 2, batchCode: 7251, mailpieces: [piece(1)] });
+    const out = mergeDataBatches([a, later, b, other]);
+    expect(out).toHaveLength(3);
+    expect(out[0]!.mailpieces.map((m) => m.number)).toEqual([1, 2, 3]);
+    expect(out.map((x) => [x.batchCode, x.postingDate])).toEqual([[7250, '2026-12-04'], [7250, '2026-12-05'], [7251, '2026-12-04']]);
   });
 });

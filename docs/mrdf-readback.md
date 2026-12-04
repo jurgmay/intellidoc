@@ -38,7 +38,19 @@ When a Select file lists spoilt mailpieces, a spoils run is made for the batch (
 * The run is recorded in `spoils_run`, `spoils_run_file` and `spoils_run_mailpiece`. A mailpiece is in one run only, so reading the Select file again never reprints it twice. The batch itself is not changed.
 * The watcher makes the run by itself when "Make print files automatically" is on and `COMPOSE_OUT_DIR` is set. Otherwise: `npm run spoils -- <batch code> <outDir> [pdfDir] [--sequences 255,304]` (with `--sequences` it reprints those mailpieces instead, by hand).
 
+## Docketing spoils (migration 0018)
+
+One mechanism covers all of it: **scanning a spoils run's barcode sets `spoils_run.docketed_at`** (`docketSpoilsRuns` in `ingest/src/spoils/docket.ts`).
+
+* The batch's docket and data files **leave out** every mailpiece listed in a Select file or belonging to a spoils run (`DOCKET_PIECES_SQL`, `loadDataBatches`).
+* A spoils run's mailpieces are **added back** on the UK day its `docketed_at` falls in, under the same batch code.
+  * Docketed the same day as the batch: they merge into the batch's docket entry and data file, so the batch is complete again (`mergeDataBatches`).
+  * Docketed on a later day: they get an entry of their own on that day, with that day as the despatch date.
+* A day with only a spoils run counts as a docketed day for the scheduler.
+* A run already docketed is refused a second time. The operator re-makes the day's dockets to print the sheet for the complete batch.
+
+Needs `npm run db:migrate` (0018). DB tests: `npm run test:db` (`test/db/spoilsDocketing.test.ts`).
+
 ## Still to do
 
-* Taking spoilt mailpieces off the batch when it is docketed, linking reprints scanned the same day back to the batch, and a new docket sheet for the complete batch.
-* A screen for the operator: the batch's inserter status, its spoils runs, and a button to make a run.
+* The API and the operator screen: scan reprints (calls `docketSpoilsRuns`, then `makeDataFilesForSpoilsRuns`), a button to re-make the day's dockets, and the batch's inserter status and spoils runs.

@@ -1814,3 +1814,12 @@ CREATE TABLE intellidoc.spoils_run_mailpiece (
 GO
 CREATE INDEX ix_spoils_mp_batch ON intellidoc.spoils_run_mailpiece (batch_id);
 GO
+
+/* ===========================================================================
+   30. SPOILS DOCKETING (migration 0018)
+   =========================================================================== */
+ALTER TABLE intellidoc.spoils_run ADD docketed_at DATETIME2(0) NULL;
+ALTER TABLE intellidoc.spoils_run ADD docketed_by NVARCHAR(100) NULL;
+GO
+CREATE INDEX ix_spoils_run_docketed ON intellidoc.spoils_run (docketed_at) WHERE docketed_at IS NOT NULL;
+GO
