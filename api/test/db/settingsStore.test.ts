@@ -53,7 +53,7 @@ describe.skipIf(!cs)('MssqlSettingsStore', { timeout: 120_000 }, () => {
     }
     await expect(pool.request().query('UPDATE intellidoc.settings SET history_retention_years = 0')).rejects.toThrow(/ck_settings_retention/);
     await expect(pool.request().query('UPDATE intellidoc.settings SET recipient_retention_years = 51')).rejects.toThrow(/ck_settings_retention/);
-    await expect(pool.request().input('y', sql.Int, 99).execute('intellidoc.apply_history_retention')).rejects.toThrow(/1 to 50/);
+    await expect(pool.request().input('years', sql.Int, 99).execute('intellidoc.apply_history_retention')).rejects.toThrow(/1 to 50/);
     // a refused period leaves the saved number alone
     await expect(store.update([{ key: 'historyRetentionYears', oldValue: 5, newValue: 99 }], 'tester')).rejects.toThrow();
     expect((await store.read())['historyRetentionYears']).toBe(5);
