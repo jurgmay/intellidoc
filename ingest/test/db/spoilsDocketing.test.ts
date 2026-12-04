@@ -110,7 +110,7 @@ describe.skipIf(!hasDb)('docketing spoils (migration 0018)', { timeout: 120_000 
       expect(out.files).toEqual([{ kind: 'SignedForData', batchCode, fileName: expect.stringMatching(/\.csv$/), mailpieces: 1 }]);
       const lines = (await readFile(join(signed, (await readdir(signed))[0]!), 'utf8')).trim().split('\r\n');
       expect(lines).toHaveLength(2);
-      expect(lines[1]).toContain(`/${batchCode}/3,`);
+      expect(lines[1]).toMatch(new RegExp(`^(.*/)?${batchCode}/3,`));   // <job number>/<batch code>/<number>; the job number may be empty
       expect(lines[1]).toContain('03/07/2026');
     } finally { await rm(signed, { recursive: true, force: true }); }
   });
