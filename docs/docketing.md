@@ -92,3 +92,7 @@ FileMaker looked in the dockets folder for the file made on the mailpiece's post
 - **On the page.** Each mailpiece's page gets a *Posted* line and a line for each file with its name, and says *attached* or why it is not.
 - **In the PDF.** The files are attached to the PDF itself (the attachments pane of the PDF reader), read back from the folders in Settings, once each however many mailpieces share them. A file that is gone, or would take the total past 40 MB (one file may not be over 20 MB), is named on the page and left out; the report is still made.
 - **Privacy.** Only the batch's own files are attached, so a report shows nothing of other customers' batches. The report's panel has *Attach the postal docket*, on to start with, to leave the attachments out; the page still says when the mailpiece was posted and names the files.
+
+## Spoils and the docket
+
+Spoilt mailpieces are deducted from the batch's docket and data files, and added back on the day their spoils run is scanned. See "Docketing spoils" in `mrdf-readback.md`.
