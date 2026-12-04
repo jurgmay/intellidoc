@@ -1,4 +1,5 @@
 import type sql from 'mssql';
+import { completeFinishedRuns } from './complete.js';
 import { loadBluecrestFolders, readBluecrestFolders } from './folders.js';
 
 type Log = (level: 'info' | 'warn' | 'error', message: string) => void;
@@ -30,6 +31,9 @@ export class MrdfPoller {
           } catch (e) { this.log('error', `Spoils for batch ${x.batchCode} failed: ${(e as Error).message}. Run: npm run spoils -- ${x.batchCode} <outDir>`); }
         }
       }
+      const done = await completeFinishedRuns(this.pool, folders);
+      for (const c of done.completed) this.log('info', `Batch ${c.batchCode}: the inserter finished the run${c.enclosedAt ? ', recorded as enclosed' : ''}${c.archived.length ? `; archived ${c.archived.join(', ')}` : ''}.`);
+      r.problems.push(...done.problems);
       const problems = r.problems.join('\n');
       if (problems !== this.lastProblems) { this.lastProblems = problems; for (const p of r.problems) this.log('warn', `MRDF read-back: ${p}`); }
     } catch (e) { this.log('error', `MRDF read-back failed: ${(e as Error).message}`); } finally { this.running = false; }

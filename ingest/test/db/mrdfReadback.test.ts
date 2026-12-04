@@ -46,7 +46,7 @@ describe.skipIf(!hasDb)('MRDF read-back (migration 0016)', { timeout: 120_000 },
 
   it('reads the folders set in Settings', async () => {
     const f = await loadBluecrestFolders(pool);
-    expect(f).toEqual({ lock: join(dir, 'lock'), output: join(dir, 'output'), select: join(dir, 'select') });
+    expect(f).toEqual({ lock: join(dir, 'lock'), output: join(dir, 'output'), select: join(dir, 'select'), input: '', archiveName: '' });
   });
 
   it('notes a Lock file, then drops the note when the inserter removes it', async () => {

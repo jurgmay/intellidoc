@@ -18,6 +18,16 @@ Records begin with the job ID (the batch code, 10), the piece ID (the sequence n
 * A record whose sequence number is not a mailpiece of the batch is stored without a mailpiece; a file for a code that is not a batch, a short line or a missing folder is reported in the log.
 * The note for a Lock file is dropped when the inserter removes the file.
 
+## A finished run
+
+A Select file of size 0 means the inserter has finished the run. The watcher then (`ingest/src/mrdf/complete.ts`, the same as FileMaker did):
+
+* records the batch as **Enclosed**, dated by when the Select file was written (a batch that is already Enclosed or Docketed gets no second event);
+* moves the batch's Input (`.txt`), Output, Select and Lock files into the archive folder (the "Archive name" setting) inside each of the four folders;
+* waits, without doing anything, while the Output file is in its folder but has not been read yet, so nothing is archived before its records are stored.
+
+If the archive name is not set the batch is still recorded as Enclosed, the files are left where they are, and the log says so. A batch whose Select file lists spoils is not marked Enclosed by this: that happens when the Select file is empty.
+
 ## Spoils runs
 
 When a Select file lists spoilt mailpieces, a spoils run is made for the batch (`ingest/src/spoils/run.ts`):
@@ -30,6 +40,5 @@ When a Select file lists spoilt mailpieces, a spoils run is made for the batch (
 
 ## Still to do
 
-* An empty Select file means the run is complete: FileMaker then marked the batch Enclosed (dated by the Select file) and moved the Input, Output, Select and Lock files into the archive folder named in Settings.
 * Taking spoilt mailpieces off the batch when it is docketed, linking reprints scanned the same day back to the batch, and a new docket sheet for the complete batch.
 * A screen for the operator: the batch's inserter status, its spoils runs, and a button to make a run.
