@@ -1720,3 +1720,63 @@ GO
 ALTER TABLE intellidoc.settings ADD dockets_tracked_folder  NVARCHAR(500) NOT NULL CONSTRAINT df_settings_dockets_tracked  DEFAULT (N'');
 ALTER TABLE intellidoc.settings ADD dockets_recorded_folder NVARCHAR(500) NOT NULL CONSTRAINT df_settings_dockets_recorded DEFAULT (N'');
 GO
+
+/* ===========================================================================
+   28. MRDF READ-BACK (migration 0016)
+   =========================================================================== */
+CREATE TABLE intellidoc.mrdf_file (
+    mrdf_file_id  BIGINT IDENTITY(1, 1) NOT NULL CONSTRAINT pk_mrdf_file PRIMARY KEY,
+    batch_id      BIGINT        NOT NULL CONSTRAINT fk_mrdf_file_batch REFERENCES intellidoc.batch (batch_id),
+    kind          NVARCHAR(10)  NOT NULL,
+    file_name     NVARCHAR(260) NOT NULL,
+    file_modified DATETIME2(0)  NULL,          -- when the file was last written (UTC)
+    record_count  INT           NOT NULL CONSTRAINT df_mrdf_file_count DEFAULT (0),
+    read_at       DATETIME2(0)  NOT NULL CONSTRAINT df_mrdf_file_read DEFAULT (SYSUTCDATETIME()),
+    CONSTRAINT uq_mrdf_file UNIQUE (batch_id, kind),
+    CONSTRAINT ck_mrdf_file_kind CHECK (kind IN (N'Lock', N'Output', N'Select'))
+);
+GO
+CREATE TABLE intellidoc.mrdf_output_record (
+    mrdf_output_record_id BIGINT IDENTITY(1, 1) NOT NULL CONSTRAINT pk_mrdf_output_record PRIMARY KEY,
+    mrdf_file_id          BIGINT        NOT NULL CONSTRAINT fk_mrdf_out_file REFERENCES intellidoc.mrdf_file (mrdf_file_id) ON DELETE CASCADE,
+    batch_id              BIGINT        NOT NULL CONSTRAINT fk_mrdf_out_batch REFERENCES intellidoc.batch (batch_id),
+    mailpiece_id          BIGINT        NULL CONSTRAINT fk_mrdf_out_mailpiece REFERENCES intellidoc.mailpiece (mailpiece_id),
+    sequence_number       INT           NOT NULL,    -- PieceID
+    account_identifier    NVARCHAR(20)  NOT NULL,
+    machine_id            NVARCHAR(10)  NOT NULL,
+    operator_id           NVARCHAR(10)  NOT NULL,
+    mailpiece_status      NVARCHAR(10)  NOT NULL,    -- Good | Bad
+    disposition           NVARCHAR(1)   NOT NULL,
+    disposition_text      NVARCHAR(25)  NOT NULL,
+    cause_bin             NVARCHAR(4)   NOT NULL,
+    cause_bin_text        NVARCHAR(20)  NOT NULL,
+    status_source         NVARCHAR(25)  NOT NULL,
+    exit_location         NVARCHAR(25)  NOT NULL,
+    inserted_at           DATETIME2(0)  NULL,        -- as the inserter wrote it (local time, no zone)
+    mode                  NVARCHAR(20)  NOT NULL,
+    CONSTRAINT uq_mrdf_out_piece UNIQUE (mrdf_file_id, sequence_number)
+);
+GO
+CREATE INDEX ix_mrdf_out_batch ON intellidoc.mrdf_output_record (batch_id, sequence_number);
+CREATE INDEX ix_mrdf_out_mailpiece ON intellidoc.mrdf_output_record (mailpiece_id) WHERE mailpiece_id IS NOT NULL;
+GO
+CREATE TABLE intellidoc.mrdf_select_record (
+    mrdf_select_record_id BIGINT IDENTITY(1, 1) NOT NULL CONSTRAINT pk_mrdf_select_record PRIMARY KEY,
+    mrdf_file_id          BIGINT        NOT NULL CONSTRAINT fk_mrdf_sel_file REFERENCES intellidoc.mrdf_file (mrdf_file_id) ON DELETE CASCADE,
+    batch_id              BIGINT        NOT NULL CONSTRAINT fk_mrdf_sel_batch REFERENCES intellidoc.batch (batch_id),
+    mailpiece_id          BIGINT        NULL CONSTRAINT fk_mrdf_sel_mailpiece REFERENCES intellidoc.mailpiece (mailpiece_id),
+    sequence_number       INT           NOT NULL,    -- PieceID
+    account_identifier    NVARCHAR(20)  NOT NULL,
+    mailpiece_status      NVARCHAR(10)  NOT NULL,
+    disposition           NVARCHAR(1)   NOT NULL,
+    disposition_text      NVARCHAR(25)  NOT NULL,
+    cause_bin             NVARCHAR(4)   NOT NULL,
+    cause_bin_text        NVARCHAR(20)  NOT NULL,
+    reprint_index         NVARCHAR(20)  NOT NULL,
+    mrdf_name             NVARCHAR(15)  NOT NULL,
+    CONSTRAINT uq_mrdf_sel_piece UNIQUE (mrdf_file_id, sequence_number)
+);
+GO
+CREATE INDEX ix_mrdf_sel_batch ON intellidoc.mrdf_select_record (batch_id, sequence_number);
+CREATE INDEX ix_mrdf_sel_mailpiece ON intellidoc.mrdf_select_record (mailpiece_id) WHERE mailpiece_id IS NOT NULL;
+GO
