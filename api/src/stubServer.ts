@@ -6,6 +6,7 @@ import { MemoryJobComposer, MemoryJobStore } from './jobs/memoryStore.js';
 import { MemoryReportStore } from './reports/memoryStore.js';
 import { MemoryRecipientStore } from './recipients/memoryStore.js';
 import { MemoryBatchStore, type MemoryBatch } from './batches/memoryStore.js';
+import { MemoryDocketStore } from './dockets/memoryStore.js';
 import { MemoryAuditStore } from './audit/memoryStore.js';
 import { MemoryCostingStore } from './costing/memoryStore.js';
 import { MemoryRepriceStore } from './reprice/memoryStore.js';
@@ -149,8 +150,12 @@ inbox.items = [
   { stem: 'ODEVO_small', xmlName: 'ODEVO_small.xml', xmlBytes: 14_000, pdfName: 'ODEVO_small.pdf', pdfBytes: 12_000_000, modifiedAt: ago(20) },
   { stem: 'HIGHLINE_big', xmlName: 'HIGHLINE_big.xml', xmlBytes: 9_400_000, pdfName: null, pdfBytes: null, modifiedAt: ago(45) },
 ];
+const dockets = new MemoryDocketStore();
+const dk = (batchCode: number, over: Partial<MemoryDocketStore['batches'][number]> = {}): MemoryDocketStore['batches'][number] => ({ batchId: batchCode, batchCode, status: 'Enclosed', customer: 'Acme Ltd', job: `job-${batchCode}`,
+  service: 'Royal Mail 2nd Class (Letter)', mailingDate: '2026-12-04', mailpieces: 120, docketedAt: null, jobStatus: 'Received', pdfError: null, ...over });
+dockets.batches = [dk(7250), dk(7251, { status: 'Printed', customer: 'Odevo' }), dk(7252, { status: 'Docketed', docketedAt: '2026-12-03T15:40:00' }), dk(7253, { jobStatus: 'Awaiting PDF' }), dk(7254, { mailingDate: '2026-12-07', service: 'Royal Mail 1st Class (Large Letter)' })];
 const composer = new MemoryJobComposer();
 composer.result = [{ batchCode: 7031, files: ['7031_1.pdf'], mrdfFile: null, skipped: null }, { batchCode: 7032, files: ['7032_1.pdf'], mrdfFile: null, skipped: null }];
-const app = await buildApp({ auth: authFromEnv({ AUTH_MODE: 'off' }), settings: store, hpod: new HpodSessions(store, { fetch: fakeHpodFetch() }), customers, costing, postal, reference: new MemoryReferenceStore(), reprice, recipients, batches, audit, reports, jobs: { store: jobs, composer }, activity: { store: activityStore, inbox }, webDir: fileURLToPath(new URL('../../web/dist', import.meta.url)) });
+const app = await buildApp({ auth: authFromEnv({ AUTH_MODE: 'off' }), settings: store, hpod: new HpodSessions(store, { fetch: fakeHpodFetch() }), customers, costing, postal, reference: new MemoryReferenceStore(), reprice, recipients, batches, dockets, audit, reports, jobs: { store: jobs, composer }, activity: { store: activityStore, inbox }, webDir: fileURLToPath(new URL('../../web/dist', import.meta.url)) });
 await app.listen({ port: Number(process.env['API_PORT'] ?? 3001), host: '127.0.0.1' });
 console.log('Stub API (no database) on http://127.0.0.1:3001');

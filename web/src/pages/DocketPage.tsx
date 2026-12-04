@@ -1,0 +1,89 @@
+import { useEffect, useRef, useState } from 'react';
+import { Alert, Badge, Button, Group, Loader, Paper, Stack, Table, Text, TextInput, Title } from '@mantine/core';
+import { IconAlertCircle, IconCheck, IconTrash } from '@tabler/icons-react';
+import { confirmDocketed, lookupBatches, type DocketBatch, type DocketOutcome } from '../api/dockets';
+import { ukDate } from '../dates';
+
+/** Docketing: scan the batch code from each run sheet (or type it), check the list, and confirm. Confirming marks every batch that can be docketed as Docketed. */
+export function DocketPage() {
+  const [rows, setRows] = useState<DocketBatch[]>([]);
+  const [code, setCode] = useState('');
+  const [note, setNote] = useState<{ kind: 'error' | 'info'; text: string } | null>(null);
+  const [outcome, setOutcome] = useState<DocketOutcome | null>(null);
+  const [busy, setBusy] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => { input.current?.focus(); }, []);
+
+  const ready = rows.filter((r) => r.canDocket);
+  async function add() {
+    const text = code.trim();
+    if (!text) return;
+    setCode(''); setOutcome(null);
+    if (!/^\d{1,15}$/.test(text) || Number(text) < 1) { setNote({ kind: 'error', text: `"${text}" is not a batch code. A batch code is a whole number.` }); input.current?.focus(); return; }
+    const n = Number(text);
+    if (rows.some((r) => r.batchCode === n)) { setNote({ kind: 'info', text: `Batch ${n} is already in the list.` }); input.current?.focus(); return; }
+    setBusy(true);
+    try {
+      const r = await lookupBatches([n]);
+      if (r.batches[0]) { setRows((cur) => [r.batches[0]!, ...cur]); setNote(null); } else setNote({ kind: 'error', text: `No batch has the code ${n}.` });
+    } catch (e) { setNote({ kind: 'error', text: (e as Error).message }); }
+    setBusy(false); input.current?.focus();
+  }
+  async function confirm() {
+    setBusy(true); setNote(null);
+    try {
+      const r = await confirmDocketed(ready.map((x) => x.batchCode));
+      setOutcome(r);
+      const refused = new Map(r.refused.map((x) => [x.code, x.reason]));
+      // what was docketed leaves the list; anything refused stays, with the reason it was given
+      setRows((cur) => cur.filter((x) => !r.docketed.includes(x.batchCode)).map((x) => (refused.has(x.batchCode) ? { ...x, canDocket: false, reason: refused.get(x.batchCode)!, warning: null } : x)));
+    } catch (e) { setNote({ kind: 'error', text: (e as Error).message }); }
+    setBusy(false); input.current?.focus();
+  }
+
+  return (
+    <Stack gap="md">
+      <Title order={2} c="brand.6">Docketing</Title>
+      <Text size="sm" c="dimmed">Scan the batch code from each run sheet as the batches go to the carrier, or type it and press Enter. Confirming marks the batches in the list as docketed, which is when they count as posted. A batch cannot be docketed twice, after it was cancelled, or before the PDF of its job has arrived.</Text>
+      <Paper withBorder p="md">
+        <Group align="flex-end">
+          <TextInput ref={input} label="Batch code" placeholder="Scan or type" value={code} onChange={(e) => setCode(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') void add(); }} w={260} />
+          <Button onClick={() => void add()} disabled={busy || !code.trim()}>Add</Button>
+          {busy && <Loader size="sm" />}
+        </Group>
+      </Paper>
+      {note && <Alert color={note.kind === 'error' ? 'red' : 'blue'} icon={<IconAlertCircle size={16} />}>{note.text}</Alert>}
+      {outcome && (
+        <Alert color={outcome.refused.length ? 'yellow' : 'green'} icon={<IconCheck size={16} />} title={`Docketed ${outcome.docketed.length} ${outcome.docketed.length === 1 ? 'batch' : 'batches'}`}>
+          {outcome.docketed.length > 0 && <Text size="sm">{outcome.docketed.join(', ')}</Text>}
+          {outcome.refused.map((x) => <Text size="sm" key={x.code}>Batch {x.code} was not docketed: {x.reason}</Text>)}
+        </Alert>
+      )}
+      <Paper withBorder p="md">
+        <Group justify="space-between" mb="sm">
+          <Text fw={600}>{rows.length === 0 ? 'No batches in the list' : `${rows.length} ${rows.length === 1 ? 'batch' : 'batches'} in the list, ${ready.length} can be docketed`}</Text>
+          <Group>
+            <Button variant="subtle" color="gray" onClick={() => { setRows([]); setOutcome(null); setNote(null); input.current?.focus(); }} disabled={rows.length === 0 || busy}>Clear list</Button>
+            <Button onClick={() => void confirm()} disabled={ready.length === 0 || busy}>{`Docket ${ready.length} ${ready.length === 1 ? 'batch' : 'batches'}`}</Button>
+          </Group>
+        </Group>
+        {rows.length > 0 && (
+          <Table withTableBorder striped verticalSpacing="xs">
+            <Table.Thead><Table.Tr><Table.Th>Batch</Table.Th><Table.Th>Customer</Table.Th><Table.Th>Job</Table.Th><Table.Th>Service</Table.Th><Table.Th>Mailing date</Table.Th><Table.Th ta="right">Mailpieces</Table.Th><Table.Th>Status</Table.Th><Table.Th>Check</Table.Th><Table.Th /></Table.Tr></Table.Thead>
+            <Table.Tbody>
+              {rows.map((r) => (
+                <Table.Tr key={r.batchCode}>
+                  <Table.Td>{r.batchCode}</Table.Td><Table.Td>{r.customer}</Table.Td><Table.Td>{r.job}</Table.Td><Table.Td>{r.service}</Table.Td><Table.Td>{ukDate(r.mailingDate)}</Table.Td>
+                  <Table.Td ta="right">{r.mailpieces}</Table.Td>
+                  <Table.Td><Badge variant="light" color={r.status === 'Docketed' ? 'green' : r.status === 'Cancelled' ? 'gray' : 'blue'}>{r.status}</Badge></Table.Td>
+                  <Table.Td>{r.canDocket ? (r.warning ? <Text size="sm" c="orange.8">{r.warning}</Text> : <Text size="sm" c="green.8">Ready</Text>) : <Text size="sm" c="red.8">{r.reason}</Text>}</Table.Td>
+                  <Table.Td><Button size="xs" variant="subtle" color="red" aria-label={`Remove batch ${r.batchCode}`} leftSection={<IconTrash size={14} />} onClick={() => setRows((cur) => cur.filter((x) => x.batchCode !== r.batchCode))}>Remove</Button></Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+        )}
+      </Paper>
+    </Stack>
+  );
+}
