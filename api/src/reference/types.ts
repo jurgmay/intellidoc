@@ -45,9 +45,16 @@ export interface ReferenceStore {
   /** Normalises the text and adds it; returns what was stored. */
   addAnonymous(text: string, by: string): Promise<string>;
   deleteAnonymous(normalised: string, by: string): Promise<void>;
+  /** The days no mail is posted besides weekends, oldest first. */
+  bankHolidays(): Promise<BankHolidayView[]>;
+  addBankHoliday(input: BankHolidayInput, by: string): Promise<BankHolidayView>;
+  deleteBankHoliday(date: string, by: string): Promise<void>;
   insertSizes(): Promise<InsertSizeView[]>;
   addInsertSize(name: string, by: string): Promise<InsertSizeView>;
   updateInsertSize(id: number, input: InsertSizeInput, by: string): Promise<void>;
   deleteInsertSize(id: number, by: string): Promise<void>;
   history(limit: number): Promise<HistoryEntry[]>;
 }
+
+export interface BankHolidayView { date: string; name: string }
+export type BankHolidayInput = BankHolidayView;

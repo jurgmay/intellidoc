@@ -101,13 +101,13 @@ audit.scopeList = recipients.scopeList;
 audit.rows = recipients.recipients.map((r) => ({
   mailpieceId: r.mailpieceId, ancestors: r.ancestors, addressLines: r.addressLines, postcode: r.postcode, isCancelled: r.isCancelled, producedAt: `${r.releaseDate.slice(0, 10)}T09:40:00Z`,
   job: { jobId: 1, name: r.job, xmlFile: `${r.job}.xml`, pdfFile: `${r.job}.pdf`, receivedAt: `${r.releaseDate.slice(0, 10)}T09:30:00Z`, pdfReceivedAt: `${r.releaseDate.slice(0, 10)}T09:31:00Z` },
-  batch: r.batchCode === null ? null : { batchCode: r.batchCode, status: 'Despatched', createdAt: `${r.releaseDate.slice(0, 10)}T09:45:00Z`, department: 'Machine enclosing', sequenceNumber: r.sequenceNumber, files: [{ segment: 1, fileName: `${r.batchCode}.pdf`, createdAt: `${r.releaseDate.slice(0, 10)}T09:46:00Z` }],
-    events: ['Created', 'Printed', 'Enclosed', 'Despatched'].map((type, i) => ({ type, at: `${r.releaseDate.slice(0, 10)}T${String(9 + i * 2).padStart(2, '0')}:45:00Z`, by: i ? 'production' : null, note: null })) },
+  batch: r.batchCode === null ? null : { batchCode: r.batchCode, status: 'Docketed', createdAt: `${r.releaseDate.slice(0, 10)}T09:45:00Z`, department: 'Machine enclosing', sequenceNumber: r.sequenceNumber, files: [{ segment: 1, fileName: `${r.batchCode}.pdf`, createdAt: `${r.releaseDate.slice(0, 10)}T09:46:00Z` }],
+    events: ['Created', 'Printed', 'Enclosed', 'Docketed'].map((type, i) => ({ type, at: `${r.releaseDate.slice(0, 10)}T${String(9 + i * 2).padStart(2, '0')}:45:00Z`, by: i ? 'production' : null, note: null })) },
   service: { provider: 'Royal Mail', name: '2nd Class', format: 'Letter', tracked: false }, envelope: 'C5', weightG: 22, pageCount: r.packs.reduce((n, k) => n + k.pageCount, 0), sheetCount: 2,
   submittedBy: { path: r.accountPath, code: r.accountCode }, brand: r.brand,
   packs: r.packs.map((k) => ({ ...k, receivedAt: `${r.releaseDate.slice(0, 10)}T09:30:00Z`, ownerAccount: r.accountCode, ownerUser: 'uploader@example.com' })),
 }));
-batches.batches = [batch(7250, {}), batch(7251, { createdAt: '2026-11-19T10:02:00', status: 'Created', department: 'Hand enclosing' }), batch(7252, { createdAt: '2026-11-20T08:20:00', status: 'Despatched' })];
+batches.batches = [batch(7250, {}), batch(7251, { createdAt: '2026-11-19T10:02:00', status: 'Created', department: 'Hand enclosing' }), batch(7252, { createdAt: '2026-11-20T08:20:00', status: 'Docketed' })];
 const reports = new MemoryReportStore();
 reports.accounts = [{ id: 101, code: 'ACME', name: 'Acme Energy Ltd' }, { id: 106, code: 'ODEVO', name: 'Odevo' }];
 const usageDays = Array.from({ length: 21 }, (_, i) => new Date(Date.UTC(2026, 10, 1 + i)).toISOString().slice(0, 10)).filter((d) => ![6, 7, 13, 14, 20, 21].includes(Number(d.slice(8))));

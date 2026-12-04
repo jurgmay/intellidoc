@@ -2,7 +2,7 @@ import { ConflictError, NotFoundError } from '../errors.js';
 import { MemoryVersions, parseRowVersion } from '../db/rowVersion.js';
 import * as D from './describe.js';
 import { checkFormatLimits, paperInUse } from './rules.js';
-import type { InsertSizeInput, InsertSizeView, FormatInput, FormatView, HistoryEntry, PaperInput, PaperView, ReferenceStore } from './types.js';
+import type { BankHolidayInput, BankHolidayView, InsertSizeInput, InsertSizeView, FormatInput, FormatView, HistoryEntry, PaperInput, PaperView, ReferenceStore } from './types.js';
 
 /** In-memory store for tests and the stub server. */
 export class MemoryReferenceStore implements ReferenceStore {
@@ -17,6 +17,7 @@ export class MemoryReferenceStore implements ReferenceStore {
   ];
   names = ['THEOCCUPIER', 'THERESIDENT'];
   sizeRows: Omit<InsertSizeView, 'rowVersion'>[] = [{ id: 1, name: 'A4', widthMm: 210, heightMm: 297, usedBy: 2 }, { id: 2, name: 'DL', widthMm: null, heightMm: null, usedBy: 0 }];
+  holidays: BankHolidayView[] = [{ date: '2026-12-25', name: 'Christmas Day' }, { date: '2026-12-28', name: 'Boxing Day (substitute day)' }];
   log: HistoryEntry[] = [];
   private next = 1;
   now = (): string => new Date().toISOString();
@@ -72,6 +73,16 @@ export class MemoryReferenceStore implements ReferenceStore {
   async deleteAnonymous(text: string, by: string): Promise<void> {
     if (!this.names.includes(text)) throw new NotFoundError('Not on the list');
     this.names = this.names.filter((n) => n !== text); this.note(by, D.describeAnonymousDeleted(text));
+  }
+  async bankHolidays(): Promise<BankHolidayView[]> { return [...this.holidays].sort((a, b) => a.date.localeCompare(b.date)); }
+  async addBankHoliday(input: BankHolidayInput, by: string): Promise<BankHolidayView> {
+    if (this.holidays.some((h) => h.date === input.date)) throw new ConflictError(`${input.date} is already on the list.`);
+    this.holidays.push({ ...input }); this.note(by, D.describeBankHolidayAdded(input.date, input.name)); return { ...input };
+  }
+  async deleteBankHoliday(date: string, by: string): Promise<void> {
+    const h = this.holidays.find((x) => x.date === date);
+    if (!h) throw new NotFoundError('Not on the list');
+    this.holidays = this.holidays.filter((x) => x !== h); this.note(by, D.describeBankHolidayDeleted(date, h.name));
   }
   async history(limit: number): Promise<HistoryEntry[]> { return [...this.log].reverse().slice(0, limit); }
 }

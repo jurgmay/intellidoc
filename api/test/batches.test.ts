@@ -24,7 +24,7 @@ beforeEach(async () => {
   store.scopeList = [{ id: 1, label: 'Parent', isCustomer: true }, { id: 2, label: 'Parent > Child', isCustomer: false }, { id: 3, label: 'Other', isCustomer: true }];
   store.batches = [
     batch(100, [1, 2], { createdAt: '2026-11-10T09:00:00' }),
-    batch(101, [1], { createdAt: '2026-11-12T09:00:00', status: 'Despatched', job: 'Renewals' }),
+    batch(101, [1], { createdAt: '2026-11-12T09:00:00', status: 'Docketed', job: 'Renewals' }),
     batch(102, [1, 2], { createdAt: '2026-11-12T11:00:00', mailpieces: 1, mailpiecesInBatch: 2 }),
     batch(200, [3], { createdAt: '2026-11-13T09:00:00' }),
   ];
@@ -51,7 +51,7 @@ describe('batch search', () => {
   });
   it('filters by code, status, job and the day created', async () => {
     expect(await codes('accountId=1&code=101')).toEqual([101]);
-    expect(await codes('accountId=1&status=Despatched')).toEqual([101]);
+    expect(await codes('accountId=1&status=Docketed')).toEqual([101]);
     expect(await codes('accountId=1&job=renew')).toEqual([101]);
     expect(await codes('accountId=1&from=2026-11-12')).toEqual([102, 101]);
     expect(await codes('accountId=1&to=2026-11-11')).toEqual([100]);

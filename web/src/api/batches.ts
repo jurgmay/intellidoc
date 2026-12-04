@@ -1,6 +1,6 @@
 import { api } from './client';
 
-export const BATCH_STATUSES = ['Created', 'Printed', 'Enclosed', 'Despatched', 'Cancelled'] as const;
+export const BATCH_STATUSES = ['Created', 'Printed', 'Enclosed', 'Docketed', 'Cancelled'] as const;
 export interface BatchRow {
   batchId: number; batchCode: number; status: string; job: string; createdAt: string; department: string; service: string; envelope: string; brand: string | null;
   invoicingCode: string; invoicingName: string; mailpieces: number; mailpiecesInBatch: number; cancelled: number; packs: number; pages: number; sheets: number; priceSell: number; unpriced: number;

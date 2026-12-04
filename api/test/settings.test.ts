@@ -188,7 +188,7 @@ describe('MRDF OCR code rotation', () => {
 
 describe('network settings', () => {
   const NET = ['networkUsername', 'networkPassword', 'workflowNetworkPath', 'workflowSharedFolder', 'folderIn', 'folderOut', 'folderHold', 'folderPrintFiles', 'folderProcessed',
-    'bluecrestNetworkPath', 'bluecrestInputFolder', 'bluecrestOutputFolder', 'bluecrestLockFolder', 'bluecrestSelectFolder', 'bluecrestArchiveName', 'docketsFolder', 'docketsSignedForFolder'];
+    'bluecrestNetworkPath', 'bluecrestInputFolder', 'bluecrestOutputFolder', 'bluecrestLockFolder', 'bluecrestSelectFolder', 'bluecrestArchiveName', 'docketsFolder', 'docketsSignedForFolder', 'docketsRecipients'];
   const get = async () => (await app.inject({ url: '/api/settings' })).json();
   const setting = async (key: string) => (await get()).settings.find((s: { key: string }) => s.key === key);
 
@@ -200,9 +200,9 @@ describe('network settings', () => {
       ['Workflow server', 'Network path'], ['Workflow server', 'Shared folder'],
       ['IntelliDoc folders', "'In' folder"], ['IntelliDoc folders', "'Out' folder"], ['IntelliDoc folders', "'Hold' folder"], ['IntelliDoc folders', 'Print files folder'], ['IntelliDoc folders', 'Processed files folder'],
       ['Bluecrest File-Based folders', 'Network path'], ['Bluecrest File-Based folders', "'Input' folder"], ['Bluecrest File-Based folders', "'Output' folder"], ['Bluecrest File-Based folders', "'Lock' folder"], ['Bluecrest File-Based folders', "'Select' folder"], ['Bluecrest File-Based folders', 'Archive name'],
-      ['Postal docketing', 'Postal dockets folder'], ['Postal docketing', "'Signed for' data folder"],
+      ['Postal docketing', 'Postal dockets folder'], ['Postal docketing', "'Signed for' data folder"], ['Postal docketing', 'Docket e-mail recipients (production admin)'],
     ]);
-    expect(net.filter((s) => s.type !== 'secret').every((s) => s.type === 'text')).toBe(true);
+    expect(net.filter((s) => s.type !== 'secret' && s.key !== 'docketsRecipients').every((s) => s.type === 'text')).toBe(true);
     for (const k of NET) expect(store.values[k]).toBe('');
   });
   it('saves a path trimmed, and names the two Network path fields apart in the change log', async () => {

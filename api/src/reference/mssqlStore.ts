@@ -4,7 +4,7 @@ import { transactionAs } from '../db/transaction.js';
 import { ConflictError, NotFoundError } from '../errors.js';
 import * as D from './describe.js';
 import { checkFormatLimits, paperInUse } from './rules.js';
-import type { InsertSizeInput, InsertSizeView, FormatInput, FormatView, HistoryEntry, PaperInput, PaperView, ReferenceStore } from './types.js';
+import type { BankHolidayInput, BankHolidayView, InsertSizeInput, InsertSizeView, FormatInput, FormatView, HistoryEntry, PaperInput, PaperView, ReferenceStore } from './types.js';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type R = Record<string, any>;
@@ -87,6 +87,27 @@ export class MssqlReferenceStore implements ReferenceStore {
       const r = await new sql.Request(t).input('n', sql.NVarChar(200), text).query('DELETE FROM intellidoc.anonymous_addressee WHERE normalised_text = @n');
       if (!r.rowsAffected[0]) throw new NotFoundError('Not on the list');
       await this.audit(t, by, D.describeAnonymousDeleted(text));
+    });
+  }
+
+  async bankHolidays(): Promise<BankHolidayView[]> {
+    return ((await this.pool.request().query(`SELECT CONVERT(CHAR(10), holiday_date, 23) AS d, name FROM intellidoc.bank_holiday ORDER BY holiday_date`)).recordset as R[]).map((r) => ({ date: r.d as string, name: r.name as string }));
+  }
+  async addBankHoliday(input: BankHolidayInput, by: string): Promise<BankHolidayView> {
+    await this.tx(by, async (t) => {
+      const have = (await new sql.Request(t).input('d', sql.VarChar(10), input.date).query('SELECT 1 AS x FROM intellidoc.bank_holiday WHERE holiday_date = CONVERT(DATE, @d, 23)')).recordset.length;
+      if (have) throw new ConflictError(`${input.date} is already on the list.`);
+      await new sql.Request(t).input('d', sql.VarChar(10), input.date).input('n', sql.NVarChar(100), input.name).query('INSERT INTO intellidoc.bank_holiday (holiday_date, name) VALUES (CONVERT(DATE, @d, 23), @n)');
+      await this.audit(t, by, D.describeBankHolidayAdded(input.date, input.name));
+    });
+    return { ...input };
+  }
+  async deleteBankHoliday(date: string, by: string): Promise<void> {
+    await this.tx(by, async (t) => {
+      const was = (await new sql.Request(t).input('d', sql.VarChar(10), date).query(`SELECT name FROM intellidoc.bank_holiday WHERE holiday_date = CONVERT(DATE, @d, 23)`)).recordset[0] as R | undefined;
+      if (!was) throw new NotFoundError('Not on the list');
+      await new sql.Request(t).input('d', sql.VarChar(10), date).query('DELETE FROM intellidoc.bank_holiday WHERE holiday_date = CONVERT(DATE, @d, 23)');
+      await this.audit(t, by, D.describeBankHolidayDeleted(date, was.name as string));
     });
   }
 

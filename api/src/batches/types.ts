@@ -1,4 +1,4 @@
-export const BATCH_STATUSES = ['Created', 'Printed', 'Enclosed', 'Despatched', 'Cancelled'] as const;
+export const BATCH_STATUSES = ['Created', 'Printed', 'Enclosed', 'Docketed', 'Cancelled'] as const;
 export const DEFAULT_BATCH_LIMIT = 100;
 export const MAX_BATCH_LIMIT = 500;
 

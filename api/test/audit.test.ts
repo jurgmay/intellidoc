@@ -25,8 +25,8 @@ let dir: string; let app: FastifyInstance; let store: MemoryAuditStore;
 const mp = (mailpieceId: number, ancestors: number[], over: Partial<MemoryAudit> = {}): MemoryAudit => ({
   mailpieceId, ancestors, addressLines: ['Mrs Anne Patel', '12 Mill Lane', 'Leeds'], postcode: 'LS1 4AB', isCancelled: false, producedAt: `2026-0${mailpieceId}-10T09:15:30Z`,
   job: { jobId: 9, name: 'job-9', xmlFile: 'job-9.xml', pdfFile: 'job-9.pdf', receivedAt: '2026-01-10T09:00:00Z', pdfReceivedAt: '2026-01-10T09:01:00Z' },
-  batch: { batchCode: 7001, status: 'Despatched', createdAt: '2026-01-10T09:20:00Z', department: 'Machine enclosing', sequenceNumber: 1, files: [{ segment: 1, fileName: '7001.pdf', createdAt: '2026-01-10T09:21:00Z' }],
-    events: [{ type: 'Created', at: '2026-01-10T09:20:00Z', by: null, note: null }, { type: 'Printed', at: '2026-01-10T11:00:00Z', by: 'ops', note: null }, { type: 'Despatched', at: '2026-01-10T15:30:00Z', by: 'ops', note: 'RM collection' }] },
+  batch: { batchCode: 7001, status: 'Docketed', createdAt: '2026-01-10T09:20:00Z', department: 'Machine enclosing', sequenceNumber: 1, files: [{ segment: 1, fileName: '7001.pdf', createdAt: '2026-01-10T09:21:00Z' }],
+    events: [{ type: 'Created', at: '2026-01-10T09:20:00Z', by: null, note: null }, { type: 'Printed', at: '2026-01-10T11:00:00Z', by: 'ops', note: null }, { type: 'Docketed', at: '2026-01-10T15:30:00Z', by: 'ops', note: 'RM collection' }] },
   service: { provider: 'Royal Mail', name: 'Tracked 48', format: 'Letter', tracked: true }, envelope: 'C5', weightG: 24, pageCount: 3, sheetCount: 2, submittedBy: { path: 'Parent > Child', code: 'CHILD' }, brand: 'Home',
   packs: [{ packId: 1, packGuid: 'aaaaaaaa-0000-4000-8000-000000000001', jobGuid: 'bbbbbbbb-0000-4000-8000-000000000001', position: 1, sequence: 1, startPage: 3, pageCount: 2, releaseDate: '2026-01-10T08:00:00Z', receivedAt: '2026-01-10T09:00:00Z', references: { 'Tenant Reference': 'T-1001' }, ownerAccount: 'CHILD', ownerUser: 'jo@child.example' }],
   ...over,

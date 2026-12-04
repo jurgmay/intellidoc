@@ -16,6 +16,11 @@ export const getAnonymous = () => api<{ names: string[] }>('/api/reference/anony
 export const addAnonymous = (text: string) => api<{ text: string }>('/api/reference/anonymous', { method: 'POST', body: { text } });
 export const deleteAnonymous = (text: string) => api<unknown>(`/api/reference/anonymous/${encodeURIComponent(text)}`, { method: 'DELETE' });
 
+export interface BankHoliday { date: string; name: string }
+export const getBankHolidays = () => api<{ holidays: BankHoliday[] }>('/api/reference/bank-holidays');
+export const addBankHoliday = (date: string, name: string) => api<BankHoliday>('/api/reference/bank-holidays', { method: 'POST', body: { date, name } });
+export const deleteBankHoliday = (date: string) => api<unknown>(`/api/reference/bank-holidays/${encodeURIComponent(date)}`, { method: 'DELETE' });
+
 export interface InsertSize { id: number; rowVersion: string; name: string; widthMm: number | null; heightMm: number | null; usedBy: number }
 export const getInsertSizes = () => api<{ sizes: InsertSize[] }>('/api/reference/insert-sizes');
 export const addInsertSize = (name: string) => api<InsertSize>('/api/reference/insert-sizes', { method: 'POST', body: { name } });
