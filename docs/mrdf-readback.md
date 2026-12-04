@@ -18,6 +18,18 @@ Records begin with the job ID (the batch code, 10), the piece ID (the sequence n
 * A record whose sequence number is not a mailpiece of the batch is stored without a mailpiece; a file for a code that is not a batch, a short line or a missing folder is reported in the log.
 * The note for a Lock file is dropped when the inserter removes the file.
 
+## Spoils runs
+
+When a Select file lists spoilt mailpieces, a spoils run is made for the batch (`ingest/src/spoils/run.ts`):
+
+* **One print file of just the spoilt letters.** They keep the batch code and their own sequence numbers, so the control marks and MRDF codes are the same as on the first print. Named `<job number> - IntelliDoc - <customer> - <batch code> - Spoils <n>.pdf`.
+* **A spoils run sheet**: the batch's run sheet counted for the spoilt mailpieces only, headed "SPOILS - REPRINT RUN n", with the sequence numbers in the Comments row (`255, 304`; three or more in a row become a range, `10-12`).
+* No new MRDF file is written; the reprints are not run through the inserter again.
+* The run is recorded in `spoils_run`, `spoils_run_file` and `spoils_run_mailpiece`. A mailpiece is in one run only, so reading the Select file again never reprints it twice. The batch itself is not changed.
+* The watcher makes the run by itself when "Make print files automatically" is on and `COMPOSE_OUT_DIR` is set. Otherwise: `npm run spoils -- <batch code> <outDir> [pdfDir] [--sequences 255,304]` (with `--sequences` it reprints those mailpieces instead, by hand).
+
 ## Still to do
 
-Spoils regeneration (a new PDF of the Select file's letters with the original batch code and a spoils run sheet), taking spoilt mailpieces off the batch when it is docketed, linking reprints scanned the same day back to the batch, and a new docket sheet for the complete batch.
+* An empty Select file means the run is complete: FileMaker then marked the batch Enclosed (dated by the Select file) and moved the Input, Output, Select and Lock files into the archive folder named in Settings.
+* Taking spoilt mailpieces off the batch when it is docketed, linking reprints scanned the same day back to the batch, and a new docket sheet for the complete batch.
+* A screen for the operator: the batch's inserter status, its spoils runs, and a button to make a run.

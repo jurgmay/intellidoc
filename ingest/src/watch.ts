@@ -17,6 +17,8 @@ import { loadReferenceData } from './mssql/reference.js';
 import { purgeRecipientData } from './mssql/recipientPurge.js';
 import { DocketScheduler, sqlSchedulerDeps } from './dockets/auto.js';
 import { MrdfPoller } from './mrdf/poller.js';
+import { makeSpoilsRun } from './spoils/run.js';
+import { loadComposeSettings } from './compose/db.js';
 import { CliPdfInspector, PdfLibInspector, type PdfInspector } from './pdf.js';
 import type { Repository } from './repository.js';
 
@@ -97,7 +99,9 @@ if (!cfg.dryRun && !cfg.once) {
   // The postal dockets (mailing summaries and international dockets) are made once on each working day when Settings says so: see dockets/auto.ts
   const dockets = new DocketScheduler(sqlSchedulerDeps(pool, mailer, log));
   // What the Bluecrest inserter reports back (Lock, Output and Select files): see mrdf/folders.ts
-  const mrdf = new MrdfPoller(pool, log);
+  const mrdf = new MrdfPoller(pool, log, cfg.composeOutDir
+    ? async (batchCode) => ((await loadComposeSettings(pool)).autoCompose ? makeSpoilsRun({ pool, batchCode, pdfDir: cfg.dirs.processed, outDir: cfg.composeOutDir!, grey: new GhostscriptGrey(), by: null }) : { problem: 'print files are not made automatically (Settings); run npm run spoils' })
+    : undefined);
   const tick = (): void => { rollJobNumbers(); void composer?.run(); void dockets.run(); void mrdf.run(); refreshSettings().then(() => (live.xmlFirst ? dog.check() : 0)).catch((e) => log('error', `PDF check failed: ${(e as Error).message}`)); };
   const timer = setInterval(tick, 60_000);
   // Finished Activity rows older than the Settings value are cleared every hour (and at start-up, above)
