@@ -16,27 +16,30 @@ Read from the DDR (scripts `@Create Docketing Reports`, `@Send Docketing Reports
 
 One thing in the FileMaker report looks like a mistake and will not be copied: the totals for the 250, 500 and 750 g bands are only shown when the 100 g total is above 250, 500 and 750.
 
-## Decisions so far
+## Decisions
 
-- Docketed replaces Despatched. Putting a batch on a docket is the despatch. (Answered 4 December.)
+Answered on 4 December.
+
+- Docketed replaces Despatched. Putting a batch on a postal docket is the despatch.
+- The scan marks a batch Docketed. Running a report changes nothing, so it can be run again for any date.
 - A scan screen, as in FileMaker.
-- The mailing summary is an Excel file in a new layout, not the old template.
-- In scope: the mailing summary per provider and service, international dockets, the postal docket in the mailpiece audit report, and the 'Signed for' data file.
+- The mailing summary is an Excel file in a new layout, not the old template, one file per postal provider and service for each posting date, and one e-mail for each of those.
+- Who the docket e-mails go to is a setting (Settings, Network tab, Postal docketing). FileMaker has five groups: Production admin (mailing summaries and international dockets), Run sheets, Sales reports, Production planning (the daily production summary) and System alerts. Production admin is added now as `dockets_recipients`; Run sheets and System alerts already exist as `runSheetRecipients` and `alertRecipients`; the other two come with the features that use them.
+- No mail is posted on bank holidays. They are kept in a table that can be edited in Settings (Bank holidays); England and Wales for 2026 and 2027 are in it to start with.
+- 'Signed for', tracked and recorded services each get their own data file, so a batch's file goes to the folder for its kind.
+- The country code on the address is enough to count international mail per country.
+- In scope: the mailing summary, international dockets, the 'Signed for', tracked and recorded data files, and the postal docket in the mailpiece audit report.
 
-## Proposed build
+## Build
 
-| Step | What |
-|---|---|
-| 3.1 | Migration: the batch status and event type `Despatched` becomes `Docketed` (existing rows and the CHECK constraints), a `mailing_date` on the batch worked out at import, and `docket_file` (provider, service or batch, posting date, kind, file name, created at, created by) so the audit report finds the right file without searching a folder. |
-| 3.2 | API and screen: scan or type batch codes into a list, show what each is (customer, service, mailing date, status), confirm to mark them Docketed. Only batches that are Enclosed and whose job PDF has arrived can be docketed. Already docketed and cancelled batches are refused with the reason. |
-| 3.3 | Mailing summary and international dockets as Excel, made for a posting date from the batches that are docketed that day or are waiting for it, kept in the dockets folder and recorded in `docket_file`. Emailed to the production admin address on weekdays by the watcher, and creatable by hand for any date. |
-| 3.4 | The 'Signed for' data file, made for a batch when it is docketed. |
-| 3.5 | The mailpiece audit report adds the docket for the mailpiece's posting date. |
+| Step | What | State |
+|---|---|---|
+| 3.1 | Migration 0013: Despatched becomes Docketed; `batch.mailing_date`, worked out when the batch is made (same-day service: the day it was made in UK time; otherwise the next working day, skipping weekends and bank holidays); `bank_holiday` with a Settings tab; `docket_file`; the docket recipients setting. | Built, see `db/README.md`. |
+| 3.2 | API and screen: scan or type batch codes into a list, show what each is (customer, service, mailing date, status), confirm to mark them Docketed. Only batches that are Enclosed and whose job PDF has arrived can be docketed. Already docketed and cancelled batches are refused with the reason. | Next. |
+| 3.3 | Mailing summary and international dockets as Excel, made for a posting date from the batches docketed that day, kept in the dockets folder and recorded in `docket_file`. One e-mail for each provider and service, sent by the watcher on working days and made by hand for any date. | Planned. |
+| 3.4 | The signed for, tracked and recorded data files, made when a batch is docketed. | Planned. |
+| 3.5 | The mailpiece audit report adds the docket for the mailpiece's posting date. | Planned. |
 
-## Open questions
+## Still to settle before 3.4
 
-1. Is Docketed set by the scan (the operator confirms what was handed to the carrier), or does the mailing summary mark batches Docketed as FileMaker does? The first is safer: a report can be run twice without changing anything.
-2. Mailing date for "next working day": does it need bank holidays, and where is that calendar kept?
-3. 'Signed for' data file: which batches get one (only signed for, tracked and recorded services, or every batch), who receives it, and are the columns above still what the carrier expects?
-4. Who gets the weekday mailing summary email, and is it one email per provider and service or one with all files?
-5. International dockets: a quantity per country needs the country on each mailpiece. Is the country code on the address enough, as the FileMaker `docketCell` lookup assumes?
+The columns of the data files. FileMaker writes Reference, Address 1 to 6, Postcode, Weight, Format, Service, Signed For, Despatch Date and Email Address. I will use those for all three kinds unless a carrier needs something else.

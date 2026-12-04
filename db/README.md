@@ -86,3 +86,11 @@ Recipient addresses are kept for a set time after the job's export date, then th
 - **By hand:** `npm run db:purge-recipients -- --preview` in `ingest` says how many addresses and lines would go and changes nothing; without `--preview` it does the removal. Lines that have been removed cannot be brought back (except from a backup), so look at the preview before shortening a period.
 - **Not covered here:** print files and the XML and PDF a job came from are outside the database; the workflow software removes them (about 3 months). The packs' best-effort first name and surname and the `match_key` hashes are kept.
 - An address no mailpiece or pack uses counts as due.
+
+## Docketing groundwork (migration 0013, plan 3.1)
+
+- **Docketed replaces Despatched.** `batch.current_status` and `batch_event.event_type` use `Docketed` as the last step; rows that said Despatched are renamed and the production gate (no printing, enclosing or docketing before the job's PDF has arrived) works as before.
+- **`batch.mailing_date`** is the day the batch is posted. `intellidoc.mailing_date(exported_at, same_day)` gives the export day in UK time for a same-day service, otherwise `intellidoc.next_working_day` of it. The import fills it in when it makes a batch; the migration fills it in for batches that exist, from their job's export date.
+- **`intellidoc.bank_holiday`** holds the days that are skipped besides weekends. England and Wales for 2026 and 2027 are in it as a starting point (check them against your carriers' collection days); keep it up to date on the Settings page, Bank holidays. Changing it does not change the mailing date of batches already made.
+- **`intellidoc.docket_file`** has a row for each file docketing makes (mailing summary, international docket, signed for, tracked or recorded data) with its posting date and, where it applies, the provider, service or batch. Nothing writes to it yet.
+- **`settings.dockets_recipients`** is who the docket e-mails go to. Nothing reads it yet.
