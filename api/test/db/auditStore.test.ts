@@ -57,28 +57,26 @@ describe.skipIf(!cs)('MssqlAuditStore', { timeout: 120_000 }, () => {
     await expect(store.details(999999, ids)).rejects.toBeInstanceOf(NotFoundError);
   });
 
-  it('has no docket for a batch that has not been docketed, and the docket files of the UK posting day for one that has', async () => {
+  it('has no docket for a batch that has not been docketed, and the docket files of the batch itself of the UK posting day for one that has', async () => {
     const run = (text: string) => pool.request().query(text);
     const ann = (await store.details(customer, ids)).rows.find((m) => m.addressLines[0] === 'Ann Patel')!;
     expect(ann.docket).toBeNull();
     const batchId = (await run(`SELECT batch_id AS n FROM intellidoc.mailpiece WHERE mailpiece_id = ${ann.mailpieceId}`)).recordset[0].n;
     const svc = (await run(`SELECT b.postal_service_id AS s, ps.postal_provider_id AS p FROM intellidoc.batch b JOIN intellidoc.postal_service ps ON ps.postal_service_id = b.postal_service_id WHERE b.batch_id = ${batchId}`)).recordset[0];
-    const other = (await run(`SELECT TOP 1 postal_service_id AS s FROM intellidoc.postal_service WHERE postal_service_id <> ${svc.s} AND LOWER(name) <> (SELECT LOWER(name) FROM intellidoc.postal_service WHERE postal_service_id = ${svc.s})`)).recordset[0];
     // docketed at 23:30 UTC on 1 July: 00:30 on 2 July in British Summer Time
     await run(`INSERT INTO intellidoc.batch_event (batch_id, event_type, occurred_at, recorded_by) VALUES (${batchId}, N'Docketed', '2026-07-01 23:30:00', N'test')`);
     const file = (kind: string, day: string, name: string, batch: number | null, service: number | null) =>
       run(`INSERT INTO intellidoc.docket_file (kind, posting_date, postal_provider_id, postal_service_id, batch_id, file_name, created_by) VALUES (N'${kind}', '${day}', ${service === null ? 'NULL' : svc.p}, ${service ?? 'NULL'}, ${batch ?? 'NULL'}, N'${name}', N'test')`);
-    await file('MailingSummary', '2026-07-02', 'summary-this-service.xlsx', null, svc.s);
+    await file('MailingSummary', '2026-07-02', 'summary-this-service.xlsx', null, svc.s);                 // the mailing summary lists other customers' batches: never included
     await file('InternationalDocket', '2026-07-02', 'international-this-batch.xlsx', batchId, svc.s);
     await file('SignedForData', '2026-07-02', 'data-this-batch.csv', batchId, svc.s);
     await file('MailingSummary', '2026-07-01', 'summary-wrong-day.xlsx', null, svc.s);                  // the day in UTC, not the UK day
     const anotherBatch = (await run(`SELECT TOP 1 batch_id AS n FROM intellidoc.batch WHERE batch_id <> ${batchId}`)).recordset[0]?.n;
     if (anotherBatch) await file('SignedForData', '2026-07-02', 'data-another-batch.csv', anotherBatch, svc.s);   // a different batch's own file
     await file('SignedForData', '2026-07-02', 'data-no-batch.csv', null, svc.s);                         // a data file with no batch is not this one's
-    if (other) await file('MailingSummary', '2026-07-02', 'summary-other-service.xlsx', null, other.s);  // a different provider and service
     const d = (await store.details(customer, ids)).rows.find((m) => m.mailpieceId === ann.mailpieceId)!.docket;
     expect(d?.postingDate).toBe('2026-07-02');
-    expect(d?.files.map((f) => `${f.kind}:${f.fileName}`).sort()).toEqual(['InternationalDocket:international-this-batch.xlsx', 'MailingSummary:summary-this-service.xlsx', 'SignedForData:data-this-batch.csv']);
+    expect(d?.files.map((f) => `${f.kind}:${f.fileName}`).sort()).toEqual(['InternationalDocket:international-this-batch.xlsx', 'SignedForData:data-this-batch.csv']);
     expect(d?.files[0]?.madeAt).toMatch(/Z$/);
     // a docketed batch with no docket files still says when it was posted
     await run(`DELETE FROM intellidoc.docket_file WHERE file_name LIKE N'%-this-%'`);

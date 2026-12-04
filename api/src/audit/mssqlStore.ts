@@ -82,8 +82,8 @@ export class MssqlAuditStore implements AuditStore {
         const id = Number(f['batch_id']); (files.get(id) ?? files.set(id, []).get(id)!).push({ segment: Number(f['segment_number']), fileName: f['file_name'], createdAt: f['created_at'] });
       }
     }
-    // The docket: the UK day the batch was docketed, and the docket files recorded for that day that cover it. The mailing summary is one file for a provider and service
-    // (docket_file holds the lowest service id of the group), so it is matched by provider and service name; the others are the batch's own.
+    // The docket: the UK day the batch was docketed, and the docket files recorded for that day for the batch itself (its international docket and its data file). The mailing
+    // summary is left out: it lists every customer's batches for that provider and service, so it is not part of one mailpiece's proof of postage.
     const dockets = new Map<number, AuditDocket>();
     if (batchIds.length) {
       const r7 = this.pool.request();
@@ -92,11 +92,7 @@ export class MssqlAuditStore implements AuditStore {
         FROM intellidoc.batch b
         CROSS APPLY (SELECT CAST(CAST(MAX(e.occurred_at) AS DATETIMEOFFSET(0)) AT TIME ZONE 'GMT Standard Time' AS DATE) AS posting_date
                      FROM intellidoc.batch_event e WHERE e.batch_id = b.batch_id AND e.event_type = N'Docketed') l
-        LEFT JOIN intellidoc.postal_service ps ON ps.postal_service_id = b.postal_service_id
-        LEFT JOIN intellidoc.docket_file f ON f.posting_date = l.posting_date
-          AND (f.batch_id = b.batch_id
-               OR (f.kind = N'MailingSummary' AND EXISTS (SELECT 1 FROM intellidoc.postal_service fs
-                   WHERE fs.postal_service_id = f.postal_service_id AND fs.postal_provider_id = ps.postal_provider_id AND LOWER(fs.name) = LOWER(ps.name))))
+        LEFT JOIN intellidoc.docket_file f ON f.posting_date = l.posting_date AND f.batch_id = b.batch_id
         WHERE b.batch_id IN (${inList(r7, 'b', batchIds)}) AND l.posting_date IS NOT NULL
         ORDER BY b.batch_id, f.kind, f.file_name`)).recordset)) {
         const id = Number(d['batch_id']); const entry = dockets.get(id) ?? dockets.set(id, { postingDate: d['posting_date'], files: [] }).get(id)!;

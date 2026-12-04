@@ -9,9 +9,9 @@ export interface AuditPack {
   ownerAccount: string; ownerUser: string;
 }
 
-/** A file of the postal docketing recorded for a batch (docket_file): the mailing summary of its provider and service, its international docket, its data file. */
+/** A file of the postal docketing recorded for a batch (docket_file): its international docket or its data file. */
 export interface AuditDocketFile { kind: string; fileName: string; madeAt: string }
-/** The docket of a mailpiece: the UK day its batch was docketed (posted), YYYY-MM-DD, and the docket files recorded for that day that cover it. */
+/** The docket of a mailpiece: the UK day its batch was docketed (posted), YYYY-MM-DD, and the docket files recorded for that day for its batch. */
 export interface AuditDocket { postingDate: string; files: AuditDocketFile[] }
 
 /** Everything the audit report says about one mailpiece. All the times are UTC (ISO with a Z); the report shows them in UK time. */

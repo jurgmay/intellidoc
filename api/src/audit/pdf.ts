@@ -16,7 +16,7 @@ export type DocketStatus = 'attached' | 'missing' | 'skipped';
 /** The docket files the report carries, by `docketKey`. Null when the report was asked to leave the dockets out. */
 export interface DocketAttachments { status: Map<string, DocketStatus>; files: { name: string; bytes: Uint8Array; kind: string }[] }
 export const docketKey = (kind: string, fileName: string): string => `${kind}/${fileName}`;
-export const DOCKET_KIND_LABEL: Record<string, string> = { MailingSummary: 'Mailing summary', InternationalDocket: 'International docket', SignedForData: 'Signed for data', TrackedData: 'Tracked data', RecordedData: 'Recorded data' };
+export const DOCKET_KIND_LABEL: Record<string, string> = { InternationalDocket: 'International docket', SignedForData: 'Signed for data', TrackedData: 'Tracked data', RecordedData: 'Recorded data' };
 const ukDay = (iso: string): string => iso.split('-').reverse().join('/');
 
 export type Thumb = { kind: 'image'; jpeg: Uint8Array } | { kind: 'missing' } | { kind: 'off' };
@@ -71,7 +71,7 @@ export async function auditPdf(o: { scopeLabel: string; criteria: string; rows: 
   para('Everything here is what IntelliDoc recorded about each mailpiece: when it was received, produced, printed, enclosed and docketed (posted), the letters inside it and who submitted them. All times are UK time (GMT or BST). "Docketed" is the time production recorded the batch as handed to the carrier. For tracked or signed-for services, delivery evidence is held by the carrier, not by IntelliDoc. The page images are taken from the customer\'s PDF while it is still kept (90 days).', 8.5, font, MUTED);
   if (o.dockets && o.dockets.files.length) {
     y -= 4;
-    para(`The postal docket files for the days the batches were posted are attached to this PDF (${o.dockets.files.length} file${o.dockets.files.length === 1 ? '' : 's'}; open the attachments pane of your PDF reader). The mailing summary lists every batch posted with that provider and service on the day, so share this report only with someone who may see that.`, 8.5, font, MUTED);
+    para(`The postal docket files of these batches, for the days they were posted, are attached to this PDF (${o.dockets.files.length} file${o.dockets.files.length === 1 ? '' : 's'}; open the attachments pane of your PDF reader).`, 8.5, font, MUTED);
   }
 
   // One page for each mailpiece
