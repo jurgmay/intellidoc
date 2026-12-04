@@ -156,7 +156,8 @@ const docketMaker = new MemoryDocketMaker();
 docketMaker.outcome = { groups: [
   { provider: 'Royal Mail', service: '2nd Class', batches: 3, mailpieces: 412, summaryFile: 'IntelliDoc Summary - Royal Mail - 2nd Class (04-12-2026).xlsx', internationalFiles: [], error: null, email: { sent: false, to: [], cc: [], error: 'No mail server is set up on this server (SMTP_HOST in its .env file), so nothing can be e-mailed.' } },
   { provider: 'Royal Mail', service: 'International Standard', batches: 1, mailpieces: 38, summaryFile: 'IntelliDoc Summary - Royal Mail - International Standard (04-12-2026).xlsx', internationalFiles: ['IntelliDoc International Docket - J204 - Odevo - 7254 (04-12-2026).xlsx'], error: null, email: null },
-] };
+], dataFiles: { files: [{ kind: 'SignedForData', batchCode: 7250, fileName: '7250 - Acme Ltd.csv', mailpieces: 120 }], problems: [] } };
+docketMaker.dataOutcome = { files: [{ kind: 'SignedForData', batchCode: 7250, fileName: '7250 - Acme Ltd.csv', mailpieces: 120 }], problems: ['The Tracked data folder is not set (Settings, Postal docketing).'] };
 docketMaker.stored = [{ id: 1, postingDate: '2026-12-04', kind: 'MailingSummary', provider: 'Royal Mail', service: '2nd Class', batchCode: null, fileName: 'IntelliDoc Summary - Royal Mail - 2nd Class (04-12-2026).xlsx', createdAt: '2026-12-04T17:00:12.000Z', createdBy: null, emailedAt: '2026-12-04T17:00:14.000Z' }];
 const dk = (batchCode: number, over: Partial<MemoryDocketStore['batches'][number]> = {}): MemoryDocketStore['batches'][number] => ({ batchId: batchCode, batchCode, status: 'Enclosed', customer: 'Acme Ltd', job: `job-${batchCode}`,
   service: 'Royal Mail 2nd Class (Letter)', mailingDate: '2026-12-04', mailpieces: 120, docketedAt: null, jobStatus: 'Received', pdfError: null, ...over });

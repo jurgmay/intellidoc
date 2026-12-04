@@ -1,26 +1,31 @@
 import { constants } from 'node:fs';
-import { access, rename, stat, writeFile } from 'node:fs/promises';
+import { access, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import sql from 'mssql';
 import { assertIsoDate } from './query.js';
 
-export type DocketKind = 'MailingSummary' | 'InternationalDocket';
+export type DocketKind = 'MailingSummary' | 'InternationalDocket' | 'SignedForData' | 'TrackedData' | 'RecordedData';
 
-/** Says why a folder cannot be used for dockets, or null when it can. */
-export async function folderProblem(folder: string): Promise<string | null> {
-  if (!folder.trim()) return 'The postal dockets folder is not set (Settings, Postal docketing).';
+/** Says why a folder cannot be used for dockets, or null when it can. `name` is how the setting is called in the message. */
+export async function folderProblem(folder: string, name = 'postal dockets folder'): Promise<string | null> {
+  if (!folder.trim()) return `The ${name} is not set (Settings, Postal docketing).`;
   try {
-    if (!(await stat(folder)).isDirectory()) return `The postal dockets folder (${folder}) is not a folder.`;
+    if (!(await stat(folder)).isDirectory()) return `The ${name} (${folder}) is not a folder.`;
     await access(folder, constants.W_OK);
     return null;
-  } catch { return `The postal dockets folder (${folder}) does not exist or cannot be written to.`; }
+  } catch { return `The ${name} (${folder}) does not exist or cannot be written to.`; }
 }
 
 /** Writes the file under a temporary name and then renames it, so nothing reading the folder sees a half-written file. An existing file of that name is replaced. */
 export async function saveDocketFile(folder: string, name: string, bytes: Uint8Array): Promise<string> {
   const path = join(folder, name), tmp = `${path}.part`;
-  await writeFile(tmp, bytes);
-  await rename(tmp, path);
+  try {
+    await writeFile(tmp, bytes);
+    await rename(tmp, path);
+  } catch (e) {
+    await rm(tmp, { force: true }).catch(() => undefined);   // never leave a half-written file in the folder
+    throw e;
+  }
   return path;
 }
 

@@ -184,7 +184,8 @@ An existing database needs the new sequence/column: re-run `initDevDb.ts --reset
 
 - **The watcher** does it once on each working day when Settings (Postal docketing) says so: *Make the postal dockets automatically* and the hour. It needs the postal dockets folder and, for the e-mail, the docket recipients and `SMTP_HOST`.
 - **By hand:** `npm run dockets -- --date 2026-12-04` (today, UK time, without `--date`) makes the files in the postal dockets folder; add `--email` to send them; `--folder <path>` saves somewhere else. `dockets:env` reads the `.env` file. Nothing about the batches changes, so it can be repeated; the files are replaced.
-- The tests are `test/dockets.test.ts` and `test/dockets.make.test.ts` (no database needed) and `test/db/dockets.test.ts` (scratch database).
+- **Data files (plan 3.4):** `src/dockets/datafile.ts` writes a CSV for each batch of a signed for, tracked or recorded service into the folder for its kind (Settings, Postal docketing) and records it in `docket_file`. The API makes them as batches are docketed; `npm run dockets` makes the data files of the day again after the dockets.
+- The tests are `test/dockets.test.ts`, `test/dockets.make.test.ts` and `test/dockets.datafile.test.ts` (no database needed) and `test/db/dockets.test.ts` (scratch database).
 
 ## Pending job numbers
 

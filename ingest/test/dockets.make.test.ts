@@ -184,7 +184,7 @@ describe('makeDockets', () => {
 });
 
 describe('DocketScheduler', () => {
-  const settings = (o: Partial<DocketSettings> = {}): DocketSettings => ({ folder: '\\\\srv\\dockets', recipients: ['a@x.com'], automatic: true, sendHour: 17, ...o });
+  const settings = (o: Partial<DocketSettings> = {}): DocketSettings => ({ folder: '\\\\srv\\dockets', recipients: ['a@x.com'], automatic: true, sendHour: 17, signedForFolder: '', trackedFolder: '', recordedFolder: '', ...o });
   function make(over: Partial<{ s: DocketSettings; at: string; working: boolean; made: boolean; total: number; after: number }> = {}) {
     const log: [string, string][] = []; const made: string[] = []; let state = { made: over.made ?? false };
     const deps: SchedulerDeps = {

@@ -5,7 +5,10 @@ export interface DocketBatch {
   canDocket: boolean; reason: string | null; warning: string | null;
 }
 export interface DocketLookup { batches: DocketBatch[]; unknown: number[] }
-export interface DocketOutcome { docketed: number[]; refused: { code: number; reason: string }[] }
+export interface MadeDataFile { kind: 'SignedForData' | 'TrackedData' | 'RecordedData'; batchCode: number; fileName: string; mailpieces: number }
+/** The signed for, tracked and recorded data files of some batches: what was made, and what stopped others (words for the user). */
+export interface DataFilesOutcome { files: MadeDataFile[]; problems: string[] }
+export interface DocketOutcome { docketed: number[]; refused: { code: number; reason: string }[]; dataFiles?: DataFilesOutcome }
 
 export const lookupBatches = (codes: number[]) => api<DocketLookup>(`/api/dockets/batches?codes=${codes.join(',')}`);
 export const confirmDocketed = (codes: number[]) => api<DocketOutcome>('/api/dockets/confirm', { method: 'POST', body: { codes } });
@@ -14,7 +17,7 @@ export interface MadeDocketEmail { sent: boolean; to: string[]; cc: string[]; er
 export interface MadeDocketGroup {
   provider: string; service: string; batches: number; mailpieces: number; summaryFile: string | null; internationalFiles: string[]; error: string | null; email: MadeDocketEmail | null;
 }
-export interface MakeDocketsOutcome { postingDate: string; groups: MadeDocketGroup[] }
+export interface MakeDocketsOutcome { postingDate: string; groups: MadeDocketGroup[]; dataFiles: DataFilesOutcome }
 export interface DocketFileInfo {
   id: number; kind: string; provider: string | null; service: string | null; batchCode: number | null; fileName: string; createdAt: string; createdBy: string | null; emailedAt: string | null;
 }

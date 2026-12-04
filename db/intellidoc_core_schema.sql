@@ -1713,3 +1713,10 @@ ALTER TABLE intellidoc.settings ADD dockets_send_hour TINYINT NOT NULL CONSTRAIN
 GO
 ALTER TABLE intellidoc.settings ADD CONSTRAINT ck_settings_dockets_hour CHECK (dockets_send_hour BETWEEN 0 AND 23);
 GO
+
+/* ===========================================================================
+   27. DOCKET DATA FOLDERS (migration 0015)
+   =========================================================================== */
+ALTER TABLE intellidoc.settings ADD dockets_tracked_folder  NVARCHAR(500) NOT NULL CONSTRAINT df_settings_dockets_tracked  DEFAULT (N'');
+ALTER TABLE intellidoc.settings ADD dockets_recorded_folder NVARCHAR(500) NOT NULL CONSTRAINT df_settings_dockets_recorded DEFAULT (N'');
+GO
