@@ -2,6 +2,7 @@ import sql from 'mssql';
 import { longTimeout } from '../mssql/devDb.js';
 import { LogMailer, SmtpMailer, smtpFromEnv, type Mailer } from '../mail.js';
 import { ukNow } from './auto.js';
+import { DATA_KIND_LABEL, makeDataFilesForDay } from './datafile.js';
 import { makeDockets } from './make.js';
 import { assertIsoDate } from './query.js';
 import { loadDocketSettings } from './settings.js';
@@ -28,7 +29,8 @@ try {
   const settings = await loadDocketSettings(pool);
   const smtp = smtpFromEnv(process.env);
   const mailer: Mailer = smtp ? new SmtpMailer(smtp) : new LogMailer((_l, m) => console.log(m));
-  const r = await makeDockets(pool, { postingDate: date, folder: value('--folder') ?? settings.folder, recipients: settings.recipients, email, mailer, by: process.env['USERNAME'] ?? process.env['USER'] ?? 'command line' });
+  const by = process.env['USERNAME'] ?? process.env['USER'] ?? 'command line';
+  const r = await makeDockets(pool, { postingDate: date, folder: value('--folder') ?? settings.folder, recipients: settings.recipients, email, mailer, by });
   if (r.problem) { console.error(r.problem); process.exitCode = 1; }
   else if (r.groups.length === 0) console.log(`No batches were docketed on ${date}.`);
   for (const g of r.groups) {
@@ -36,4 +38,8 @@ try {
     console.log(`${g.provider} - ${g.service}: ${g.batches} batch(es), ${g.mailpieces} mailpiece(s) -> ${g.summaryFile}${g.internationalFiles.length ? ` + ${g.internationalFiles.length} international docket(s)` : ''}`);
     if (g.email) { console.log(g.email.sent ? `  e-mailed to ${[...g.email.to, ...g.email.cc].join(', ')}` : `  NOT e-mailed: ${g.email.error}`); if (!g.email.sent) process.exitCode = 1; }
   }
+  // the signed for, tracked and recorded data files of the same batches are made again too (they go in their own folders, from Settings)
+  const d = await makeDataFilesForDay(pool, date, { folders: { signedFor: settings.signedForFolder, tracked: settings.trackedFolder, recorded: settings.recordedFolder }, by });
+  for (const f of d.files) console.log(`${DATA_KIND_LABEL[f.kind]} data: ${f.fileName} (${f.mailpieces} mailpiece(s))`);
+  for (const p of d.problems) { console.error(p); process.exitCode = 1; }
 } finally { await pool.close(); }

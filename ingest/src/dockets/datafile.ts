@@ -1,0 +1,174 @@
+import sql from 'mssql';
+import { folderProblem, recordDocketFile, saveDocketFile, type DocketKind } from './files.js';
+import { UK_DAY_SQL, assertIsoDate } from './query.js';
+import { safePart } from './workbook.js';
+
+/** The kinds of postal data file: a batch of a signed for, tracked or recorded service gets one in the folder for its kind. */
+export type DataKind = Extract<DocketKind, 'SignedForData' | 'TrackedData' | 'RecordedData'>;
+export const DATA_KINDS: readonly DataKind[] = ['SignedForData', 'TrackedData', 'RecordedData'];
+
+export const DATA_KIND_LABEL: Record<DataKind, string> = { SignedForData: 'Signed for', TrackedData: 'Tracked', RecordedData: 'Recorded' };
+/** How the folder setting is called in a message. */
+const FOLDER_NAME: Record<DataKind, string> = { SignedForData: "'Signed for' data folder", TrackedData: 'Tracked data folder', RecordedData: 'Recorded data folder' };
+
+export interface DataFolders { signedFor: string; tracked: string; recorded: string }
+export const folderFor = (k: DataKind, f: DataFolders): string => (k === 'SignedForData' ? f.signedFor : k === 'TrackedData' ? f.tracked : f.recorded);
+
+/** The columns of the file, as FileMaker wrote them. */
+export const DATA_COLUMNS = ['Reference', 'Address 1', 'Address 2', 'Address 3', 'Address 4', 'Address 5', 'Address 6', 'Postcode', 'Weight', 'Format', 'Service', 'Signed For', 'Despatch Date', 'Email Address'] as const;
+
+export interface DataMailpiece {
+  /** 1 to n within the batch. */
+  number: number;
+  /** The address lines above the postcode, in order. */
+  lines: string[];
+  postcode: string;
+  weightG: number | null;
+  format: string;
+}
+export interface DataBatch {
+  batchId: number; batchCode: number; jobNumber: string; accountName: string;
+  providerId: number; serviceId: number; service: string;
+  signedFor: boolean; tracked: boolean; recorded: boolean;
+  /** The UK day the batch was docketed, YYYY-MM-DD: the despatch (posting) date. */
+  postingDate: string;
+  mailpieces: DataMailpiece[];
+}
+
+/** The kinds of data file this batch's service asks for (a service can be more than one kind; each kind has its own file). */
+export const kindsOf = (b: Pick<DataBatch, 'signedFor' | 'tracked' | 'recorded'>): DataKind[] =>
+  DATA_KINDS.filter((k) => (k === 'SignedForData' ? b.signedFor : k === 'TrackedData' ? b.tracked : b.recorded));
+
+/** `<batch code> - <customer>.csv` */
+export const dataFileName = (b: Pick<DataBatch, 'batchCode' | 'accountName'>): string => `${b.batchCode} - ${safePart(b.accountName, 100)}.csv`;
+
+/** The reference of a mailpiece: `<job number>/<batch code>/<number>`. Without a job number it is `<batch code>/<number>`. */
+export const mailpieceReference = (b: Pick<DataBatch, 'jobNumber' | 'batchCode'>, number: number): string => [b.jobNumber.trim(), String(b.batchCode), String(number)].filter(Boolean).join('/');
+
+const ukDate = (iso: string): string => iso.split('-').reverse().join('/');
+
+/** One CSV field: quoted when it holds a comma, a quote or a line break. */
+export const csvField = (v: string): string => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+
+/**
+ * The CSV of a batch: a header row, then a row for each mailpiece in the order printed. UTF-8 with CRLF line ends, no byte order mark. Six address lines: an address with more
+ * has the extra lines joined, with commas, onto the sixth; fewer leaves the rest empty. Weight is in grams. Signed For is Y for a signed for service and N otherwise. The
+ * despatch date is dd/mm/yyyy. The Email Address column is left empty: IntelliDoc holds no e-mail address for a recipient.
+ */
+export function dataFileCsv(b: DataBatch): string {
+  const rows: string[][] = [[...DATA_COLUMNS]];
+  for (const m of b.mailpieces) {
+    const lines = m.lines.map((l) => l.trim()).filter(Boolean);
+    const six = Array.from({ length: 6 }, (_, i) => (i < 5 ? lines[i] ?? '' : lines.slice(5).join(', ')));
+    rows.push([mailpieceReference(b, m.number), ...six, m.postcode.trim(), m.weightG === null ? '' : String(m.weightG), m.format, b.service, b.signedFor ? 'Y' : 'N', ukDate(b.postingDate), '']);
+  }
+  return rows.map((r) => r.map(csvField).join(',')).join('\r\n') + '\r\n';
+}
+
+interface RawBatch {
+  batch_id: string | number; batch_code: number; job_number: string; account_name: string; postal_provider_id: number; postal_service_id: number; service: string;
+  is_signed_for: boolean; is_tracked: boolean; is_recorded: boolean; posting_date: string;
+}
+interface RawPiece { batch_id: string | number; mailpiece_id: string | number; sequence_number: number | null; weight_g: number | null; format_name: string; postcode: string; line_no: number | null; text: string | null }
+
+const codesList = (codes: readonly number[]): string => {
+  if (codes.some((c) => !Number.isInteger(c))) throw new Error('A batch code is not a whole number');
+  return codes.length ? codes.join(',') : 'NULL';
+};
+
+/**
+ * The docketed batches that need a data file, with their mailpieces. `day` chooses the batches docketed on a UK day; `codes` chooses batches by code (the ones just
+ * docketed). A batch's despatch date is the UK day of its last Docketed event. Cancelled batches and mailpieces, and services that are none of signed for, tracked and
+ * recorded, are left out.
+ */
+export async function loadDataBatches(pool: sql.ConnectionPool, by: { day: string } | { codes: readonly number[] }): Promise<DataBatch[]> {
+  const day = 'day' in by ? assertIsoDate(by.day) : null;
+  const filter = day ? `AND l.posting_date = @day` : `AND b.batch_code IN (${codesList((by as { codes: readonly number[] }).codes)})`;
+  const batches = (await pool.request().input('d', sql.NVarChar(10), day ?? '2000-01-01').query<RawBatch>(`
+    ${UK_DAY_SQL}
+    SELECT b.batch_id, b.batch_code, COALESCE(c.mis_job_number, N'') AS job_number, c.name AS account_name, ps.postal_provider_id, ps.postal_service_id, ps.name AS service,
+           ps.is_signed_for, ps.is_tracked, ps.is_recorded, CONVERT(NVARCHAR(10), l.posting_date, 23) AS posting_date
+    FROM intellidoc.batch AS b
+    CROSS APPLY (SELECT CAST(CAST(MAX(e.occurred_at) AS DATETIMEOFFSET(0)) AT TIME ZONE 'GMT Standard Time' AS DATE) AS posting_date
+                 FROM intellidoc.batch_event AS e WHERE e.batch_id = b.batch_id AND e.event_type = N'Docketed') AS l
+    INNER JOIN intellidoc.account AS c ON c.account_id = b.invoicing_account_id
+    INNER JOIN intellidoc.postal_service AS ps ON ps.postal_service_id = b.postal_service_id
+    WHERE b.current_status <> N'Cancelled' AND l.posting_date IS NOT NULL AND (ps.is_signed_for = 1 OR ps.is_tracked = 1 OR ps.is_recorded = 1) ${filter}
+    ORDER BY b.batch_code`)).recordset;
+  if (!batches.length) return [];
+  const ids = batches.map((b) => Number(b.batch_id));
+  const pieces = (await pool.request().query<RawPiece>(`
+    SELECT m.batch_id, m.mailpiece_id, m.sequence_number, m.weight_g, pf.name AS format_name, a.postcode, al.line_no, al.text
+    FROM intellidoc.mailpiece AS m
+    INNER JOIN intellidoc.address AS a ON a.address_id = m.address_id
+    INNER JOIN intellidoc.batch AS b ON b.batch_id = m.batch_id
+    INNER JOIN intellidoc.postal_format AS pf ON pf.postal_format_id = COALESCE(m.postal_format_id, b.postal_format_id)
+    LEFT JOIN intellidoc.address_line AS al ON al.address_id = a.address_id
+    WHERE m.is_cancelled = 0 AND m.batch_id IN (${ids.join(',')})
+    ORDER BY m.batch_id, COALESCE(m.sequence_number, 2147483647), m.mailpiece_id, al.line_no`)).recordset;
+
+  const byBatch = new Map<number, DataMailpiece[]>();
+  let last: { key: string; piece: DataMailpiece } | null = null;
+  for (const r of pieces) {
+    const batchId = Number(r.batch_id), key = `${batchId}/${r.mailpiece_id}`;
+    if (!last || last.key !== key) {
+      const list = byBatch.get(batchId) ?? []; byBatch.set(batchId, list);
+      // a mailpiece made before sequence numbers existed is numbered by its place in the batch
+      const piece: DataMailpiece = { number: r.sequence_number ?? list.length + 1, lines: [], postcode: r.postcode, weightG: r.weight_g, format: r.format_name };
+      list.push(piece); last = { key, piece };
+    }
+    if (r.text !== null) last.piece.lines.push(r.text);
+  }
+  return batches.map((b): DataBatch => ({
+    batchId: Number(b.batch_id), batchCode: Number(b.batch_code), jobNumber: b.job_number, accountName: b.account_name, providerId: b.postal_provider_id, serviceId: b.postal_service_id, service: b.service,
+    signedFor: Boolean(b.is_signed_for), tracked: Boolean(b.is_tracked), recorded: Boolean(b.is_recorded), postingDate: b.posting_date, mailpieces: byBatch.get(Number(b.batch_id)) ?? [],
+  }));
+}
+
+export interface MadeDataFile { kind: DataKind; batchCode: number; fileName: string; mailpieces: number }
+export interface MakeDataFilesResult {
+  files: MadeDataFile[];
+  /** What stopped a file being made, in words for the user, one for each batch and kind (or folder). Nothing here stops the docketing. */
+  problems: string[];
+}
+export interface MakeDataFilesOptions { folders: DataFolders; by: string | null }
+
+/**
+ * Makes the data file of each batch for each kind of its service, saves it in the folder for its kind and records it in docket_file. Making a file again replaces it.
+ * A folder that is not set or cannot be written to is reported once, and that kind's files are skipped; the others are still made. Never throws for a problem the user can fix.
+ */
+export async function makeDataFiles(pool: sql.ConnectionPool, batches: readonly DataBatch[], o: MakeDataFilesOptions): Promise<MakeDataFilesResult> {
+  const result: MakeDataFilesResult = { files: [], problems: [] };
+  const folderOk = new Map<DataKind, string | null>();
+  for (const b of batches) {
+    for (const kind of kindsOf(b)) {
+      const folder = folderFor(kind, o.folders);
+      if (!folderOk.has(kind)) {
+        const bad = await folderProblem(folder.trim(), FOLDER_NAME[kind]);
+        folderOk.set(kind, bad);
+        if (bad) result.problems.push(bad);
+      }
+      if (folderOk.get(kind)) continue;
+      const name = dataFileName(b);
+      try {
+        await saveDocketFile(folder, name, new TextEncoder().encode(dataFileCsv(b)));
+        await recordDocketFile(pool, { kind, postingDate: b.postingDate, providerId: b.providerId, serviceId: b.serviceId, batchId: b.batchId, fileName: name, by: o.by });
+        result.files.push({ kind, batchCode: b.batchCode, fileName: name, mailpieces: b.mailpieces.length });
+      } catch (e) {
+        result.problems.push(`The ${DATA_KIND_LABEL[kind]} data file for batch ${b.batchCode} could not be made: ${(e as Error).message}`);
+      }
+    }
+  }
+  return result;
+}
+
+/** Makes the data files of the batches with these codes (the ones just docketed). */
+export async function makeDataFilesForCodes(pool: sql.ConnectionPool, codes: readonly number[], o: MakeDataFilesOptions): Promise<MakeDataFilesResult> {
+  if (!codes.length) return { files: [], problems: [] };
+  return makeDataFiles(pool, await loadDataBatches(pool, { codes }), o);
+}
+
+/** Makes the data files of every batch docketed on a UK day (YYYY-MM-DD). */
+export async function makeDataFilesForDay(pool: sql.ConnectionPool, day: string, o: MakeDataFilesOptions): Promise<MakeDataFilesResult> {
+  return makeDataFiles(pool, await loadDataBatches(pool, { day }), o);
+}

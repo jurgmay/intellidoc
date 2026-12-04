@@ -1,6 +1,6 @@
 # Postal docketing (plan 3.x): what FileMaker does and what we will build
 
-Status: 3.1 to 3.3 are built (groundwork, the scan screen, the mailing summary and international dockets). 3.4 (data files) and 3.5 (audit report) are still to do.
+Status: 3.1 to 3.4 are built (groundwork, the scan screen, the mailing summary and international dockets, the data files). 3.5 (audit report) is still to do.
 
 ## What FileMaker does today
 
@@ -37,7 +37,7 @@ Answered on 4 December.
 | 3.1 | Migration 0013: Despatched becomes Docketed; `batch.mailing_date`, worked out when the batch is made (same-day service: the day it was made in UK time; otherwise the next working day, skipping weekends and bank holidays); `bank_holiday` with a Settings tab; `docket_file`; the docket recipients setting. | Built, see `db/README.md`. |
 | 3.2 | The Docketing page: scan or type batch codes into a list, see each batch (customer, job, service, mailing date, mailpieces, status) and whether it can be docketed, then confirm. A batch cannot be docketed twice, after it was cancelled, or before the PDF of its job has arrived (a rejected PDF holds it too). A batch not yet recorded as enclosed, or with a mailing date later than today, is allowed with a warning, because nothing in IntelliDoc records printing or enclosing yet; this can be made strict when the MRDF read-back is built. Confirming adds a Docketed event naming the signed-in user. | Built. |
 | 3.3 | Mailing summary and international dockets as Excel, made for a posting date from the batches docketed that day, kept in the dockets folder and recorded in `docket_file`. One e-mail for each provider and service, sent by the watcher on working days and made by hand for any date. | Built, see below. |
-| 3.4 | The signed for, tracked and recorded data files, made when a batch is docketed. | Planned. |
+| 3.4 | The signed for, tracked and recorded data files, made when a batch is docketed (migration 0015 adds the tracked and recorded folders). | Built, see below. |
 | 3.5 | The mailpiece audit report adds the docket for the mailpiece's posting date. | Planned. |
 
 ## The postal dockets (3.3)
@@ -57,6 +57,28 @@ Answered on 4 December.
 
 **When.** The watcher makes them by itself once on each working day (not a weekend or a bank holiday) when *Make the postal dockets automatically* is on (Settings, Postal docketing; it starts off) and the UK clock has reached *Make the postal dockets from* (hour, 17 to start with) and at least one batch has been docketed that day. Whether it has done so is read from `docket_file` (a file made by the watcher), so a restart does not send them twice. A batch docketed after that is not in the files; the watcher writes that to its log once, and the dockets can be made again by hand, for any day, with the Make dockets button on the Docketing page (with or without e-mail) or `npm run dockets -- --date 2026-12-04 [--email]` in `ingest`. Making them by hand never changes a batch.
 
-## Still to settle before 3.4
+## The data files (3.4)
 
-The columns of the data files. FileMaker writes Reference, Address 1 to 6, Postcode, Weight, Format, Service, Signed For, Despatch Date and Email Address. I will use those for all three kinds unless a carrier needs something else.
+**Which batches.** A batch gets a data file for each of the kinds its postal service is: *signed for*, *tracked* and *recorded* are three flags on the service (Settings, Postal rates). A plain service gets none. A service that is more than one kind gets a file in the folder of each.
+
+**When.** As the batch is docketed: confirming on the Docketing page dockets the batches first, then the API makes the data files of the batches just docketed. A problem with the files (a folder not set, not there, or not writable) never stops a batch being docketed; the page says what was made and what was not. *Make dockets* for a day (and `npm run dockets`) makes the data files of that day's batches again, replacing the old ones, which is how to catch up once a folder has been put right.
+
+**Where.** `<batch code> - <customer>.csv` in the folder for its kind: *'Signed for' data folder*, *Tracked data folder* or *Recorded data folder* (Settings, Postal docketing). Each folder must exist and be writable by the API. The customer is the invoicing account. Each file is written under a temporary name and renamed, and each is recorded in `docket_file` as `SignedForData`, `TrackedData` or `RecordedData` with the batch, so the audit report (3.5) can find it. A file made again for the same day is updated, not repeated.
+
+**The file.** UTF-8, CRLF line ends, no byte order mark. A header row, then a row for each mailpiece in printing order (cancelled mailpieces are left out). Columns, as FileMaker wrote them:
+
+| Column | Holds |
+| --- | --- |
+| Reference | `<job number>/<batch code>/<number>`, the number being the mailpiece's place in the batch; `<batch code>/<number>` when the account has no job number |
+| Address 1 to 6 | The address lines above the postcode, in order. More than six: the rest are joined with commas onto Address 6. Fewer: the others are empty |
+| Postcode | The postcode |
+| Weight | Grams; empty when the mailpiece has none |
+| Format | Letter, Large Letter or Parcel |
+| Service | The postal service's name |
+| Signed For | Y for a signed for service, N for tracked and recorded |
+| Despatch Date | The UK day the batch was docketed, dd/mm/yyyy |
+| Email Address | Empty: IntelliDoc holds no e-mail address for a recipient |
+
+A field with a comma, a quote or a line break is quoted, and quotes are doubled.
+
+**To check.** I used the FileMaker columns for all three kinds. If a carrier needs other columns, a different date format or an e-mail address, that is a change to `ingest/src/dockets/datafile.ts`.

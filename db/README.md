@@ -98,3 +98,7 @@ Recipient addresses are kept for a set time after the job's export date, then th
 ## Docket schedule (migration 0014, plan 3.3)
 
 - **`settings.dockets_automatic`** (off to start with) switches on the watcher making the postal dockets by itself on each working day; **`settings.dockets_send_hour`** (0 to 23, 17 to start with, checked) is the UK clock hour from which it does. See `docs/docketing.md`.
+
+## Docket data folders (migration 0015, plan 3.4)
+
+- **`settings.dockets_tracked_folder`** and **`settings.dockets_recorded_folder`** (empty to start with) are where the tracked and recorded data files are kept, beside the existing `dockets_signed_for_folder`. Each data file goes in the folder for its kind; the files are listed in `docket_file` as `SignedForData`, `TrackedData` and `RecordedData`. See `docs/docketing.md`.

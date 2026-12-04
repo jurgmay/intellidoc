@@ -5,6 +5,9 @@ import { confirmDocketed, lookupBatches, type DocketBatch, type DocketOutcome } 
 import { ukDate } from '../dates';
 import { MakeDocketsPanel } from './MakeDocketsPanel';
 
+/** What each kind of data file is called on the screen. */
+const DATA_LABEL = { SignedForData: 'Signed for', TrackedData: 'Tracked', RecordedData: 'Recorded' } as const;
+
 /** Docketing: scan the batch code from each run sheet (or type it), check the list, and confirm. Confirming marks every batch that can be docketed as Docketed. */
 export function DocketPage() {
   const [rows, setRows] = useState<DocketBatch[]>([]);
@@ -55,9 +58,11 @@ export function DocketPage() {
       </Paper>
       {note && <Alert color={note.kind === 'error' ? 'red' : 'blue'} icon={<IconAlertCircle size={16} />}>{note.text}</Alert>}
       {outcome && (
-        <Alert color={outcome.refused.length ? 'yellow' : 'green'} icon={<IconCheck size={16} />} title={`Docketed ${outcome.docketed.length} ${outcome.docketed.length === 1 ? 'batch' : 'batches'}`}>
+        <Alert color={outcome.refused.length || outcome.dataFiles?.problems.length ? 'yellow' : 'green'} icon={<IconCheck size={16} />} title={`Docketed ${outcome.docketed.length} ${outcome.docketed.length === 1 ? 'batch' : 'batches'}`}>
           {outcome.docketed.length > 0 && <Text size="sm">{outcome.docketed.join(', ')}</Text>}
           {outcome.refused.map((x) => <Text size="sm" key={x.code}>Batch {x.code} was not docketed: {x.reason}</Text>)}
+          {outcome.dataFiles && outcome.dataFiles.files.length > 0 && <Text size="sm">{`Data files made: ${outcome.dataFiles.files.map((f) => `${DATA_LABEL[f.kind]} ${f.fileName}`).join('; ')}.`}</Text>}
+          {outcome.dataFiles?.problems.map((p) => <Text size="sm" key={p}>{p} The batches are docketed; make the dockets for the day again from the panel below once it is put right.</Text>)}
         </Alert>
       )}
       <Paper withBorder p="md">

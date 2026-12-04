@@ -18,7 +18,7 @@ const deps = (extra: object) => ({ settings: new MemorySettingsStore(), customer
   recipients: new MemoryRecipientStore(), reports: new MemoryReportStore(), reference: new MemoryReferenceStore(), dockets: new MemoryDocketStore(), ...extra }) as never;
 beforeEach(async () => {
   maker = new MemoryDocketMaker();
-  maker.outcome = { groups: [{ provider: 'Royal Mail', service: '2nd Class', batches: 2, mailpieces: 30, summaryFile: 'S.xlsx', internationalFiles: [], error: null, email: null }] };
+  maker.outcome = { groups: [{ provider: 'Royal Mail', service: '2nd Class', batches: 2, mailpieces: 30, summaryFile: 'S.xlsx', internationalFiles: [], error: null, email: null }], dataFiles: { files: [], problems: [] } };
   maker.stored = [
     { id: 1, postingDate: '2026-12-04', kind: 'MailingSummary', provider: 'Royal Mail', service: '2nd Class', batchCode: null, fileName: 'S.xlsx', createdAt: '2026-12-04T17:00:00.000Z', createdBy: null, emailedAt: null },
     { id: 2, postingDate: '2026-12-03', kind: 'MailingSummary', provider: 'DPD', service: 'Next Day', batchCode: null, fileName: 'D.xlsx', createdAt: '2026-12-03T17:00:00.000Z', createdBy: 'sam', emailedAt: null },
@@ -87,5 +87,45 @@ describe('POST /api/dockets/make', () => {
     const bare = await buildApp(deps({}));
     expect((await bare.inject({ method: 'POST', url: '/api/dockets/make', payload: { date: '2026-12-04' } })).statusCode).toBe(404);
     expect((await bare.inject({ url: '/api/dockets/files?date=2026-12-04' })).statusCode).toBe(404);
+  });
+});
+
+describe('data files when batches are docketed', () => {
+  const confirm = (codes: number[]) => app.inject({ method: 'POST', url: '/api/dockets/confirm', payload: { codes } });
+  beforeEach(async () => {
+    const store = new MemoryDocketStore();
+    store.batches = [{ batchId: 1, batchCode: 7250, status: 'Enclosed', customer: 'Acme', job: 'J1', service: 'Royal Mail Signed For', mailingDate: '2026-12-04', mailpieces: 10, docketedAt: null, jobStatus: 'Received', pdfError: null }];
+    app = await buildApp(deps({ docketMaker: maker, dockets: store }));
+  });
+  it('makes the data files of the batches just docketed, and returns what was made beside the outcome', async () => {
+    maker.dataOutcome = { files: [{ kind: 'SignedForData', batchCode: 7250, fileName: '7250 - Acme.csv', mailpieces: 10 }], problems: [] };
+    const r = (await confirm([7250])).json();
+    expect(r.docketed).toEqual([7250]);
+    expect(r.dataFiles).toEqual(maker.dataOutcome);
+    expect(maker.dataCalls).toEqual([[[7250], expect.any(String)]]);
+  });
+  it('does not ask for data files when nothing was docketed', async () => {
+    const r = (await confirm([1234])).json();
+    expect(r.docketed).toEqual([]);
+    expect(r.dataFiles).toBeUndefined();
+    expect(maker.dataCalls).toEqual([]);
+  });
+  it('still dockets the batch when the data files fail, and says so', async () => {
+    maker.dataError = 'disk full';
+    const res = await confirm([7250]);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().docketed).toEqual([7250]);
+    expect(res.json().dataFiles).toEqual({ files: [], problems: ['The data files could not be made: disk full'] });
+  });
+  it('is the plain outcome when the app has no maker', async () => {
+    const store = new MemoryDocketStore();
+    store.batches = [{ batchId: 1, batchCode: 7250, status: 'Enclosed', customer: 'Acme', job: 'J1', service: 'Royal Mail Signed For', mailingDate: '2026-12-04', mailpieces: 10, docketedAt: null, jobStatus: 'Received', pdfError: null }];
+    app = await buildApp(deps({ dockets: store }));
+    expect((await confirm([7250])).json()).toEqual({ docketed: [7250], refused: [] });
+  });
+  it('also makes them again when the dockets of a day are made again', async () => {
+    maker.outcome = { groups: [], dataFiles: { files: [{ kind: 'TrackedData', batchCode: 7250, fileName: '7250 - Acme.csv', mailpieces: 10 }], problems: [] } };
+    const r = (await app.inject({ method: 'POST', url: '/api/dockets/make', payload: { date: '2026-12-04', email: false } })).json();
+    expect(r.dataFiles.files).toHaveLength(1);
   });
 });

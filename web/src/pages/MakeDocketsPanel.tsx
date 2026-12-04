@@ -4,7 +4,7 @@ import { IconAlertCircle, IconCheck } from '@tabler/icons-react';
 import { listDocketFiles, makeDockets, type DocketFileInfo, type MakeDocketsOutcome } from '../api/dockets';
 import { ukDate, ukDateTimeFromUtc, ukToday } from '../dates';
 
-const KIND: Record<string, string> = { MailingSummary: 'Mailing summary', InternationalDocket: 'International docket' };
+const KIND: Record<string, string> = { MailingSummary: 'Mailing summary', InternationalDocket: 'International docket', SignedForData: 'Signed for data', TrackedData: 'Tracked data', RecordedData: 'Recorded data' };
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
 /**
@@ -42,7 +42,7 @@ export function MakeDocketsPanel() {
     <Paper withBorder p="md">
       <Stack gap="sm">
         <Text fw={600}>Postal dockets</Text>
-        <Text size="sm" c="dimmed">The mailing summary for each postal provider and service, and an international docket for each international batch, made from the batches docketed on the day. They are saved in the postal dockets folder (Settings). The watcher makes them each working day when that is switched on in Settings; use this for another day, or to make them again if a batch was docketed late. Making them again replaces the files and changes nothing about the batches.</Text>
+        <Text size="sm" c="dimmed">The mailing summary for each postal provider and service, and an international docket for each international batch, made from the batches docketed on the day; the signed for, tracked and recorded data files of those batches are made again too. They are saved in the postal dockets folder (Settings). The watcher makes them each working day when that is switched on in Settings; use this for another day, or to make them again if a batch was docketed late. Making them again replaces the files and changes nothing about the batches.</Text>
         <Group align="flex-end">
           <TextInput label="Posting date" type="date" value={date} onChange={(e) => { setDate(e.currentTarget.value); setResult(null); setError(null); }} w={180} />
           <Checkbox label="E-mail them to the docket recipients (Settings)" checked={email} onChange={(e) => setEmail(e.currentTarget.checked)} mb={6} />
@@ -60,6 +60,12 @@ export function MakeDocketsPanel() {
                 {g.email && (g.email.sent ? `E-mailed to ${[...g.email.to, ...g.email.cc].join(', ')}.` : `Not e-mailed: ${g.email.error}`)}
               </Text>
             ))}
+          </Alert>
+        )}
+        {result && (result.dataFiles.files.length > 0 || result.dataFiles.problems.length > 0) && (
+          <Alert color={result.dataFiles.problems.length ? 'yellow' : 'green'} icon={<IconCheck size={16} />} title="Data files">
+            {result.dataFiles.files.length > 0 && <Text size="sm">{`${plural(result.dataFiles.files.length, 'data file', 'data files')} made: ${result.dataFiles.files.map((f) => f.fileName).join(', ')}.`}</Text>}
+            {result.dataFiles.problems.map((p) => <Text size="sm" key={p}>{p}</Text>)}
           </Alert>
         )}
         {valid && files === null && <Loader size="sm" />}

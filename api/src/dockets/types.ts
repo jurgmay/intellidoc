@@ -24,7 +24,15 @@ export interface DocketBatch {
 }
 
 export interface DocketLookup { batches: DocketBatch[]; /** Codes no batch has. */ unknown: number[] }
-export interface DocketOutcome { docketed: number[]; refused: { code: number; reason: string }[] }
+/** A signed for, tracked or recorded data file made for a batch. */
+export interface MadeDataFile { kind: 'SignedForData' | 'TrackedData' | 'RecordedData'; batchCode: number; fileName: string; mailpieces: number }
+/** The data files of a set of batches: what was made, and what stopped others being made (words for the user). Never stops a batch being docketed. */
+export interface DataFilesOutcome { files: MadeDataFile[]; problems: string[] }
+export interface DocketOutcome {
+  docketed: number[]; refused: { code: number; reason: string }[];
+  /** Added by the route when a maker is available: the data files of the batches just docketed. */
+  dataFiles?: DataFilesOutcome;
+}
 
 export interface DocketStore {
   /** The batches with these codes, in the order asked, and the codes that match no batch. */
@@ -45,7 +53,7 @@ export interface MadeDocketGroup {
   /** Null when no e-mail was asked for. */
   email: MadeDocketEmail | null;
 }
-export interface MakeDocketsOutcome { postingDate: string; groups: MadeDocketGroup[] }
+export interface MakeDocketsOutcome { postingDate: string; groups: MadeDocketGroup[]; dataFiles: DataFilesOutcome }
 
 /** A file recorded in docket_file. Times are ISO (UTC). */
 export interface DocketFileInfo {
@@ -56,9 +64,14 @@ export interface DocketFileInfo {
 export interface DocketMaker {
   /**
    * Makes the mailing summaries and international dockets for a posting date (UK day, YYYY-MM-DD) from the batches docketed that day, saves them in the postal dockets folder and,
-   * when `email` is set, e-mails one message for each provider and service. Changes no batch. Throws an Error whose message is for the user when nothing could be made.
+   * when `email` is set, e-mails one message for each provider and service; and makes the data files of those batches again. Changes no batch. Throws an Error whose message is for the user when nothing could be made.
    */
   make(postingDate: string, email: boolean, by: string): Promise<MakeDocketsOutcome>;
   /** The files made for a posting date. */
   files(postingDate: string): Promise<DocketFileInfo[]>;
+  /**
+   * Makes the signed for, tracked and recorded data files of the batches with these codes (just docketed), saves each in the folder for its kind and records it. Never throws for a
+   * problem the user can fix: those come back in `problems`.
+   */
+  dataFiles(codes: number[], by: string): Promise<DataFilesOutcome>;
 }

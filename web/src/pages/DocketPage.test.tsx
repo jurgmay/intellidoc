@@ -4,6 +4,7 @@ import { MantineProvider } from '@mantine/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { theme } from '../theme';
 import { DocketPage } from './DocketPage';
+import type { DocketOutcome } from '../api/dockets';
 
 const batch = (batchCode: number, over: Record<string, unknown> = {}) => ({
   batchId: batchCode, batchCode, status: 'Enclosed', customer: 'Odevo', job: `Statements ${batchCode}`, service: 'Royal Mail 2nd Class (Letter)', mailingDate: '2026-12-04', mailpieces: 12, docketedAt: null,
@@ -11,7 +12,7 @@ const batch = (batchCode: number, over: Record<string, unknown> = {}) => ({
 });
 let calls: { url: string; method: string; body?: { codes: number[] } }[];
 let batches: Record<number, ReturnType<typeof batch>>;
-let confirmResult: { docketed: number[]; refused: { code: number; reason: string }[] };
+let confirmResult: DocketOutcome;
 
 beforeEach(() => {
   calls = [];
@@ -79,6 +80,20 @@ describe('DocketPage', () => {
     expect(await screen.findByText('Docketed 2 batches')).toBeInTheDocument();
     expect(screen.queryByText('Statements 7001')).not.toBeInTheDocument();
     expect(screen.getByText('Statements 7003')).toBeInTheDocument();   // the one that could not be docketed stays
+  });
+
+  it('says which data files were made, and what stopped others, without un-docketing anything', async () => {
+    confirmResult = { docketed: [7001, 7002], refused: [], dataFiles: {
+      files: [{ kind: 'SignedForData', batchCode: 7001, fileName: '7001 - Acme Ltd.csv', mailpieces: 10 }],
+      problems: ['The Tracked data folder is not set (Settings, Postal docketing).'] } };
+    page();
+    await scan('7001'); await screen.findByText('Statements 7001');
+    await scan('7002'); await screen.findByText('Statements 7002');
+    await userEvent.click(screen.getByRole('button', { name: 'Docket 2 batches' }));
+    expect(await screen.findByText('Docketed 2 batches')).toBeInTheDocument();
+    expect(screen.getByText('Data files made: Signed for 7001 - Acme Ltd.csv.')).toBeInTheDocument();
+    expect(screen.getByText(/The Tracked data folder is not set \(Settings, Postal docketing\)\. The batches are docketed/)).toBeInTheDocument();
+    expect(screen.queryByText('Statements 7001')).not.toBeInTheDocument();
   });
 
   it('keeps a batch the server refused, with the reason it gave', async () => {

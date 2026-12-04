@@ -13,7 +13,7 @@ let calls: { url: string; method: string; body?: unknown }[];
 let filesByDate: Record<string, unknown[]>;
 let makeResponse: { status: number; body: unknown };
 beforeEach(() => {
-  calls = []; filesByDate = {}; makeResponse = { status: 200, body: { postingDate: '2026-12-04', groups: [group()] } };
+  calls = []; filesByDate = {}; makeResponse = { status: 200, body: { postingDate: '2026-12-04', groups: [group()], dataFiles: { files: [], problems: [] } } };
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: { method?: string; body?: string }) => {
     calls.push({ url, method: init?.method ?? 'GET', body: init?.body ? JSON.parse(init.body) : undefined });
     if (url.startsWith('/api/dockets/files')) return new Response(JSON.stringify({ files: filesByDate[new URL(url, 'http://x').searchParams.get('date')!] ?? [] }), { status: 200 });
@@ -64,7 +64,7 @@ describe('MakeDocketsPanel', () => {
   it('e-mails when asked, and warns when an e-mail did not go', async () => {
     makeResponse.body = { postingDate: '2026-12-04', groups: [
       group({ email: { sent: true, to: ['a@x.com'], cc: ['b@x.com'], error: null } }),
-      group({ service: 'International Standard', batches: 1, mailpieces: 38, internationalFiles: ['I.xlsx'], email: { sent: false, to: [], cc: [], error: 'No mail server is set up on this server.' } })] };
+      group({ service: 'International Standard', batches: 1, mailpieces: 38, internationalFiles: ['I.xlsx'], email: { sent: false, to: [], cc: [], error: 'No mail server is set up on this server.' } })], dataFiles: { files: [], problems: [] } };
     panel(); setDate('2026-12-04');
     await userEvent.click(screen.getByLabelText('E-mail them to the docket recipients (Settings)'));
     await userEvent.click(screen.getByRole('button', { name: 'Make and e-mail dockets' }));
@@ -74,8 +74,24 @@ describe('MakeDocketsPanel', () => {
     expect(calls.find((c) => c.url === '/api/dockets/make')!.body).toEqual({ date: '2026-12-04', email: true });
   });
 
+  it('lists the data files made again, and the folders that are not set', async () => {
+    makeResponse.body = { postingDate: '2026-12-04', groups: [group()], dataFiles: {
+      files: [{ kind: 'SignedForData', batchCode: 7250, fileName: '7250 - Acme Ltd.csv', mailpieces: 120 }],
+      problems: ['The Tracked data folder is not set (Settings, Postal docketing).'] } };
+    panel(); setDate('2026-12-04');
+    await userEvent.click(screen.getByRole('button', { name: 'Make dockets' }));
+    expect(await screen.findByText('1 data file made: 7250 - Acme Ltd.csv.')).toBeInTheDocument();
+    expect(screen.getByText('The Tracked data folder is not set (Settings, Postal docketing).')).toBeInTheDocument();
+  });
+
+  it('names the data file kinds in the list of files made', async () => {
+    filesByDate['2026-12-04'] = [{ id: 5, kind: 'SignedForData', provider: 'Royal Mail', service: 'Signed For', batchCode: 7250, fileName: '7250 - Acme Ltd.csv', createdAt: '2026-12-04T16:30:00.000Z', createdBy: 'sam', emailedAt: null }];
+    panel(); setDate('2026-12-04');
+    expect(await screen.findByText('Signed for data')).toBeInTheDocument();
+  });
+
   it('says so when no batch was docketed that day', async () => {
-    makeResponse.body = { postingDate: '2026-12-05', groups: [] };
+    makeResponse.body = { postingDate: '2026-12-05', groups: [], dataFiles: { files: [], problems: [] } };
     panel(); setDate('2026-12-05');
     await userEvent.click(screen.getByRole('button', { name: 'Make dockets' }));
     expect(await screen.findByText('No batches were docketed on 05/12/2026, so there is nothing to make.')).toBeInTheDocument();

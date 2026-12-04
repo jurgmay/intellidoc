@@ -395,9 +395,21 @@ export const SETTINGS: SettingDef[] = [
   },
   {
     key: 'docketsSignedForFolder', column: 'dockets_signed_for_folder', group: 'Postal docketing', label: '\'Signed for\' data folder', type: 'text',
-    description: 'Folder the \'Signed for\' data is kept in.',
-    usedBy: 'Nothing reads it yet: it is kept here so the watcher and the app can take it from one place.',
-    appliesTo: 'Saved immediately. Nothing changes until a part of the app starts reading it.',
+    description: 'Folder the \'Signed for\' data files are saved in: one CSV for each batch of a signed for service, written when the batch is docketed. It must already exist and the API must be able to write to it.',
+    usedBy: 'Docketing a batch (the scan screen) and the Make dockets button on the Docketing page.',
+    appliesTo: 'Next time a batch is docketed or the dockets are made.',
+  },
+  {
+    key: 'docketsTrackedFolder', column: 'dockets_tracked_folder', group: 'Postal docketing', label: 'Tracked data folder', type: 'text',
+    description: 'Folder the tracked data files are saved in: one CSV for each batch of a tracked service, written when the batch is docketed. It must already exist and the API must be able to write to it.',
+    usedBy: 'Docketing a batch (the scan screen) and the Make dockets button on the Docketing page.',
+    appliesTo: 'Next time a batch is docketed or the dockets are made.',
+  },
+  {
+    key: 'docketsRecordedFolder', column: 'dockets_recorded_folder', group: 'Postal docketing', label: 'Recorded data folder', type: 'text',
+    description: 'Folder the recorded data files are saved in: one CSV for each batch of a recorded service, written when the batch is docketed. It must already exist and the API must be able to write to it.',
+    usedBy: 'Docketing a batch (the scan screen) and the Make dockets button on the Docketing page.',
+    appliesTo: 'Next time a batch is docketed or the dockets are made.',
   },
   {
     key: 'docketsRecipients', column: 'dockets_recipients', group: 'Postal docketing', label: 'Docket e-mail recipients (production admin)', type: 'emails',

@@ -9,6 +9,7 @@ import { loadReferenceData } from '../../src/mssql/reference.js';
 import { MssqlRepository } from '../../src/mssql/repository.js';
 import type { Mailer, MailOptions } from '../../src/mail.js';
 import { sqlSchedulerDeps } from '../../src/dockets/auto.js';
+import { loadDataBatches, makeDataFilesForCodes, makeDataFilesForDay } from '../../src/dockets/datafile.js';
 import { listDocketFiles, recordDocketFile } from '../../src/dockets/files.js';
 import { makeDockets } from '../../src/dockets/make.js';
 import { loadDocketRows } from '../../src/dockets/query.js';
@@ -17,7 +18,7 @@ import { buildXml, FakePdf } from '../helpers.js';
 import { connect, hasDb, resetAndSeed } from './setup.js';
 
 /** Runs against the scratch database named in INTELLIDOC_TEST_DB. It DROPS and recreates the intellidoc schema. */
-describe.skipIf(!hasDb)('postal dockets (plan 3.3, migration 0014)', { timeout: 120_000 }, () => {
+describe.skipIf(!hasDb)('postal dockets (plan 3.3, migration 0014; data files, plan 3.4, migration 0015)', { timeout: 120_000 }, () => {
   let pool: sql.ConnectionPool; let dir: string; let batchIds: number[]; let serviceId: number; let originalService: string;
   const run = (text: string) => pool.request().query(text);
   const num = async (text: string): Promise<number> => Number(Object.values((await run(text)).recordset[0] as Record<string, unknown>)[0]);
@@ -47,10 +48,10 @@ describe.skipIf(!hasDb)('postal dockets (plan 3.3, migration 0014)', { timeout: 
   afterAll(async () => { await pool?.close(); if (dir) await rm(dir, { recursive: true, force: true }); });
 
   it('starts with the dockets off, at 5 pm, with no folder and nobody to send to; the hour must be 0 to 23', async () => {
-    expect(await loadDocketSettings(pool)).toEqual({ folder: '', recipients: [], automatic: false, sendHour: 17 });
+    expect(await loadDocketSettings(pool)).toEqual({ folder: '', recipients: [], automatic: false, sendHour: 17, signedForFolder: '', trackedFolder: '', recordedFolder: '' });
     await expect(run(`UPDATE intellidoc.settings SET dockets_send_hour = 24`)).rejects.toThrow(/ck_settings_dockets_hour/);
     await run(`UPDATE intellidoc.settings SET dockets_recipients = N'a@x.com; b@x.com, c@x.com', dockets_folder = N' C:\\dockets ', dockets_automatic = 1, dockets_send_hour = 18`);
-    expect(await loadDocketSettings(pool)).toEqual({ folder: 'C:\\dockets', recipients: ['a@x.com', 'b@x.com', 'c@x.com'], automatic: true, sendHour: 18 });
+    expect(await loadDocketSettings(pool)).toEqual({ folder: 'C:\\dockets', recipients: ['a@x.com', 'b@x.com', 'c@x.com'], automatic: true, sendHour: 18, signedForFolder: '', trackedFolder: '', recordedFolder: '' });
     await run(`UPDATE intellidoc.settings SET dockets_recipients = N'', dockets_folder = N'', dockets_automatic = 0, dockets_send_hour = 17`);
   });
 
@@ -138,5 +139,83 @@ describe.skipIf(!hasDb)('postal dockets (plan 3.3, migration 0014)', { timeout: 
     expect(await d.docketed('2026-07-02')).toEqual({ total: batchIds.length, afterMade: 0 });
     await run(`UPDATE intellidoc.docket_file SET created_at = '2026-07-02 08:00:00' WHERE kind = N'MailingSummary' AND posting_date = '2026-07-02'`);
     expect(await d.docketed('2026-07-02')).toEqual({ total: batchIds.length, afterMade: 1 });   // the batch docketed at 09:00 UTC, after the dockets of 08:00
+  });
+
+  it('has the tracked and recorded folders, empty to start with, beside the signed for one', async () => {
+    expect(await loadDocketSettings(pool)).toMatchObject({ signedForFolder: '', trackedFolder: '', recordedFolder: '' });
+    await run(`UPDATE intellidoc.settings SET dockets_signed_for_folder = N' C:\\sf ', dockets_tracked_folder = N'C:\\tr', dockets_recorded_folder = N'C:\\rec'`);
+    expect(await loadDocketSettings(pool)).toMatchObject({ signedForFolder: 'C:\\sf', trackedFolder: 'C:\\tr', recordedFolder: 'C:\\rec' });
+    await run(`UPDATE intellidoc.settings SET dockets_signed_for_folder = N'', dockets_tracked_folder = N'', dockets_recorded_folder = N''`);
+  });
+
+  describe('data files', () => {
+    const setFlags = (signed: number, tracked: number, recorded: number) =>
+      run(`UPDATE intellidoc.postal_service SET is_signed_for = ${signed}, is_tracked = ${tracked}, is_recorded = ${recorded} WHERE postal_service_id = ${serviceId}`);
+    afterAll(async () => { await setFlags(0, 0, 0); });
+
+    it('finds nothing for a service that is not signed for, tracked or recorded', async () => {
+      await setFlags(0, 0, 0);
+      expect(await loadDataBatches(pool, { day: '2026-07-02' })).toEqual([]);
+    });
+
+    it('finds the docketed batches of a flagged service with their mailpieces, address lines and the UK despatch day', async () => {
+      await setFlags(1, 0, 0);
+      const found = await loadDataBatches(pool, { day: '2026-07-02' });   // docketed at 23:30 UTC on 1 July, which is the 2nd in the UK
+      expect(found.map((b) => b.batchId).sort()).toEqual([...batchIds].sort());
+      const all = found.flatMap((b) => b.mailpieces);
+      expect(all).toHaveLength(3);
+      for (const b of found) { expect(b).toMatchObject({ postingDate: '2026-07-02', signedFor: true, tracked: false }); expect(b.accountName).not.toBe(''); }
+      const ann = all.find((m) => m.lines.includes('1 High Street'))!;
+      expect(ann.lines).toContain('Town');
+      expect(ann.lines).not.toContain('AB1 2CD');   // the postcode is its own column, not an address line
+      expect(ann.lines.indexOf('1 High Street')).toBeLessThan(ann.lines.indexOf('Town'));   // in order
+      expect(ann.postcode).toBe('AB1 2CD');
+      expect(ann.number).toBeGreaterThanOrEqual(1);
+      expect(await loadDataBatches(pool, { day: '2026-07-01' })).toEqual([]);
+      expect((await loadDataBatches(pool, { codes: [await num(`SELECT batch_code FROM intellidoc.batch WHERE batch_id = ${batchIds[0]}`)] })).map((b) => b.batchId)).toEqual([batchIds[0]]);
+      expect(await loadDataBatches(pool, { codes: [] })).toEqual([]);
+    });
+
+    it('leaves out a cancelled batch and a cancelled mailpiece', async () => {
+      await setFlags(1, 0, 0);
+      const mp = await num(`SELECT TOP 1 mailpiece_id FROM intellidoc.mailpiece WHERE batch_id = ${batchIds[0]} ORDER BY mailpiece_id`);
+      await run(`UPDATE intellidoc.mailpiece SET is_cancelled = 1 WHERE mailpiece_id = ${mp}`);
+      const count = async () => (await loadDataBatches(pool, { day: '2026-07-02' })).flatMap((b) => b.mailpieces).length;
+      expect(await count()).toBe(2);
+      await run(`UPDATE intellidoc.mailpiece SET is_cancelled = 0 WHERE mailpiece_id = ${mp}`);
+      await run(`UPDATE intellidoc.batch SET current_status = N'Cancelled' WHERE batch_id = ${batchIds[0]}`);
+      expect((await loadDataBatches(pool, { day: '2026-07-02' })).some((b) => b.batchId === batchIds[0])).toBe(false);
+      await run(`UPDATE intellidoc.batch SET current_status = N'Docketed' WHERE batch_id = ${batchIds[0]}`);
+    });
+
+    it('writes the files to the folder of each kind, records them as SignedForData and TrackedData, and records them again (not twice) when made again', async () => {
+      await setFlags(1, 1, 0);
+      const folders = { signedFor: await mkdtemp(join(tmpdir(), 'sf-')), tracked: await mkdtemp(join(tmpdir(), 'tr-')), recorded: '' };
+      try {
+        const r = await makeDataFilesForDay(pool, '2026-07-02', { folders, by: 'sam@example.com' });
+        expect(r.problems).toEqual([]);
+        expect(r.files).toHaveLength(batchIds.length * 2);
+        expect((await readdir(folders.signedFor)).length).toBe(batchIds.length);
+        expect((await readdir(folders.tracked)).length).toBe(batchIds.length);
+        const rows = async () => (await listDocketFiles(pool, '2026-07-02')).filter((f) => f.kind === 'SignedForData' || f.kind === 'TrackedData');
+        const first = await rows();
+        expect(first).toHaveLength(batchIds.length * 2);
+        expect(first.every((f) => f.batchCode !== null && f.createdBy === 'sam@example.com' && f.fileName.endsWith('.csv'))).toBe(true);
+        await makeDataFilesForCodes(pool, [first[0]!.batchCode!], { folders, by: null });
+        const second = await rows();
+        expect(second.map((f) => f.id).sort()).toEqual(first.map((f) => f.id).sort());   // updated in place, not added
+      } finally { await rm(folders.signedFor, { recursive: true, force: true }); await rm(folders.tracked, { recursive: true, force: true }); }
+    });
+
+    it('is a problem, not an error, when a folder is not set, and the files of the other kinds are still made', async () => {
+      await setFlags(1, 1, 0);
+      const signed = await mkdtemp(join(tmpdir(), 'sf-'));
+      try {
+        const r = await makeDataFilesForDay(pool, '2026-07-02', { folders: { signedFor: signed, tracked: '', recorded: '' }, by: null });
+        expect(r.problems).toEqual(['The Tracked data folder is not set (Settings, Postal docketing).']);
+        expect(r.files.every((f) => f.kind === 'SignedForData')).toBe(true);
+        expect(r.files.length).toBeGreaterThan(0);
+      } finally { await rm(signed, { recursive: true, force: true }); }
+    });
   });
 });
