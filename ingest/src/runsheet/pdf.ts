@@ -86,7 +86,7 @@ interface Row { label: string; values: string[]; red?: boolean; badge?: 'uk' | '
 export async function renderRunSheet(data: RunSheetData, logoPng?: Uint8Array): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
-  doc.setTitle(`Run sheet ${data.batchCode}`);
+  doc.setTitle(data.spoils ? `Spoils run sheet ${data.batchCode}` : `Run sheet ${data.batchCode}`);
   let page = doc.addPage([595.28, 841.89]);
   const light = await doc.embedFont(await poppins(400), { subset: true });
   const medium = await doc.embedFont(await poppins(500), { subset: true });
@@ -107,7 +107,9 @@ export async function renderRunSheet(data: RunSheetData, logoPng?: Uint8Array): 
   page.drawText(safe(data.customerName), { x: LEFT, y, size: 18, font: semi, color: BLUE });
   y -= 7 * MM;
   if (data.brand) { page.drawText(safe(data.brand), { x: LEFT, y, size: 12, font: light, color: BLUE }); }
-  y -= 14 * MM;
+  y -= 7 * MM;
+  if (data.spoils) { page.drawText(`SPOILS - REPRINT RUN ${data.spoils.run}`, { x: LEFT, y, size: 14, font: semi, color: RED }); y -= 7 * MM; }
+  y -= 7 * MM;
 
   /** A row takes one line per wrapped value line (an empty value takes two), 4.6 mm each, plus 3.8 mm for the rule and the gap. */
   const rowHeight = (r: Row): number => {
@@ -148,6 +150,7 @@ export async function renderRunSheet(data: RunSheetData, logoPng?: Uint8Array): 
     { label: 'Print method', values: [data.printMethod] },
     { label: 'Total mailpieces', values: [data.totalMailpieces.toLocaleString('en-GB')] },
     { label: 'Total pages', values: [data.totalPages.toLocaleString('en-GB')] },
+    ...(data.spoils ? [{ label: 'Comments', values: [data.spoils.comments], red: true }] : []),
   ]);
   const fulfil: Row[] = [{ label: 'Department', values: [data.department] }, { label: 'Envelope', values: [data.envelope] }];
   if (data.inserts.length) fulfil.push({ label: 'Inserts', values: data.inserts, red: true });
@@ -161,7 +164,7 @@ export async function renderRunSheet(data: RunSheetData, logoPng?: Uint8Array): 
 }
 
 function footer(page: PDFPage, font: PDFFont, data: RunSheetData, n: number, of: number): void {
-  page.drawText(safe(of > 1 ? `Batch ${data.batchCode} - page ${n} of ${of}` : `Batch ${data.batchCode}`), { x: LEFT, y: 10 * MM, size: 7, font, color: rgb(0.5, 0.5, 0.5) });
+  page.drawText(safe(`Batch ${data.batchCode}${data.spoils ? ` - spoils ${data.spoils.run}` : ''}${of > 1 ? ` - page ${n} of ${of}` : ''}`), { x: LEFT, y: 10 * MM, size: 7, font, color: rgb(0.5, 0.5, 0.5) });
 }
 
 /** Merges single-page PDFs (already rendered) into one document, in the order given. */

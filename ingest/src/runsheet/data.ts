@@ -22,6 +22,8 @@ export interface RunSheetData {
   postalFormat: string;
   weightBands: string[];
   returnAddress: string | null;
+  /** Set on the run sheet of a spoils run: which run it is and the sequence numbers being reprinted, worded for the Comments row. */
+  spoils?: { run: number; comments: string };
 }
 
 /** What is needed to build one run sheet; filled from the database (query.ts) or from an ingest result (fromIngest). */
@@ -109,6 +111,29 @@ export function postalServiceText(name: string, code: string | null): string {
 export function fileNameFor(i: RunSheetInput): string {
   const raw = [i.jobNumber, 'IntelliDoc', i.customerName, String(i.batchCode), `Batch ${i.batchNumber} of ${i.batchTotal}`].filter((x) => x !== '').join(' - ');
   return `${raw.replace(/[\\/:*?"<>|]/g, '-')}.pdf`;
+}
+
+/** Sequence numbers as a short list for the Comments row: 255, 304 or 10-12, 40 (a run of three or more in a row is a range). */
+export function sequenceList(sequences: number[]): string {
+  const s = [...new Set(sequences)].sort((a, b) => a - b), out: string[] = [];
+  for (let i = 0; i < s.length;) {
+    let j = i;
+    while (j + 1 < s.length && s[j + 1] === s[j]! + 1) j++;
+    if (j - i >= 2) out.push(`${s[i]}-${s[j]}`); else for (let k = i; k <= j; k++) out.push(String(s[k]));
+    i = j + 1;
+  }
+  return out.join(', ');
+}
+
+/** The file name of a spoils run's print file: "77440 - IntelliDoc - Uinsure - 81899 - Spoils 1.pdf". */
+export function spoilsFileName(i: RunSheetInput, run: number): string {
+  const raw = [i.jobNumber, 'IntelliDoc', i.customerName, String(i.batchCode), `Spoils ${run}`].filter((x) => x !== '').join(' - ');
+  return `${raw.replace(/[\\/:*?"<>|]/g, '-')}.pdf`;
+}
+
+/** The run sheet of a spoils run: the batch's run sheet for the spoilt mailpieces only, marked as a reprint, with their sequence numbers in the comments. */
+export function buildSpoilsRunSheet(i: RunSheetInput, run: number, sequences: number[]): RunSheetData {
+  return { ...buildRunSheet(i), fileName: spoilsFileName(i, run), spoils: { run, comments: `Reprint of spoilt mailpieces, sequence numbers: ${sequenceList(sequences)}` } };
 }
 
 export function buildRunSheet(i: RunSheetInput): RunSheetData {
