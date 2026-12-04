@@ -28,7 +28,7 @@ describe.skipIf(!hasDb)('docketing groundwork (migration 0013)', { timeout: 120_
   });
 
   it('names Docketed, not Despatched, in the batch status and event checks', async () => {
-    const defs = (await pool.request().query(`SELECT definition FROM sys.check_constraints WHERE name IN (N'ck_batch_status', N'ck_batch_event_type')`)).recordset.map((r) => String(r.definition));
+    const defs = (await pool.request().query(`SELECT definition FROM sys.check_constraints WHERE schema_id = SCHEMA_ID(N'intellidoc') AND name IN (N'ck_batch_status', N'ck_batch_event_type')`)).recordset.map((r) => String(r.definition));
     expect(defs).toHaveLength(2);
     for (const d of defs) { expect(d).toContain('Docketed'); expect(d).not.toContain('Despatched'); }
   });
