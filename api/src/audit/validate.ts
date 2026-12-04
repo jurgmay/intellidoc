@@ -1,7 +1,7 @@
 import { ValidationError } from '../errors.js';
 import { MAX_AUDIT } from './types.js';
 
-export interface AuditRequest { accountId: number; mailpieceIds: number[]; criteria: string; thumbnails: boolean }
+export interface AuditRequest { accountId: number; mailpieceIds: number[]; criteria: string; thumbnails: boolean; /** Attach the postal docket files to the report. On unless the request says false. */ dockets: boolean }
 
 /** The body of POST /api/reports/audit.pdf: the account searched, the mailpieces the user ticked, and the words describing the search. */
 export function parseAuditRequest(raw: unknown): AuditRequest {
@@ -16,5 +16,5 @@ export function parseAuditRequest(raw: unknown): AuditRequest {
   else if (mailpieceIds.length > MAX_AUDIT) errors['mailpieceIds'] = `A report can cover at most ${MAX_AUDIT} mailpieces; narrow the search.`;
   const criteria = typeof b['criteria'] === 'string' ? b['criteria'].trim().slice(0, 500) : '';
   if (Object.keys(errors).length) throw new ValidationError(errors);
-  return { accountId, mailpieceIds, criteria, thumbnails: b['thumbnails'] !== false };
+  return { accountId, mailpieceIds, criteria, thumbnails: b['thumbnails'] !== false, dockets: b['dockets'] !== false };
 }

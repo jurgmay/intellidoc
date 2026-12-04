@@ -29,6 +29,7 @@ const mp = (mailpieceId: number, ancestors: number[], over: Partial<MemoryAudit>
     events: [{ type: 'Created', at: '2026-01-10T09:20:00Z', by: null, note: null }, { type: 'Printed', at: '2026-01-10T11:00:00Z', by: 'ops', note: null }, { type: 'Docketed', at: '2026-01-10T15:30:00Z', by: 'ops', note: 'RM collection' }] },
   service: { provider: 'Royal Mail', name: 'Tracked 48', format: 'Letter', tracked: true }, envelope: 'C5', weightG: 24, pageCount: 3, sheetCount: 2, submittedBy: { path: 'Parent > Child', code: 'CHILD' }, brand: 'Home',
   packs: [{ packId: 1, packGuid: 'aaaaaaaa-0000-4000-8000-000000000001', jobGuid: 'bbbbbbbb-0000-4000-8000-000000000001', position: 1, sequence: 1, startPage: 3, pageCount: 2, releaseDate: '2026-01-10T08:00:00Z', receivedAt: '2026-01-10T09:00:00Z', references: { 'Tenant Reference': 'T-1001' }, ownerAccount: 'CHILD', ownerUser: 'jo@child.example' }],
+  docket: { postingDate: '2026-01-10', files: [{ kind: 'MailingSummary', fileName: 'IntelliDoc Summary - Royal Mail - Tracked 48 (10-01-2026).xlsx', madeAt: '2026-01-10T17:00:00Z' }, { kind: 'SignedForData', fileName: '7001 - Child.csv', madeAt: '2026-01-10T15:31:00Z' }] },
   ...over,
 });
 const post = (body: unknown) => app.inject({ method: 'POST', url: '/api/reports/audit.pdf', payload: body as object });

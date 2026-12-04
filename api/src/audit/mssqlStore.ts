@@ -1,7 +1,7 @@
 import sql from 'mssql';
 import { NotFoundError } from '../errors.js';
 import { TREE } from '../recipients/mssqlStore.js';
-import type { AuditEvent, AuditMailpiece, AuditPack, AuditStore } from './types.js';
+import type { AuditDocket, AuditEvent, AuditMailpiece, AuditPack, AuditStore } from './types.js';
 
 const UNLISTED = 99;
 const utc = (col: string): string => `CONVERT(NVARCHAR(19), ${col}, 126) + N'Z'`;
@@ -82,6 +82,27 @@ export class MssqlAuditStore implements AuditStore {
         const id = Number(f['batch_id']); (files.get(id) ?? files.set(id, []).get(id)!).push({ segment: Number(f['segment_number']), fileName: f['file_name'], createdAt: f['created_at'] });
       }
     }
+    // The docket: the UK day the batch was docketed, and the docket files recorded for that day that cover it. The mailing summary is one file for a provider and service
+    // (docket_file holds the lowest service id of the group), so it is matched by provider and service name; the others are the batch's own.
+    const dockets = new Map<number, AuditDocket>();
+    if (batchIds.length) {
+      const r7 = this.pool.request();
+      for (const d of any((await r7.query(`
+        SELECT b.batch_id, CONVERT(NVARCHAR(10), l.posting_date, 23) AS posting_date, f.kind, f.file_name, CASE WHEN f.docket_file_id IS NULL THEN NULL ELSE ${utc('f.created_at')} END AS made_at
+        FROM intellidoc.batch b
+        CROSS APPLY (SELECT CAST(CAST(MAX(e.occurred_at) AS DATETIMEOFFSET(0)) AT TIME ZONE 'GMT Standard Time' AS DATE) AS posting_date
+                     FROM intellidoc.batch_event e WHERE e.batch_id = b.batch_id AND e.event_type = N'Docketed') l
+        LEFT JOIN intellidoc.postal_service ps ON ps.postal_service_id = b.postal_service_id
+        LEFT JOIN intellidoc.docket_file f ON f.posting_date = l.posting_date
+          AND (f.batch_id = b.batch_id
+               OR (f.kind = N'MailingSummary' AND EXISTS (SELECT 1 FROM intellidoc.postal_service fs
+                   WHERE fs.postal_service_id = f.postal_service_id AND fs.postal_provider_id = ps.postal_provider_id AND LOWER(fs.name) = LOWER(ps.name))))
+        WHERE b.batch_id IN (${inList(r7, 'b', batchIds)}) AND l.posting_date IS NOT NULL
+        ORDER BY b.batch_id, f.kind, f.file_name`)).recordset)) {
+        const id = Number(d['batch_id']); const entry = dockets.get(id) ?? dockets.set(id, { postingDate: d['posting_date'], files: [] }).get(id)!;
+        if (d['file_name'] != null) entry.files.push({ kind: d['kind'], fileName: d['file_name'], madeAt: d['made_at'] });
+      }
+    }
     const byId = new Map(mps.map((m) => [Number(m['mailpiece_id']), m]));
     const rows: AuditMailpiece[] = ids.filter((id) => byId.has(id)).map((id) => {
       const m = byId.get(id)!; const bid = m['batch_id'] == null ? null : Number(m['batch_id']);
@@ -91,7 +112,7 @@ export class MssqlAuditStore implements AuditStore {
         batch: bid === null ? null : { batchCode: Number(m['batch_code']), status: m['current_status'], createdAt: m['batch_created'], department: m['fulfilment_department'], sequenceNumber: m['sequence_number'] == null ? null : Number(m['sequence_number']), events: events.get(bid) ?? [], files: files.get(bid) ?? [] },
         service: m['service'] == null ? null : { provider: m['provider'], name: m['service'], format: m['format'], tracked: Boolean(m['is_tracked']) },
         envelope: m['outer_stock_code'] ?? null, weightG: m['weight_g'] == null ? null : Number(m['weight_g']), pageCount: Number(m['page_count']), sheetCount: Number(m['sheet_count']),
-        submittedBy: { path: m['submitting_account_path'], code: m['submitting_account_code'] }, brand: m['brand'] ?? null, packs: packs.get(id) ?? [],
+        submittedBy: { path: m['submitting_account_path'], code: m['submitting_account_code'] }, brand: m['brand'] ?? null, packs: packs.get(id) ?? [], docket: bid === null ? null : dockets.get(bid) ?? null,
       };
     });
     return { scopeLabel: label, rows };

@@ -1,6 +1,6 @@
 # Postal docketing (plan 3.x): what FileMaker does and what we will build
 
-Status: 3.1 to 3.4 are built (groundwork, the scan screen, the mailing summary and international dockets, the data files). 3.5 (audit report) is still to do.
+Status: 3.1 to 3.5 are built (groundwork, the scan screen, the mailing summary and international dockets, the data files, the docket in the audit report). Phase 3's postal docketing is complete.
 
 ## What FileMaker does today
 
@@ -38,7 +38,7 @@ Answered on 4 December.
 | 3.2 | The Docketing page: scan or type batch codes into a list, see each batch (customer, job, service, mailing date, mailpieces, status) and whether it can be docketed, then confirm. A batch cannot be docketed twice, after it was cancelled, or before the PDF of its job has arrived (a rejected PDF holds it too). A batch not yet recorded as enclosed, or with a mailing date later than today, is allowed with a warning, because nothing in IntelliDoc records printing or enclosing yet; this can be made strict when the MRDF read-back is built. Confirming adds a Docketed event naming the signed-in user. | Built. |
 | 3.3 | Mailing summary and international dockets as Excel, made for a posting date from the batches docketed that day, kept in the dockets folder and recorded in `docket_file`. One e-mail for each provider and service, sent by the watcher on working days and made by hand for any date. | Built, see below. |
 | 3.4 | The signed for, tracked and recorded data files, made when a batch is docketed (migration 0015 adds the tracked and recorded folders). | Built, see below. |
-| 3.5 | The mailpiece audit report adds the docket for the mailpiece's posting date. | Planned. |
+| 3.5 | The mailpiece audit report adds the docket for the mailpiece's posting date. | Built, see below. |
 
 ## The postal dockets (3.3)
 
@@ -82,3 +82,13 @@ Answered on 4 December.
 A field with a comma, a quote or a line break is quoted, and quotes are doubled.
 
 **To check.** I used the FileMaker columns for all three kinds. If a carrier needs other columns, a different date format or an e-mail address, that is a change to `ingest/src/dockets/datafile.ts`.
+
+## The docket in the audit report (3.5)
+
+FileMaker looked in the dockets folder for the file made on the mailpiece's posting date. Now each docket file is recorded in `docket_file`, so the report asks the database instead of searching a folder.
+
+- **Which day.** The UK day of the batch's `Docketed` event, the same day the dockets were made for. A mailpiece whose batch has not been docketed shows "Not docketed yet" and has no docket.
+- **Which files.** The files recorded for that day that cover the mailpiece: the mailing summary of its provider and service (matched by provider and service name, because one file covers services of the same name), and the international docket and the signed for, tracked or recorded data file of its own batch. Another batch's files, and another provider's or service's summary, are not included.
+- **On the page.** Each mailpiece's page gets a *Posted* line and a line for each file with its name, and says *attached* or why it is not.
+- **In the PDF.** The files are attached to the PDF itself (the attachments pane of the PDF reader), read back from the folders in Settings, once each however many mailpieces share them. A file that is gone, or would take the total past 40 MB (one file may not be over 20 MB), is named on the page and left out; the report is still made.
+- **Privacy.** The mailing summary lists every batch posted with that provider and service that day, by customer. The report's panel has *Attach the postal docket*, on to start with; turn it off for a report that goes to someone who should not see other customers' batches. The page still says when the mailpiece was posted and names the files.

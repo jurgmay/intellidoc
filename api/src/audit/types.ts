@@ -9,6 +9,11 @@ export interface AuditPack {
   ownerAccount: string; ownerUser: string;
 }
 
+/** A file of the postal docketing recorded for a batch (docket_file): the mailing summary of its provider and service, its international docket, its data file. */
+export interface AuditDocketFile { kind: string; fileName: string; madeAt: string }
+/** The docket of a mailpiece: the UK day its batch was docketed (posted), YYYY-MM-DD, and the docket files recorded for that day that cover it. */
+export interface AuditDocket { postingDate: string; files: AuditDocketFile[] }
+
 /** Everything the audit report says about one mailpiece. All the times are UTC (ISO with a Z); the report shows them in UK time. */
 export interface AuditMailpiece {
   mailpieceId: number; addressLines: string[]; postcode: string; isCancelled: boolean;
@@ -21,6 +26,8 @@ export interface AuditMailpiece {
   submittedBy: { path: string; code: string };
   brand: string | null;
   packs: AuditPack[];
+  /** Null while the batch has not been docketed (or there is no batch). */
+  docket: AuditDocket | null;
 }
 
 export interface AuditStore {
@@ -32,3 +39,6 @@ export interface AuditStore {
 
 /** The first page of a mailpiece, rendered from the customer's PDF as a JPEG; null when the PDF is no longer kept. */
 export interface PageRenderer { firstPage(pdfFileName: string, pageNumber: number): Promise<Uint8Array | null> }
+
+/** Reads a docket file back from the folder it was saved in (by kind); null when the file is not there any more, or is too big to attach. */
+export interface DocketFileReader { read(kind: string, fileName: string): Promise<Uint8Array | null> }
