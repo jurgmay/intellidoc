@@ -56,8 +56,8 @@ describe.skipIf(!hasDb)('spoils runs (migration 0017)', { timeout: 120_000 }, ()
     expect(r.files![0]).toMatch(new RegExp(`- ${batchCode} - Spoils 1\\.pdf$`));
     expect(existsSync(r.files![0]!)).toBe(true);
     // the run sheet (1 page, padded to 2) and the two letters, each with the blank page after an odd pack
-    const letters = await num(`SELECT SUM(m.page_count + (SELECT COUNT(*) FROM intellidoc.pack AS k WHERE k.mailpiece_id = m.mailpiece_id AND k.page_count % 2 = 1)) FROM intellidoc.mailpiece AS m
-      WHERE m.batch_id = ${batchId} AND m.sequence_number IN (${seqs[1]}, ${seqs[3]})`);
+    const letters = await num(`SELECT SUM(x.pages) FROM (SELECT m.page_count + (SELECT COUNT(*) FROM intellidoc.pack AS k WHERE k.mailpiece_id = m.mailpiece_id AND k.page_count % 2 = 1) AS pages FROM intellidoc.mailpiece AS m
+      WHERE m.batch_id = ${batchId} AND m.sequence_number IN (${seqs[1]}, ${seqs[3]})) AS x`);
     expect((await PDFDocument.load(await readFile(r.files![0]!))).getPageCount()).toBe(2 + letters);
     expect(await num(`SELECT mailpiece_count FROM intellidoc.spoils_run WHERE batch_id = ${batchId} AND run_number = 1`)).toBe(2);
     expect(await num(`SELECT COUNT(*) FROM intellidoc.spoils_run_mailpiece WHERE batch_id = ${batchId}`)).toBe(2);

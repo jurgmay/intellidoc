@@ -37,7 +37,7 @@ export async function completeFinishedRuns(pool: sql.ConnectionPool, folders: Bl
         if (!stored) continue;   // the Output file is not read yet: try again next pass
       }
       if (b.status === 'Created' || b.status === 'Printed') {
-        await repo.recordBatchEvent(Number(b.batch_id), 'Enclosed', { at: new Date(Math.floor((st.birthtimeMs > 0 ? st.birthtimeMs : st.mtimeMs) / 1000) * 1000), note: 'The inserter finished the run (empty Select file)' });
+        await repo.recordBatchEvent(Number(b.batch_id), 'Enclosed', { at: new Date(Math.floor((st.mtimeMs) / 1000) * 1000), note: 'The inserter finished the run (empty Select file)' });
       }
       const archived: string[] = [];
       if (folders.archiveName) {
@@ -50,7 +50,7 @@ export async function completeFinishedRuns(pool: sql.ConnectionPool, folders: Bl
         }
       } else result.problems.push(`Batch ${code} is complete but the archive name is not set (Settings, Bluecrest File-Based folders), so its files were left where they are.`);
       await pool.request().input('b', sql.BigInt, b.batch_id).query(`DELETE FROM intellidoc.mrdf_file WHERE batch_id = @b AND kind = N'Lock'`);
-      result.completed.push({ batchCode: code, enclosedAt: b.status === 'Created' || b.status === 'Printed' ? new Date(st.birthtimeMs > 0 ? st.birthtimeMs : st.mtimeMs) : null, archived });
+      result.completed.push({ batchCode: code, enclosedAt: b.status === 'Created' || b.status === 'Printed' ? new Date(st.mtimeMs) : null, archived });
     } catch (e) { result.problems.push(`${name}: ${e instanceof Error ? e.message : String(e)}`); }
   }
   return result;
