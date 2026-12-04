@@ -127,7 +127,7 @@ describe.skipIf(!hasDb)('docketing spoils (migration 0018)', { timeout: 120_000 
     await docketSpoilsRuns(pool, { batchCode, by: 'x', at: new Date('2026-07-10T09:30:00Z') });
     const mailer: Mailer = { configured: true, async send() { /* none */ } };
     const d = sqlSchedulerDeps(pool, mailer, () => undefined);
-    expect(await d.docketed('2026-07-10')).toEqual({ total: 1, afterMade: 1 });
+    expect(await d.docketed('2026-07-10')).toEqual({ total: 1, afterMade: 0 });   // no dockets made that day yet, so none is "after" them
     expect(await d.docketed('2026-07-11')).toEqual({ total: 0, afterMade: 0 });
   });
 });
