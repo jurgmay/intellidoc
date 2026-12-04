@@ -15,6 +15,8 @@
     "db:reset": "tsx --env-file=.env src/initDevDb.ts --reset",
     "db:migrate": "tsx src/migrate.ts",
     "db:migrate:env": "tsx --env-file=.env src/migrate.ts",
+    "db:purge-recipients": "tsx src/purgeRecipients.ts",
+    "db:purge-recipients:env": "tsx --env-file=.env src/purgeRecipients.ts",
     "db:mark-live": "tsx src/markLive.ts",
     "db:backup-status": "tsx src/backupStatus.ts",
     "db:rebuild": "tsx src/rebuildDevDb.ts",

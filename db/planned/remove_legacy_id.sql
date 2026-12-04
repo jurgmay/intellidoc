@@ -1,7 +1,7 @@
 /*
   PLANNED, NOT APPLIED. This file is deliberately outside db/migrations so the runner never picks it up.
   See docs/legacy-id-removal.md. When the FileMaker cut-over is signed off and the import has been removed from the code, copy this file into db/migrations under the next
-  free number (check the folder: 0012 may be taken by then), add the same statements to the baseline as the next numbered section, and run it as any migration:
+  free number (see the highest in the folder), add the same statements to the baseline as the next numbered section, and run it as any migration:
   backup, try it on a restored copy, then apply with the services stopped.
 
   It removes the FileMaker ids the reference import used to match rows (account, brand, stock_item, account_envelope). After this the import cannot be re-run.

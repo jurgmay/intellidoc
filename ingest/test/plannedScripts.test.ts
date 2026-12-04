@@ -5,7 +5,7 @@ const read = (p: string): string => readFileSync(new URL(`../../${p}`, import.me
 
 describe('the planned removal of legacy_id (docs/legacy-id-removal.md)', () => {
   const schema = read('db/intellidoc_core_schema.sql');
-  const planned = read('db/planned/0012_remove_legacy_id.sql');
+  const planned = read('db/planned/remove_legacy_id.sql');
   const tables = (text: string, re: RegExp): string[] => [...text.matchAll(re)].map((m) => m[1]!).sort();
 
   it('drops a legacy_id column from every table that has one, and no other', () => {
@@ -23,6 +23,6 @@ describe('the planned removal of legacy_id (docs/legacy-id-removal.md)', () => {
   });
 
   it('is not in the migrations folder, where the runner would apply it', () => {
-    expect(() => read('db/migrations/0012_remove_legacy_id.sql')).toThrow();
+    expect(() => read('db/migrations/remove_legacy_id.sql')).toThrow();
   });
 });

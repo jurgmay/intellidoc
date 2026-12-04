@@ -29,7 +29,7 @@ Only the reference import reads or writes them (`ingest/src/import`: `plan.ts`, 
 - check `stock:codes` (`assignCodes.ts`) does not depend on anything removed. It does not use `legacy_id` today.
 
 **2. Drop the columns** (a migration):
-- copy `db/planned/0012_remove_legacy_id.sql` into `db/migrations` under the next free number, add the same statements to `db/intellidoc_core_schema.sql` as the next numbered section, and let the migration test compare the two routes;
+- copy `db/planned/remove_legacy_id.sql` into `db/migrations` under the next free number, add the same statements to `db/intellidoc_core_schema.sql` as the next numbered section, and let the migration test compare the two routes;
 - `account`, `stock_item` and `account_envelope` are system-versioned (migration 0009). Dropping a column also drops it from their history tables. That has not been tried on SQL Server here, so try it on a restored copy first;
 - apply on the live server as for any migration: backup, restored-copy trial, services stopped.
 

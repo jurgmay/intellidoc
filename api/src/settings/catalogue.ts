@@ -484,10 +484,10 @@ export const SETTINGS: SettingDef[] = [
     appliesTo: 'When you save. It works on SQL Server 2017 or later with the database at compatibility level 140 or higher; on an older server the number is saved but nothing is removed automatically.',
   },
   {
-    key: 'recipientRetentionYears', column: 'recipient_retention_years', group: 'Data retention', label: 'Keep recipient addresses and mailpiece data for', type: 'integer', unit: 'years', min: 1, max: 50,
-    description: 'How long recipient addresses and mailpiece data may be kept before they are purged or archived. The purge itself has not been built yet, so nothing is deleted whatever this says.',
-    usedBy: 'Nothing yet. It is recorded for the purge planned in the database build plan (2.3).',
-    appliesTo: 'Not applied yet: no data is removed.',
+    key: 'recipientRetentionYears', column: 'recipient_retention_years', group: 'Data retention', label: 'Keep recipient addresses for', type: 'integer', unit: 'years', min: 1, max: 50,
+    description: 'How long a recipient\u2019s address is kept after the job\u2019s export date. After that the address lines below the name are removed; the name, the postcode and everything about the mailpiece (counts, weights, prices, account, brand, envelope) stay, so reports and invoices are unchanged. A customer can have its own period on its Details tab. An address shared by several mailpieces is kept until the newest of them has passed its period.',
+    usedBy: 'The folder watcher, once a day and shortly after it starts. It removes address lines in batches and writes a line to the change history of each run. Print files and the XML and PDF a job came from are outside the database and are removed by the workflow software.',
+    appliesTo: 'At the next daily run. Shortening the period makes more addresses due then, and lines that have been removed cannot be brought back. To see what would go first, run npm run db:purge-recipients -- --preview in the ingest folder.',
   },
 ];
 
