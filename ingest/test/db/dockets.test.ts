@@ -116,7 +116,7 @@ describe.skipIf(!hasDb)('postal dockets (plan 3.3, migration 0014)', { timeout: 
       for (const name of intl) {
         const wb = new ExcelJS.Workbook(); await wb.xlsx.readFile(join(dir, name));
         const ws = wb.getWorksheet('International docket')!;
-        expect(String(ws.getCell(3, 2).value)).toMatch(/ \/ HYBRID \/ /);
+        expect(String(ws.getCell(3, 2).value)).toMatch(/(^| \/ )HYBRID \/ .+ \/ \d+$/);   // the job number is left out when the account has none
         for (let i = 13; i < 30; i++) { const v = ws.getCell(i, 2).value; if (v) countries.add(String(v)); }
       }
       expect(countries).toEqual(new Set(['United Kingdom', 'France']));
