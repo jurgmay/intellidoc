@@ -25,6 +25,7 @@ beforeEach(() => {
       return new Response(JSON.stringify({ batches: b ? [b] : [], unknown: b ? [] : [code] }), { status: 200 });
     }
     if (url === '/api/dockets/confirm') return new Response(JSON.stringify(confirmResult), { status: 200 });
+    if (url.startsWith('/api/dockets/files')) return new Response(JSON.stringify({ files: [] }), { status: 200 });
     return new Response('{}', { status: 404 });
   }));
 });

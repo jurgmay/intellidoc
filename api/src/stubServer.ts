@@ -7,6 +7,7 @@ import { MemoryReportStore } from './reports/memoryStore.js';
 import { MemoryRecipientStore } from './recipients/memoryStore.js';
 import { MemoryBatchStore, type MemoryBatch } from './batches/memoryStore.js';
 import { MemoryDocketStore } from './dockets/memoryStore.js';
+import { MemoryDocketMaker } from './dockets/memoryMaker.js';
 import { MemoryAuditStore } from './audit/memoryStore.js';
 import { MemoryCostingStore } from './costing/memoryStore.js';
 import { MemoryRepriceStore } from './reprice/memoryStore.js';
@@ -151,11 +152,17 @@ inbox.items = [
   { stem: 'HIGHLINE_big', xmlName: 'HIGHLINE_big.xml', xmlBytes: 9_400_000, pdfName: null, pdfBytes: null, modifiedAt: ago(45) },
 ];
 const dockets = new MemoryDocketStore();
+const docketMaker = new MemoryDocketMaker();
+docketMaker.outcome = { groups: [
+  { provider: 'Royal Mail', service: '2nd Class', batches: 3, mailpieces: 412, summaryFile: 'IntelliDoc Summary - Royal Mail - 2nd Class (04-12-2026).xlsx', internationalFiles: [], error: null, email: { sent: false, to: [], cc: [], error: 'No mail server is set up on this server (SMTP_HOST in its .env file), so nothing can be e-mailed.' } },
+  { provider: 'Royal Mail', service: 'International Standard', batches: 1, mailpieces: 38, summaryFile: 'IntelliDoc Summary - Royal Mail - International Standard (04-12-2026).xlsx', internationalFiles: ['IntelliDoc International Docket - J204 - Odevo - 7254 (04-12-2026).xlsx'], error: null, email: null },
+] };
+docketMaker.stored = [{ id: 1, postingDate: '2026-12-04', kind: 'MailingSummary', provider: 'Royal Mail', service: '2nd Class', batchCode: null, fileName: 'IntelliDoc Summary - Royal Mail - 2nd Class (04-12-2026).xlsx', createdAt: '2026-12-04T17:00:12.000Z', createdBy: null, emailedAt: '2026-12-04T17:00:14.000Z' }];
 const dk = (batchCode: number, over: Partial<MemoryDocketStore['batches'][number]> = {}): MemoryDocketStore['batches'][number] => ({ batchId: batchCode, batchCode, status: 'Enclosed', customer: 'Acme Ltd', job: `job-${batchCode}`,
   service: 'Royal Mail 2nd Class (Letter)', mailingDate: '2026-12-04', mailpieces: 120, docketedAt: null, jobStatus: 'Received', pdfError: null, ...over });
 dockets.batches = [dk(7250), dk(7251, { status: 'Printed', customer: 'Odevo' }), dk(7252, { status: 'Docketed', docketedAt: '2026-12-03T15:40:00' }), dk(7253, { jobStatus: 'Awaiting PDF' }), dk(7254, { mailingDate: '2026-12-07', service: 'Royal Mail 1st Class (Large Letter)' })];
 const composer = new MemoryJobComposer();
 composer.result = [{ batchCode: 7031, files: ['7031_1.pdf'], mrdfFile: null, skipped: null }, { batchCode: 7032, files: ['7032_1.pdf'], mrdfFile: null, skipped: null }];
-const app = await buildApp({ auth: authFromEnv({ AUTH_MODE: 'off' }), settings: store, hpod: new HpodSessions(store, { fetch: fakeHpodFetch() }), customers, costing, postal, reference: new MemoryReferenceStore(), reprice, recipients, batches, dockets, audit, reports, jobs: { store: jobs, composer }, activity: { store: activityStore, inbox }, webDir: fileURLToPath(new URL('../../web/dist', import.meta.url)) });
+const app = await buildApp({ auth: authFromEnv({ AUTH_MODE: 'off' }), settings: store, hpod: new HpodSessions(store, { fetch: fakeHpodFetch() }), customers, costing, postal, reference: new MemoryReferenceStore(), reprice, recipients, batches, dockets, docketMaker, audit, reports, jobs: { store: jobs, composer }, activity: { store: activityStore, inbox }, webDir: fileURLToPath(new URL('../../web/dist', import.meta.url)) });
 await app.listen({ port: Number(process.env['API_PORT'] ?? 3001), host: '127.0.0.1' });
 console.log('Stub API (no database) on http://127.0.0.1:3001');

@@ -1,6 +1,6 @@
 # Postal docketing (plan 3.x): what FileMaker does and what we will build
 
-Status: plan only. Nothing is built yet. The open questions at the end need answers first.
+Status: 3.1 to 3.3 are built (groundwork, the scan screen, the mailing summary and international dockets). 3.4 (data files) and 3.5 (audit report) are still to do.
 
 ## What FileMaker does today
 
@@ -36,9 +36,26 @@ Answered on 4 December.
 |---|---|---|
 | 3.1 | Migration 0013: Despatched becomes Docketed; `batch.mailing_date`, worked out when the batch is made (same-day service: the day it was made in UK time; otherwise the next working day, skipping weekends and bank holidays); `bank_holiday` with a Settings tab; `docket_file`; the docket recipients setting. | Built, see `db/README.md`. |
 | 3.2 | The Docketing page: scan or type batch codes into a list, see each batch (customer, job, service, mailing date, mailpieces, status) and whether it can be docketed, then confirm. A batch cannot be docketed twice, after it was cancelled, or before the PDF of its job has arrived (a rejected PDF holds it too). A batch not yet recorded as enclosed, or with a mailing date later than today, is allowed with a warning, because nothing in IntelliDoc records printing or enclosing yet; this can be made strict when the MRDF read-back is built. Confirming adds a Docketed event naming the signed-in user. | Built. |
-| 3.3 | Mailing summary and international dockets as Excel, made for a posting date from the batches docketed that day, kept in the dockets folder and recorded in `docket_file`. One e-mail for each provider and service, sent by the watcher on working days and made by hand for any date. | Planned. |
+| 3.3 | Mailing summary and international dockets as Excel, made for a posting date from the batches docketed that day, kept in the dockets folder and recorded in `docket_file`. One e-mail for each provider and service, sent by the watcher on working days and made by hand for any date. | Built, see below. |
 | 3.4 | The signed for, tracked and recorded data files, made when a batch is docketed. | Planned. |
 | 3.5 | The mailpiece audit report adds the docket for the mailpiece's posting date. | Planned. |
+
+## The postal dockets (3.3)
+
+**Posting date.** A batch's posting date is the UK day on which production docketed it (the day of its `Docketed` event), not its mailing date. A docket for a day therefore covers exactly the batches scanned that day, and making it again later gives the same batches. Cancelled batches and cancelled mailpieces are left out.
+
+**Mailing summary.** One Excel file for each postal provider and service name, `IntelliDoc Summary - <provider> - <service> (dd-mm-yyyy).xlsx`. Services of one provider with the same name but a different format (2nd Class letter and large letter) share a file, which is why the format is a column. A row for each batch: job number, account (the invoicing account), batch code, mailpieces, then the mailpieces by format (Letter, Large Letter, Parcel), by weight band (up to 100 g, 101 - 250 g, 251 - 500 g, 501 - 750 g, over 750 g, not banded) and by zone (UK, Europe, rest of world, USA, unknown), and a totals row. Every total is shown; the FileMaker report left some weight totals out. The totals are formulas and also carry their values, so a viewer that does not calculate shows them. It is set up to print on one page wide, landscape, A4.
+
+- The weight band is the band the mailpiece was priced in (the rate's top weight), put in the smallest of 100, 250, 500 and 750 g that holds it. A mailpiece with no rate (it was not priced) is counted as not banded.
+- The zone comes from the country code on the address: UK is Great Britain, Guernsey, Jersey and the Isle of Man; the USA is US; Europe is the list in `ingest/src/dockets/zones.ts` (the EU, EEA, Switzerland, the Balkans, Eastern Europe, Turkey and the small states); everything else is rest of world; no country, or something that is not a two-letter code, is unknown. If a carrier draws Europe differently, change that list.
+
+**International docket.** One file for each batch whose service name contains "international" (the rule the run sheet uses for its globe badge): `IntelliDoc International Docket - <job number> - <account> - <batch code> (dd-mm-yyyy).xlsx`. It has the job reference as FileMaker wrote it (`<job number> / HYBRID / <account> / <batch code>`), the posting date, provider, service, format, the weight of the heaviest mailpiece, one pallet, the total, and the number of mailpieces to each country (name and code, most first).
+
+**Saving and recording.** Files go in the postal dockets folder (Settings, Postal docketing), which must exist. Each is written under a temporary name and renamed, so nothing sees half a file; a file made again for the same day replaces the old one. Each file has a row in `docket_file`, updated (not repeated) when the file is made again; its `emailed_at` is cleared because the file changed.
+
+**E-mail.** One message for each provider and service: the summary and the international dockets of that service's batches attached, a plain-text list of the batches in the body, the first docket recipient (Settings) as the To and the others as Cc. It needs the mail server (the `SMTP_*` lines of the `.env` file of the watcher or the API) and at least one recipient; without them the files are still made and the result says why nothing was sent.
+
+**When.** The watcher makes them by itself once on each working day (not a weekend or a bank holiday) when *Make the postal dockets automatically* is on (Settings, Postal docketing; it starts off) and the UK clock has reached *Make the postal dockets from* (hour, 17 to start with) and at least one batch has been docketed that day. Whether it has done so is read from `docket_file` (a file made by the watcher), so a restart does not send them twice. A batch docketed after that is not in the files; the watcher writes that to its log once, and the dockets can be made again by hand, for any day, with the Make dockets button on the Docketing page (with or without e-mail) or `npm run dockets -- --date 2026-12-04 [--email]` in `ingest`. Making them by hand never changes a batch.
 
 ## Still to settle before 3.4
 

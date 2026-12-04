@@ -1704,3 +1704,12 @@ GO
 -- 5. Who the docket e-mails go to -----------------------------------------------------------------------------------------------------------------------------
 ALTER TABLE intellidoc.settings ADD dockets_recipients NVARCHAR(1000) NOT NULL CONSTRAINT df_settings_dockets_to DEFAULT (N'');
 GO
+
+/* ===========================================================================
+   26. DOCKET SCHEDULE (migration 0014)
+   =========================================================================== */
+ALTER TABLE intellidoc.settings ADD dockets_automatic BIT NOT NULL CONSTRAINT df_settings_dockets_auto DEFAULT (0);
+ALTER TABLE intellidoc.settings ADD dockets_send_hour TINYINT NOT NULL CONSTRAINT df_settings_dockets_hour DEFAULT (17);
+GO
+ALTER TABLE intellidoc.settings ADD CONSTRAINT ck_settings_dockets_hour CHECK (dockets_send_hour BETWEEN 0 AND 23);
+GO

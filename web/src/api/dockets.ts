@@ -9,3 +9,16 @@ export interface DocketOutcome { docketed: number[]; refused: { code: number; re
 
 export const lookupBatches = (codes: number[]) => api<DocketLookup>(`/api/dockets/batches?codes=${codes.join(',')}`);
 export const confirmDocketed = (codes: number[]) => api<DocketOutcome>('/api/dockets/confirm', { method: 'POST', body: { codes } });
+
+export interface MadeDocketEmail { sent: boolean; to: string[]; cc: string[]; error: string | null }
+export interface MadeDocketGroup {
+  provider: string; service: string; batches: number; mailpieces: number; summaryFile: string | null; internationalFiles: string[]; error: string | null; email: MadeDocketEmail | null;
+}
+export interface MakeDocketsOutcome { postingDate: string; groups: MadeDocketGroup[] }
+export interface DocketFileInfo {
+  id: number; kind: string; provider: string | null; service: string | null; batchCode: number | null; fileName: string; createdAt: string; createdBy: string | null; emailedAt: string | null;
+}
+
+/** Makes the postal dockets for a posting date (YYYY-MM-DD, UK day) from the batches docketed that day; `email` also sends them. */
+export const makeDockets = (date: string, email: boolean) => api<MakeDocketsOutcome>('/api/dockets/make', { method: 'POST', body: { date, email } });
+export const listDocketFiles = (date: string) => api<{ files: DocketFileInfo[] }>(`/api/dockets/files?date=${encodeURIComponent(date)}`);

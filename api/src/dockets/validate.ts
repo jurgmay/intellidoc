@@ -16,3 +16,20 @@ export function parseCodes(raw: unknown, field: string): number[] {
   if (out.length > MAX_DOCKET_CODES) throw new ValidationError({ [field]: `At most ${MAX_DOCKET_CODES} batches at a time.` });
   return out;
 }
+
+/** A calendar day written YYYY-MM-DD. */
+export function parseDay(raw: unknown, field: string): string {
+  const s = typeof raw === 'string' ? raw.trim() : '';
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  const ok = m !== null && new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))).toISOString().slice(0, 10) === s;
+  if (!ok) throw new ValidationError({ [field]: 'Give a date as YYYY-MM-DD.' });
+  return s;
+}
+
+/** The body of "make dockets": the posting date and whether to e-mail them (default no). */
+export function parseMake(body: unknown): { date: string; email: boolean } {
+  const b = (body ?? {}) as Record<string, unknown>;
+  const email = b['email'] ?? false;
+  if (typeof email !== 'boolean') throw new ValidationError({ email: 'email must be true or false.' });
+  return { date: parseDay(b['date'], 'date'), email };
+}
