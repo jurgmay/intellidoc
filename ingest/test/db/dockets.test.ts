@@ -152,6 +152,8 @@ describe.skipIf(!hasDb)('postal dockets (plan 3.3, migration 0014; data files, p
     const setFlags = (signed: number, tracked: number, recorded: number) =>
       run(`UPDATE intellidoc.postal_service SET is_signed_for = ${signed}, is_tracked = ${tracked}, is_recorded = ${recorded} WHERE postal_service_id = ${serviceId}`);
     afterAll(async () => { await setFlags(0, 0, 0); });
+    // The tests above add later Docketed events to a batch. A batch's despatch date is the UK day of its LAST Docketed event, so put the fixture back to the one event of 2 July (UK).
+    beforeAll(async () => { await run(`DELETE FROM intellidoc.batch_event WHERE event_type = N'Docketed' AND occurred_at <> '2026-07-01 23:30:00'`); });
 
     it('finds nothing for a service that is not signed for, tracked or recorded', async () => {
       await setFlags(0, 0, 0);
