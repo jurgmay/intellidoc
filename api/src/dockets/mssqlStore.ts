@@ -1,7 +1,7 @@
 import sql from 'mssql';
 import { transactionAs } from '../db/transaction.js';
 import { docketVerdict } from './rules.js';
-import type { DocketBatch, DocketLookup, DocketOutcome, DocketStore } from './types.js';
+import type { DocketBatch, DocketLookup, DocketOutcome, DocketStore, SpoilsInfo, SpoilsLookup } from './types.js';
 
 const LONDON = `AT TIME ZONE N'UTC' AT TIME ZONE N'GMT Standard Time'`;
 type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -52,5 +52,36 @@ export class MssqlDocketStore implements DocketStore {
       }
       return out;
     });
+  }
+
+  async spoils(codes: number[]): Promise<SpoilsLookup> {
+    const list = codes.map((c) => Math.trunc(c)).join(', ');
+    const rows = (await this.pool.request().query(`
+      SELECT b.batch_id, b.batch_code, b.current_status, a.name AS customer, j.base_name AS job,
+             (SELECT COUNT(*) FROM intellidoc.mailpiece m WHERE m.batch_id = b.batch_id AND m.is_cancelled = 0) AS mailpieces,
+             (SELECT COUNT(*) FROM intellidoc.mrdf_file f WHERE f.batch_id = b.batch_id AND f.kind = N'Lock') AS locked,
+             (SELECT f.record_count FROM intellidoc.mrdf_file f WHERE f.batch_id = b.batch_id AND f.kind = N'Output') AS output_records,
+             (SELECT COUNT(*) FROM intellidoc.mrdf_output_record o WHERE o.batch_id = b.batch_id AND o.mailpiece_status = N'Bad') AS output_bad,
+             (SELECT f.record_count FROM intellidoc.mrdf_file f WHERE f.batch_id = b.batch_id AND f.kind = N'Select') AS spoilt
+      FROM intellidoc.batch b JOIN intellidoc.job j ON j.job_id = b.job_id JOIN intellidoc.account a ON a.account_id = b.account_id
+      WHERE b.batch_code IN (${list})`)).recordset as R[];
+    const runs = (await this.pool.request().query(`
+      SELECT b.batch_code, sr.run_number, sr.spoils_run_id, sr.docketed_by,
+             CONVERT(NVARCHAR(19), CAST(sr.docketed_at AT TIME ZONE N'UTC' AT TIME ZONE N'GMT Standard Time' AS DATETIME2(0)), 126) AS docketed_at,
+             (SELECT STRING_AGG(CAST(r.sequence_number AS NVARCHAR(10)), N',') WITHIN GROUP (ORDER BY r.sequence_number) FROM intellidoc.spoils_run_mailpiece r WHERE r.spoils_run_id = sr.spoils_run_id) AS seqs
+      FROM intellidoc.spoils_run sr JOIN intellidoc.batch b ON b.batch_id = sr.batch_id WHERE b.batch_code IN (${list}) ORDER BY b.batch_code, sr.run_number`)).recordset as R[];
+    const found = new Map<number, SpoilsInfo>(rows.map((r) => {
+      const records = r['output_records'] === null ? null : Number(r['output_records']);
+      return [Number(r['batch_code']), {
+        batchCode: Number(r['batch_code']), customer: r['customer'], job: r['job'], status: r['current_status'], mailpieces: Number(r['mailpieces']), running: Number(r['locked']) > 0,
+        output: records === null ? null : { good: Math.max(0, records - Number(r['output_bad'])), bad: Number(r['output_bad']) },
+        spoilt: r['spoilt'] === null ? null : Number(r['spoilt']), runs: [],
+      }];
+    }));
+    for (const r of runs) {
+      const seqs = String(r['seqs'] ?? '').split(',').filter(Boolean).map(Number);
+      found.get(Number(r['batch_code']))?.runs.push({ runNumber: Number(r['run_number']), mailpieces: seqs.length, sequences: seqs, docketedAt: r['docketed_at'] ?? null, docketedBy: r['docketed_by'] ?? null });
+    }
+    return { batches: codes.filter((c) => found.has(c)).map((c) => found.get(c)!), unknown: codes.filter((c) => !found.has(c)) };
   }
 }

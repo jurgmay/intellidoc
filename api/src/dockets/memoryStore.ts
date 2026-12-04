@@ -1,5 +1,5 @@
 import { docketVerdict } from './rules.js';
-import type { DocketBatch, DocketLookup, DocketOutcome, DocketStore } from './types.js';
+import type { DocketBatch, DocketLookup, DocketOutcome, DocketStore, SpoilsInfo, SpoilsLookup } from './types.js';
 
 export interface MemoryDocketBatch { batchId: number; batchCode: number; status: string; customer: string; job: string; service: string; mailingDate: string; mailpieces: number; docketedAt: string | null; jobStatus: string; pdfError: string | null }
 
@@ -7,6 +7,8 @@ export interface MemoryDocketBatch { batchId: number; batchCode: number; status:
 export class MemoryDocketStore implements DocketStore {
   batches: MemoryDocketBatch[] = [];
   today = '2026-12-04';
+  /** What spoils shows, by batch code (the batch must also be in `batches`). */
+  spoilsInfo = new Map<number, Pick<SpoilsInfo, 'running' | 'output' | 'spoilt' | 'runs'>>();
   /** What confirm recorded: [batch code, who]. */
   events: [number, string][] = [];
 
@@ -29,5 +31,14 @@ export class MemoryDocketStore implements DocketStore {
       b.status = 'Docketed'; b.docketedAt = `${this.today}T12:00:00`; this.events.push([code, by]); out.docketed.push(code);
     }
     return out;
+  }
+  async spoils(codes: number[]): Promise<SpoilsLookup> {
+    const batches: SpoilsInfo[] = []; const unknown: number[] = [];
+    for (const c of codes) {
+      const b = this.batches.find((x) => x.batchCode === c);
+      if (!b) { unknown.push(c); continue; }
+      batches.push({ batchCode: c, customer: b.customer, job: b.job, status: b.status, mailpieces: b.mailpieces, ...(this.spoilsInfo.get(c) ?? { running: false, output: null, spoilt: null, runs: [] }) });
+    }
+    return { batches, unknown };
   }
 }
