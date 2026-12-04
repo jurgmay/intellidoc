@@ -9,7 +9,7 @@
  * NOTE: written from DocuWare's published documentation and not yet run against a live cabinet; npm run archive:docuware-test is how that is checked.
  */
 import type sql from 'mssql';
-import type { ArchiveFields } from './items.js';
+import { mailpieceRef, type ArchiveFields } from './items.js';
 
 export interface DocuwareConfig { url: string; cabinetId: string; username: string; password: string }
 
@@ -118,21 +118,36 @@ export class DocuwareClient {
   }
 }
 
+/** The pieces of information archived, in the order they are sent. The two document values are fixed text; the rest come from the mailpiece. */
+export const MAPPED_KEYS = ['documentType', 'documentStatus', 'recipientName', 'address1', 'address2', 'address3', 'address4', 'address5', 'address6', 'country', 'postcode', 'mailpieceId', 'pageCount',
+  'postalService', 'postalFormat', 'weightBand', 'customer', 'mailingDate', 'metadata'] as const;
+export type MappedKey = (typeof MAPPED_KEYS)[number];
 /** Which cabinet field each piece of information goes in; an empty name means it is not sent. */
-export type DocuwareMapping = Record<keyof FieldMapKeys, string>;
-interface FieldMapKeys { customer: 1; customerTag: 1; providerTag: 1; directoryTag: 1; batchCode: 1; sequenceNumber: 1; reference: 1; job: 1; mailingDate: 1; recipientName: 1; addressLine1: 1; postcode: 1; country: 1; passthrough: 1 }
-export const MAPPED_KEYS = ['customer', 'customerTag', 'providerTag', 'directoryTag', 'batchCode', 'sequenceNumber', 'reference', 'job', 'mailingDate', 'recipientName', 'addressLine1', 'postcode', 'country', 'passthrough'] as const;
+export type DocuwareMapping = Record<MappedKey, string>;
+/** What the Document Type and Document Status fields are given. */
+export interface FixedValues { documentType: string; documentStatus: string }
 
-/** The passthrough values as the cabinet's one text field takes them: key=value, one pair to a line. */
+/** The passthrough values as the cabinet's Metadata field takes them: key=value, one pair to a line. */
 export const passthroughText = (p: Record<string, string>): string => Object.entries(p).filter(([, v]) => v !== '').map(([k, v]) => `${k}=${v.replace(/\r?\n/g, ' ')}`).join('\n');
 
-/** The value of each piece of information, as text; null when there is none (nothing is sent for it). */
-function valueOf(key: (typeof MAPPED_KEYS)[number], f: ArchiveFields): string | number | null {
+/** The value of each piece of information; null when there is none (nothing is sent for it). */
+function valueOf(key: MappedKey, f: ArchiveFields, fixed: FixedValues): string | number | null {
+  const text = (v: string | null | undefined): string | null => (v === null || v === undefined || v.trim() === '' ? null : v);
   switch (key) {
-    case 'batchCode': return f.batchCode;
-    case 'sequenceNumber': return f.sequenceNumber;
-    case 'passthrough': { const t = passthroughText(f.passthrough); return t === '' ? null : t; }
-    default: { const v = f[key]; return v === null || v === undefined || v === '' ? null : v; }
+    case 'documentType': return text(fixed.documentType);
+    case 'documentStatus': return text(fixed.documentStatus);
+    case 'recipientName': return text(f.recipientName);
+    case 'address1': case 'address2': case 'address3': case 'address4': case 'address5': case 'address6': return text(f.addressLines[Number(key.slice(7)) - 1]);
+    case 'country': return text(f.country);
+    case 'postcode': return text(f.postcode);
+    case 'mailpieceId': return mailpieceRef(f);
+    case 'pageCount': return f.pageCount;
+    case 'postalService': return text(f.postalService);
+    case 'postalFormat': return text(f.postalFormat);
+    case 'weightBand': return text(f.weightBand);
+    case 'customer': return text(f.customer);
+    case 'mailingDate': return text(f.mailingDate);
+    case 'metadata': return text(passthroughText(f.passthrough));
   }
 }
 
@@ -145,7 +160,7 @@ export interface MappingResult { values: IndexValue[]; /** Things to tell the us
  * The index values for one mailpiece. A field with no name set is left out, and so is a value that is empty. A mapped name the cabinet does not have is reported (and left out) when the cabinet's fields are
  * given. The type of each value follows the cabinet's field: numbers go in numeric fields as numbers and as text in text fields, the mailing date in a date field as a date.
  */
-export function buildIndexValues(f: ArchiveFields, mapping: DocuwareMapping, cabinet: CabinetField[] | null): MappingResult {
+export function buildIndexValues(f: ArchiveFields, mapping: DocuwareMapping, cabinet: CabinetField[] | null, fixed: FixedValues = { documentType: '', documentStatus: '' }): MappingResult {
   const values: IndexValue[] = []; const problems: string[] = [];
   const byName = cabinet ? new Map(cabinet.map((c) => [c.name.toUpperCase(), c])) : null;
   for (const key of MAPPED_KEYS) {
@@ -153,7 +168,7 @@ export function buildIndexValues(f: ArchiveFields, mapping: DocuwareMapping, cab
     if (!name) continue;
     const field = byName?.get(name.toUpperCase());
     if (byName && !field) { problems.push(`The cabinet has no field called ${name} (set for ${key}).`); continue; }
-    const v = valueOf(key, f);
+    const v = valueOf(key, f, fixed);
     if (v === null) continue;
     const type = field?.type ?? 'Text';
     const fieldName = field?.name ?? name;
@@ -165,21 +180,24 @@ export function buildIndexValues(f: ArchiveFields, mapping: DocuwareMapping, cab
   return { values, problems };
 }
 
-export interface DocuwareSettings { enabled: boolean; url: string; cabinetId: string; mapping: DocuwareMapping }
+export interface DocuwareSettings { enabled: boolean; url: string; cabinetId: string; mapping: DocuwareMapping; fixed: FixedValues }
+
+const SETTING_COLUMNS: Record<MappedKey, string> = {
+  documentType: 'docuware_field_document_type', documentStatus: 'docuware_field_document_status', recipientName: 'docuware_field_recipient_name', address1: 'docuware_field_address1',
+  address2: 'docuware_field_address2', address3: 'docuware_field_address3', address4: 'docuware_field_address4', address5: 'docuware_field_address5', address6: 'docuware_field_address6',
+  country: 'docuware_field_country', postcode: 'docuware_field_postcode', mailpieceId: 'docuware_field_mailpiece_id', pageCount: 'docuware_field_page_count',
+  postalService: 'docuware_field_postal_service', postalFormat: 'docuware_field_postal_format', weightBand: 'docuware_field_weight_band', customer: 'docuware_field_customer',
+  mailingDate: 'docuware_field_mailing_date', metadata: 'docuware_field_metadata' };
 
 export async function loadDocuwareSettings(pool: sql.ConnectionPool): Promise<DocuwareSettings> {
-  const r = (await pool.request().query<Record<string, string | boolean>>(`
-    SELECT docuware_enabled, docuware_url, docuware_cabinet_id, docuware_field_customer, docuware_field_customer_tag, docuware_field_provider_tag, docuware_field_directory_tag,
-           docuware_field_batch_code, docuware_field_sequence_number, docuware_field_reference, docuware_field_job, docuware_field_mailing_date, docuware_field_recipient_name,
-           docuware_field_address_line1, docuware_field_postcode, docuware_field_country, docuware_field_passthrough
-    FROM intellidoc.settings WHERE settings_id = 1`)).recordset[0];
+  const r = (await pool.request().query<Record<string, string | boolean>>(
+    `SELECT docuware_enabled, docuware_url, docuware_cabinet_id, docuware_document_type_value, docuware_document_status_value, ${Object.values(SETTING_COLUMNS).join(', ')}
+     FROM intellidoc.settings WHERE settings_id = 1`)).recordset[0];
   if (!r) throw new Error('intellidoc.settings has no row');
   const s = (c: string): string => String(r[c] ?? '').trim();
-  return { enabled: Boolean(r['docuware_enabled']), url: s('docuware_url'), cabinetId: s('docuware_cabinet_id'), mapping: {
-    customer: s('docuware_field_customer'), customerTag: s('docuware_field_customer_tag'), providerTag: s('docuware_field_provider_tag'), directoryTag: s('docuware_field_directory_tag'),
-    batchCode: s('docuware_field_batch_code'), sequenceNumber: s('docuware_field_sequence_number'), reference: s('docuware_field_reference'), job: s('docuware_field_job'),
-    mailingDate: s('docuware_field_mailing_date'), recipientName: s('docuware_field_recipient_name'), addressLine1: s('docuware_field_address_line1'), postcode: s('docuware_field_postcode'),
-    country: s('docuware_field_country'), passthrough: s('docuware_field_passthrough') } };
+  const mapping = Object.fromEntries(MAPPED_KEYS.map((k) => [k, s(SETTING_COLUMNS[k])])) as DocuwareMapping;
+  return { enabled: Boolean(r['docuware_enabled']), url: s('docuware_url'), cabinetId: s('docuware_cabinet_id'), mapping,
+    fixed: { documentType: s('docuware_document_type_value'), documentStatus: s('docuware_document_status_value') } };
 }
 
 /** The client for the settings and the sign-in in the environment. */

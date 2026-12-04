@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { buildIndexValues, DocuwareClient, DocuwareError, MAPPED_KEYS, organisationUrl, passthroughText, type DocuwareMapping } from '../src/archive/docuware.js';
 import type { ArchiveFields } from '../src/archive/items.js';
 
-const fields = (o: Partial<ArchiveFields> = {}): ArchiveFields => ({ customer: 'Acme', customerTag: 'ACME', providerTag: null, directoryTag: 'dir1', batchCode: 1234, sequenceNumber: 7, reference: '5550/1234/7', job: 'Statement',
-  mailingDate: '2026-12-07', recipientName: 'Mr A Smith', addressLine1: '1 High St', postcode: 'AB1 2CD', country: null, passthrough: { acct: '99', note: 'a b' }, ...o });
+const fields = (o: Partial<ArchiveFields> = {}): ArchiveFields => ({ customer: 'Acme', batchCode: 1234, sequenceNumber: 7, mailingDate: '2026-12-07', recipientName: 'Mr A Smith', addressLines: ['1 High St', 'Town'],
+  postcode: 'AB1 2CD', country: null, postalService: '1st Class', postalFormat: 'Letter', weightBand: '0-100g', pageCount: 4, passthrough: { acct: '99', note: 'a b' }, ...o });
 const mapping = (o: Partial<DocuwareMapping> = {}): DocuwareMapping => ({ ...Object.fromEntries(MAPPED_KEYS.map((k) => [k, ''])) as DocuwareMapping, ...o });
+const fixed = { documentType: 'Mailpiece', documentStatus: 'Archived' };
 
 describe('organisationUrl', () => {
   it('keeps the origin only', () => {
@@ -15,34 +16,42 @@ describe('organisationUrl', () => {
 });
 
 describe('buildIndexValues', () => {
-  it('leaves out fields with no name set and values that are empty, and types values by the cabinet field', () => {
-    const cab = [{ name: 'RECIPIENT', type: 'Text' }, { name: 'BATCH', type: 'Numeric' }, { name: 'SEQ', type: 'Text' }, { name: 'MAILED', type: 'Date' }, { name: 'PT', type: 'Memo' }, { name: 'COUNTRY', type: 'Text' }, { name: 'PROV', type: 'Text' }];
-    const r = buildIndexValues(fields(), mapping({ recipientName: 'recipient', batchCode: 'BATCH', sequenceNumber: 'SEQ', mailingDate: 'MAILED', passthrough: 'PT', country: 'COUNTRY', providerTag: 'PROV' }), cab);
+  it('sends the fields that are named, typed by the cabinet field, in the order of MAPPED_KEYS, and leaves out empty values', () => {
+    const cab = [['DOCUMENT_TYPE', 'Text'], ['RECIPIENT_NAME', 'Text'], ['ADDRESS_1', 'Text'], ['ADDRESS_2', 'Text'], ['ADDRESS_3', 'Text'], ['COUNTRY', 'Text'], ['MAILPIECE_ID', 'Text'], ['PAGE_COUNT', 'Numeric'],
+      ['MAILING_DATE', 'Date'], ['METADATA', 'Memo']].map(([name, type]) => ({ name: name!, type: type! }));
+    const r = buildIndexValues(fields(), mapping({ documentType: 'document_type', recipientName: 'RECIPIENT_NAME', address1: 'ADDRESS_1', address2: 'ADDRESS_2', address3: 'ADDRESS_3', country: 'COUNTRY',
+      mailpieceId: 'MAILPIECE_ID', pageCount: 'PAGE_COUNT', mailingDate: 'MAILING_DATE', metadata: 'METADATA' }), cab, fixed);
     expect(r.problems).toEqual([]);
     expect(r.values).toEqual([
-      { FieldName: 'BATCH', Item: 1234, ItemElementName: 'Int' },
-      { FieldName: 'SEQ', Item: '7', ItemElementName: 'String' },
-      { FieldName: 'MAILED', Item: `/Date(${Date.UTC(2026, 11, 7)})/`, ItemElementName: 'Date' },
-      { FieldName: 'RECIPIENT', Item: 'Mr A Smith', ItemElementName: 'String' }, // the order of MAPPED_KEYS
-      { FieldName: 'PT', Item: 'acct=99\nnote=a b', ItemElementName: 'String' },
+      { FieldName: 'DOCUMENT_TYPE', Item: 'Mailpiece', ItemElementName: 'String' },
+      { FieldName: 'RECIPIENT_NAME', Item: 'Mr A Smith', ItemElementName: 'String' },
+      { FieldName: 'ADDRESS_1', Item: '1 High St', ItemElementName: 'String' },
+      { FieldName: 'ADDRESS_2', Item: 'Town', ItemElementName: 'String' },
+      { FieldName: 'MAILPIECE_ID', Item: '1234-000007', ItemElementName: 'String' },
+      { FieldName: 'PAGE_COUNT', Item: 4, ItemElementName: 'Int' },
+      { FieldName: 'MAILING_DATE', Item: `/Date(${Date.UTC(2026, 11, 7)})/`, ItemElementName: 'Date' },
+      { FieldName: 'METADATA', Item: 'acct=99\nnote=a b', ItemElementName: 'String' },
     ]);
-    // no country (null) and no provider tag (null): nothing sent for them
-    expect(r.values.some((v) => v.FieldName === 'COUNTRY' || v.FieldName === 'PROV')).toBe(false);
+    // no third address line and no country: nothing is sent for them
+    expect(r.values.some((v) => v.FieldName === 'ADDRESS_3' || v.FieldName === 'COUNTRY')).toBe(false);
   });
-  it('sends the mailing date as text into a text field', () => {
-    const r = buildIndexValues(fields(), mapping({ mailingDate: 'MAILED' }), [{ name: 'MAILED', type: 'Text' }]);
-    expect(r.values).toEqual([{ FieldName: 'MAILED', Item: '2026-12-07', ItemElementName: 'String' }]);
+  it('sends a number as text into a text field and the mailing date as text into a text field', () => {
+    const r = buildIndexValues(fields(), mapping({ pageCount: 'PC', mailingDate: 'MD' }), [{ name: 'PC', type: 'Text' }, { name: 'MD', type: 'Text' }]);
+    expect(r.values).toEqual([{ FieldName: 'PC', Item: '4', ItemElementName: 'String' }, { FieldName: 'MD', Item: '2026-12-07', ItemElementName: 'String' }]);
   });
-  it('reports a mapped name the cabinet does not have, and without the cabinet sends everything mapped as text or number', () => {
-    const r = buildIndexValues(fields(), mapping({ job: 'NOPE', postcode: 'PC' }), [{ name: 'PC', type: 'Text' }]);
-    expect(r.problems).toEqual(['The cabinet has no field called NOPE (set for job).']);
-    expect(r.values).toEqual([{ FieldName: 'PC', Item: 'AB1 2CD', ItemElementName: 'String' }]);
-    expect(buildIndexValues(fields(), mapping({ batchCode: 'B', mailingDate: 'D' }), null).values).toEqual([
-      { FieldName: 'B', Item: '1234', ItemElementName: 'String' }, { FieldName: 'D', Item: '2026-12-07', ItemElementName: 'String' }]);
+  it('sends the document type and status only when their field names are set, and each of the three postal fields', () => {
+    expect(buildIndexValues(fields(), mapping({ documentStatus: 'S' }), null, fixed).values).toEqual([{ FieldName: 'S', Item: 'Archived', ItemElementName: 'String' }]);
+    expect(buildIndexValues(fields(), mapping(), null, fixed).values).toEqual([]);
+    expect(buildIndexValues(fields({ postalFormat: null }), mapping({ postalService: 'A', postalFormat: 'B', weightBand: 'C' }), null).values.map((v) => [v.FieldName, v.Item])).toEqual([['A', '1st Class'], ['C', '0-100g']]);
+  });
+  it('reports a mapped name the cabinet does not have', () => {
+    const r = buildIndexValues(fields(), mapping({ customer: 'NOPE', postcode: 'POSTCODE' }), [{ name: 'POSTCODE', type: 'Text' }]);
+    expect(r.problems).toEqual(['The cabinet has no field called NOPE (set for customer).']);
+    expect(r.values).toEqual([{ FieldName: 'POSTCODE', Item: 'AB1 2CD', ItemElementName: 'String' }]);
   });
   it('writes the passthrough values one pair to a line, leaving out empty values and line breaks', () => {
     expect(passthroughText({ a: '1', b: '', c: 'x\r\ny' })).toBe('a=1\nc=x y');
-    expect(buildIndexValues(fields({ passthrough: {} }), mapping({ passthrough: 'PT' }), null).values).toEqual([]);
+    expect(buildIndexValues(fields({ passthrough: {} }), mapping({ metadata: 'M' }), null).values).toEqual([]);
   });
 });
 

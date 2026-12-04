@@ -45,13 +45,17 @@ describe.skipIf(!hasDb)('archive items', { timeout: 120_000 }, () => {
   });
 
   it('lists every mailpiece with its pages and the fields DocuWare is given', async () => {
-    await run(`UPDATE intellidoc.account SET is_archive_mailpieces = 1, archive_customer_tag = N'ACME', archive_provider_tag = N'LATCHAM', archive_directory_tag = N'LETTERS' WHERE account_id = ${ownerId}`);
+    await run(`UPDATE intellidoc.account SET is_archive_mailpieces = 1 WHERE account_id = ${ownerId}`);
     const r = await loadArchiveItems(pool, batchCode);
     expect(r.skipped).toBeUndefined();
     expect(r.items).toHaveLength(4);
     const [ann, bea, cy, di] = r.items;
-    expect(ann!.fields).toMatchObject({ batchCode, sequenceNumber: 1, recipientName: 'Ann Lee', addressLine1: '1 High Street', postcode: 'AB1 2CD', country: null, passthrough: { Ref: 'A1' }, customerTag: 'ACME', providerTag: 'LATCHAM', directoryTag: 'LETTERS' });
-    expect(ann!.fields.reference).toMatch(new RegExp(`(^|/)${batchCode}/1$`));
+    expect(ann!.fields).toMatchObject({ batchCode, sequenceNumber: 1, recipientName: 'Ann Lee', postcode: 'AB1 2CD', country: null, passthrough: { Ref: 'A1' }, pageCount: 4 });
+    expect(ann!.fields.addressLines[0]).toBe('1 High Street');
+    expect(ann!.fields.addressLines.length).toBeLessThanOrEqual(6);
+    expect(ann!.fields.customer).not.toBe('');
+    expect(ann!.fields.postalService).toBeTruthy(); expect(ann!.fields.postalFormat).toBeTruthy();
+    expect(ann!.fields.mailingDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(bea!.fields.passthrough).toEqual({});
     // as printed: a pack of an odd number of pages is followed by a blank page, so the next mailpiece starts on a front
     const counts = r.items.map((i) => i.lastPage - i.firstPage + 1);
