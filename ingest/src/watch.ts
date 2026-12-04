@@ -15,6 +15,7 @@ import { LogMailer, SmtpMailer, type Mailer } from './mail.js';
 import { MssqlRepository } from './mssql/repository.js';
 import { loadReferenceData } from './mssql/reference.js';
 import { purgeRecipientData } from './mssql/recipientPurge.js';
+import { DocketScheduler, sqlSchedulerDeps } from './dockets/auto.js';
 import { CliPdfInspector, PdfLibInspector, type PdfInspector } from './pdf.js';
 import type { Repository } from './repository.js';
 
@@ -92,7 +93,9 @@ if (!cfg.dryRun && !cfg.once) {
     applyDuePendingJobNumbers(pool).then((n) => { if (n > 0) log('info', `${n} pending job number${n === 1 ? '' : 's'} took effect`); })
       .catch((e) => log('error', `Pending job numbers: ${(e as Error).message}`));
   };
-  const tick = (): void => { rollJobNumbers(); void composer?.run(); refreshSettings().then(() => (live.xmlFirst ? dog.check() : 0)).catch((e) => log('error', `PDF check failed: ${(e as Error).message}`)); };
+  // The postal dockets (mailing summaries and international dockets) are made once on each working day when Settings says so: see dockets/auto.ts
+  const dockets = new DocketScheduler(sqlSchedulerDeps(pool, mailer, log));
+  const tick = (): void => { rollJobNumbers(); void composer?.run(); void dockets.run(); refreshSettings().then(() => (live.xmlFirst ? dog.check() : 0)).catch((e) => log('error', `PDF check failed: ${(e as Error).message}`)); };
   const timer = setInterval(tick, 60_000);
   // Finished Activity rows older than the Settings value are cleared every hour (and at start-up, above)
   const tidyTimer = setInterval(() => { void dbActivity.tidy(live.activityKeepDays); }, 3_600_000);

@@ -1,0 +1,91 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import { buildApp } from '../src/app.js';
+import { MemoryCostingStore } from '../src/costing/memoryStore.js';
+import { MemoryCustomerStore } from '../src/customers/memoryStore.js';
+import { MemoryDocketMaker } from '../src/dockets/memoryMaker.js';
+import { MemoryDocketStore } from '../src/dockets/memoryStore.js';
+import { parseDay, parseMake } from '../src/dockets/validate.js';
+import { MemoryPostalStore } from '../src/postal/memoryStore.js';
+import { MemoryRecipientStore } from '../src/recipients/memoryStore.js';
+import { MemoryReferenceStore } from '../src/reference/memoryStore.js';
+import { MemoryReportStore } from '../src/reports/memoryStore.js';
+import { MemoryRepriceStore } from '../src/reprice/memoryStore.js';
+import { MemorySettingsStore } from '../src/settings/store.js';
+
+let app: FastifyInstance; let maker: MemoryDocketMaker;
+const deps = (extra: object) => ({ settings: new MemorySettingsStore(), customers: new MemoryCustomerStore(), costing: new MemoryCostingStore(), postal: new MemoryPostalStore(), reprice: new MemoryRepriceStore(),
+  recipients: new MemoryRecipientStore(), reports: new MemoryReportStore(), reference: new MemoryReferenceStore(), dockets: new MemoryDocketStore(), ...extra }) as never;
+beforeEach(async () => {
+  maker = new MemoryDocketMaker();
+  maker.outcome = { groups: [{ provider: 'Royal Mail', service: '2nd Class', batches: 2, mailpieces: 30, summaryFile: 'S.xlsx', internationalFiles: [], error: null, email: null }] };
+  maker.stored = [
+    { id: 1, postingDate: '2026-12-04', kind: 'MailingSummary', provider: 'Royal Mail', service: '2nd Class', batchCode: null, fileName: 'S.xlsx', createdAt: '2026-12-04T17:00:00.000Z', createdBy: null, emailedAt: null },
+    { id: 2, postingDate: '2026-12-03', kind: 'MailingSummary', provider: 'DPD', service: 'Next Day', batchCode: null, fileName: 'D.xlsx', createdAt: '2026-12-03T17:00:00.000Z', createdBy: 'sam', emailedAt: null },
+  ];
+  app = await buildApp(deps({ docketMaker: maker }));
+});
+const make = (payload: unknown) => app.inject({ method: 'POST', url: '/api/dockets/make', payload: payload as object });
+
+describe('parseDay and parseMake', () => {
+  it('accept a real day, and email true or false (default false)', () => {
+    expect(parseDay(' 2026-12-04 ', 'date')).toBe('2026-12-04');
+    expect(parseMake({ date: '2026-12-04' })).toEqual({ date: '2026-12-04', email: false });
+    expect(parseMake({ date: '2026-12-04', email: true })).toEqual({ date: '2026-12-04', email: true });
+  });
+  it('refuse anything else', () => {
+    for (const bad of [undefined, '', '04-12-2026', '2026-02-30', '2026-13-01', 20261204]) expect(() => parseDay(bad, 'date')).toThrow();
+    expect(() => parseMake({ date: '2026-12-04', email: 'yes' })).toThrow();
+    expect(() => parseMake(null)).toThrow();
+  });
+});
+
+describe('GET /api/dockets/files', () => {
+  it('lists the files made for a day', async () => {
+    const r = await app.inject({ url: '/api/dockets/files?date=2026-12-04' });
+    expect(r.statusCode).toBe(200);
+    expect(r.json().files).toEqual([{ id: 1, kind: 'MailingSummary', provider: 'Royal Mail', service: '2nd Class', batchCode: null, fileName: 'S.xlsx', createdAt: '2026-12-04T17:00:00.000Z', createdBy: null, emailedAt: null }]);
+    expect((await app.inject({ url: '/api/dockets/files?date=2026-12-09' })).json().files).toEqual([]);
+  });
+  it('needs a date', async () => {
+    for (const url of ['/api/dockets/files', '/api/dockets/files?date=tomorrow']) {
+      const r = await app.inject({ url }); expect(r.statusCode).toBe(422); expect(r.json().errors.date).toMatch(/YYYY-MM-DD/);
+    }
+  });
+});
+
+describe('POST /api/dockets/make', () => {
+  it('makes the dockets for the day, without e-mail unless asked, naming who asked', async () => {
+    const r = await make({ date: '2026-12-04' });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ postingDate: '2026-12-04', groups: [{ provider: 'Royal Mail', service: '2nd Class', batches: 2, mailpieces: 30, summaryFile: 'S.xlsx' }] });
+    await make({ date: '2026-12-03', email: true });
+    expect(maker.calls).toEqual([['2026-12-04', false, 'system'], ['2026-12-03', true, 'system']]);
+  });
+  it('refuses a bad date or email value before making anything', async () => {
+    expect((await make({ date: '4 Dec' })).statusCode).toBe(422);
+    expect((await make({ date: '2026-12-04', email: 'yes' })).statusCode).toBe(422);
+    expect((await make({})).statusCode).toBe(422);
+    expect(maker.calls).toEqual([]);
+  });
+  it('gives a problem that stops it (no folder, for example) as a conflict with the words for the user', async () => {
+    maker.error = 'The postal dockets folder is not set (Settings, Postal docketing).';
+    const r = await make({ date: '2026-12-04' });
+    expect(r.statusCode).toBe(409); expect(r.json().error).toBe('The postal dockets folder is not set (Settings, Postal docketing).');
+  });
+  it('makes one day at a time', async () => {
+    let release!: () => void; let block = true;
+    maker.make = (async (d: string) => { if (block) await new Promise<void>((res) => { release = res; }); return { postingDate: d, groups: [] }; }) as never;
+    const first = make({ date: '2026-12-04' });
+    await new Promise((r) => setTimeout(r, 20));
+    const second = await make({ date: '2026-12-04' });
+    expect(second.statusCode).toBe(409); expect(second.json().error).toMatch(/already being made/);
+    block = false; release(); expect((await first).statusCode).toBe(200);
+    expect((await make({ date: '2026-12-04' })).statusCode).toBe(200);
+  });
+  it('is not there when the app has no maker', async () => {
+    const bare = await buildApp(deps({}));
+    expect((await bare.inject({ method: 'POST', url: '/api/dockets/make', payload: { date: '2026-12-04' } })).statusCode).toBe(404);
+    expect((await bare.inject({ url: '/api/dockets/files?date=2026-12-04' })).statusCode).toBe(404);
+  });
+});

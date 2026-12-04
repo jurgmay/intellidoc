@@ -389,9 +389,9 @@ export const SETTINGS: SettingDef[] = [
   },
   {
     key: 'docketsFolder', column: 'dockets_folder', group: 'Postal docketing', label: 'Postal dockets folder', type: 'text',
-    description: 'Folder the postal dockets are kept in.',
-    usedBy: 'Nothing reads it yet: it is kept here so the watcher and the app can take it from one place.',
-    appliesTo: 'Saved immediately. Nothing changes until a part of the app starts reading it.',
+    description: 'Folder the postal dockets (the mailing summaries and the international dockets) are saved in. It must already exist and the watcher and the API must be able to write to it.',
+    usedBy: 'Making the postal dockets: the watcher on working days (see below) and the Make dockets button on the Docketing page.',
+    appliesTo: 'Next time the dockets are made.',
   },
   {
     key: 'docketsSignedForFolder', column: 'dockets_signed_for_folder', group: 'Postal docketing', label: '\'Signed for\' data folder', type: 'text',
@@ -402,8 +402,20 @@ export const SETTINGS: SettingDef[] = [
   {
     key: 'docketsRecipients', column: 'dockets_recipients', group: 'Postal docketing', label: 'Docket e-mail recipients (production admin)', type: 'emails',
     description: 'Who gets the postal docket e-mails: the mailing summary for each postal provider and service, and the international dockets. The first address is the To; the others are Cc. Separate addresses with commas.',
-    usedBy: 'Nothing reads it yet: the docket e-mails are built in a later step of the docketing plan.',
-    appliesTo: 'Saved immediately. Nothing changes until the docket e-mails exist.',
+    usedBy: 'Making the postal dockets: one e-mail for each postal provider and service goes to these addresses with the mailing summary and the international dockets attached. The mail server (SMTP_HOST ...) is set in the .env file of the watcher and of the API; nothing is sent without it.',
+    appliesTo: 'Next time the dockets are e-mailed.',
+  },
+  {
+    key: 'docketsAutomatic', column: 'dockets_automatic', group: 'Postal docketing', label: 'Make the postal dockets automatically', type: 'boolean',
+    description: 'When on, the watcher makes the postal dockets on each working day (not weekends or bank holidays) once the hour below has passed: it saves them in the postal dockets folder and e-mails one message for each postal provider and service. It makes them once a day, from the batches docketed that day. A batch docketed after that is not in them: use Make dockets on the Docketing page to make them again.',
+    usedBy: 'The watcher, checked every minute. It needs the postal dockets folder; the e-mail needs the recipients above and the mail server.',
+    appliesTo: 'Within a minute.',
+  },
+  {
+    key: 'docketsSendHour', column: 'dockets_send_hour', group: 'Postal docketing', label: 'Make the postal dockets from', type: 'integer', unit: 'o\'clock, UK time', min: 0, max: 23,
+    description: 'The hour of the day (UK time, 24-hour clock) from which the watcher makes the postal dockets, e.g. 17 for 5 pm. Set it after the last batch of the day is normally docketed.',
+    usedBy: 'The watcher, when Make the postal dockets automatically is on.',
+    appliesTo: 'Within a minute.',
   },
   {
     key: 'emailEnabled', column: 'email_enabled', group: 'Email settings', label: 'Send e-mail', type: 'boolean',

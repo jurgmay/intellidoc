@@ -178,6 +178,14 @@ One A4 run sheet per batch, plus one merged PDF per job (FileMaker: "Create Run 
 
 An existing database needs the new sequence/column: re-run `initDevDb.ts --reset` and the reference import (a scratch DB has no jobs worth keeping).
 
+## Postal dockets
+
+`src/dockets/` makes the mailing summaries and international dockets (Excel) for a posting date from the batches docketed that day, and e-mails one message for each postal provider and service. What they contain, the zone and weight band rules and the schedule are in `docs/docketing.md`.
+
+- **The watcher** does it once on each working day when Settings (Postal docketing) says so: *Make the postal dockets automatically* and the hour. It needs the postal dockets folder and, for the e-mail, the docket recipients and `SMTP_HOST`.
+- **By hand:** `npm run dockets -- --date 2026-12-04` (today, UK time, without `--date`) makes the files in the postal dockets folder; add `--email` to send them; `--folder <path>` saves somewhere else. `dockets:env` reads the `.env` file. Nothing about the batches changes, so it can be repeated; the files are replaced.
+- The tests are `test/dockets.test.ts` and `test/dockets.make.test.ts` (no database needed) and `test/db/dockets.test.ts` (scratch database).
+
 ## Pending job numbers
 
 A customer can be given next month's job number in advance (Customers > Details > Pending job number). On the customer's rollover day (the 1st by default, 1 to 28, set on the same tab) it replaces the job number and the pending field is cleared; each move is written to the customer's History. `src/mssql/jobNumbers.ts` does the move. The watcher runs it every minute, and `runsheets` runs it before it reads a job number, so a run sheet made on the 1st already has the new number. It is safe to run repeatedly.

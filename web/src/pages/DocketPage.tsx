@@ -3,6 +3,7 @@ import { Alert, Badge, Button, Group, Loader, Paper, Stack, Table, Text, TextInp
 import { IconAlertCircle, IconCheck, IconTrash } from '@tabler/icons-react';
 import { confirmDocketed, lookupBatches, type DocketBatch, type DocketOutcome } from '../api/dockets';
 import { ukDate } from '../dates';
+import { MakeDocketsPanel } from './MakeDocketsPanel';
 
 /** Docketing: scan the batch code from each run sheet (or type it), check the list, and confirm. Confirming marks every batch that can be docketed as Docketed. */
 export function DocketPage() {
@@ -84,6 +85,7 @@ export function DocketPage() {
           </Table>
         )}
       </Paper>
+      <MakeDocketsPanel />
     </Stack>
   );
 }

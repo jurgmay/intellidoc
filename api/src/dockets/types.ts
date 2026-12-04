@@ -32,3 +32,33 @@ export interface DocketStore {
   /** Marks each batch that can be docketed as Docketed (a Docketed event by `by`) and says what happened to every code. */
   confirm(codes: number[], by: string): Promise<DocketOutcome>;
 }
+
+/** What happened to the e-mail of one provider and service. */
+export interface MadeDocketEmail { sent: boolean; to: string[]; cc: string[]; error: string | null }
+/** The dockets made for one postal provider and service. */
+export interface MadeDocketGroup {
+  provider: string; service: string; batches: number; mailpieces: number;
+  /** File names, inside the postal dockets folder. */
+  summaryFile: string | null; internationalFiles: string[];
+  /** Why this provider and service's files could not be made; null when they were. */
+  error: string | null;
+  /** Null when no e-mail was asked for. */
+  email: MadeDocketEmail | null;
+}
+export interface MakeDocketsOutcome { postingDate: string; groups: MadeDocketGroup[] }
+
+/** A file recorded in docket_file. Times are ISO (UTC). */
+export interface DocketFileInfo {
+  id: number; kind: string; provider: string | null; service: string | null; batchCode: number | null; fileName: string;
+  createdAt: string; /** The user, or null when the watcher made it. */ createdBy: string | null; emailedAt: string | null;
+}
+
+export interface DocketMaker {
+  /**
+   * Makes the mailing summaries and international dockets for a posting date (UK day, YYYY-MM-DD) from the batches docketed that day, saves them in the postal dockets folder and,
+   * when `email` is set, e-mails one message for each provider and service. Changes no batch. Throws an Error whose message is for the user when nothing could be made.
+   */
+  make(postingDate: string, email: boolean, by: string): Promise<MakeDocketsOutcome>;
+  /** The files made for a posting date. */
+  files(postingDate: string): Promise<DocketFileInfo[]>;
+}
