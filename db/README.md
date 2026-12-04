@@ -73,6 +73,16 @@ SELECT * FROM intellidoc.account FOR SYSTEM_TIME ALL WHERE account_id = 12 ORDER
 
 **Retention.** Settings has a "Data retention" group with two numbers, both 7 years to start with (1 to 50):
 - *Keep the history of changes for* changes the retention period of the nine history tables when it is saved (`intellidoc.apply_history_retention`, which runs as the schema owner because the services cannot alter tables). It needs SQL Server 2017 or later and database compatibility level 140 or higher; on anything older the number is saved and nothing is removed automatically.
-- *Keep recipient addresses and mailpiece data for* is only stored. The purge that would use it (plan 2.3) has not been built, so nothing is deleted.
+- *Keep recipient addresses for* drives the purge described under migration 0012 below (plan 2.3). Customers can override it.
 
 **FileMaker ids.** The four `legacy_id` columns stay until the cut-over is signed off. The plan, the checklist and a ready (but not applied) script are in `docs/legacy-id-removal.md` and `db/planned/`.
+
+## Removing recipient address lines (migration 0012, plan 2.3)
+
+Recipient addresses are kept for a set time after the job's export date, then the lines below the name are removed. The name (line 1), the postcode and everything about the mailpiece and pack stay, so reports and invoices do not change. The period is 7 years to start with (Settings, Data retention, "Keep recipient addresses for") and a customer can have its own on its Details tab; empty means the company setting.
+
+- **When an address is due:** every mailpiece and pack that uses it is past its period. An address shared by several mailpieces (the same person sending again, or two customers' mail to the same address) is kept until the newest of them has passed its period.
+- **How:** `intellidoc.purge_recipient_data` does one batch. The watcher runs it once a day (and five minutes after it starts) until nothing is due, and writes a line to `audit_log` for each batch. Each purged address row gets a random hash and `purged_at`, so later mail to the same address makes a new row.
+- **By hand:** `npm run db:purge-recipients -- --preview` in `ingest` says how many addresses and lines would go and changes nothing; without `--preview` it does the removal. Lines that have been removed cannot be brought back (except from a backup), so look at the preview before shortening a period.
+- **Not covered here:** print files and the XML and PDF a job came from are outside the database; the workflow software removes them (about 3 months). The packs' best-effort first name and surname and the `match_key` hashes are kept.
+- An address no mailpiece or pack uses counts as due.

@@ -10,7 +10,7 @@ import { CustomersPage } from './CustomersPage';
 
 const flags = { isAddressMatching: true, isArchiveMailpieces: false, isCreateOutputFiles: false, isSso: false, isSameDayService: false, isUseMrdf: false, isTesting: false, isDeleted: false };
 const detail = () => ({
-  id: 7, rowVersion: '0x0000000000000007', code: 'ACME', name: 'Acme Energy Ltd', misJobNumber: '24518', pendingJobNumber: '24601', pendingFrom: '2026-12-01', jobNumberRolloverDay: 1, modes: { envelopes: 'OWN', brands: 'OWN', matching: 'OWN', sequence: 'OWN', emails: 'OWN', inserts: 'OWN' }, inheritedEnvelopes: [], inserts: [], inheritedInserts: [], inherited: { brands: [], matchRules: [], sequenceRules: [], emails: [], matching: null, sequence: null }, invoicing: null, invoicingOptions: [{ id: 7, code: 'ACME', name: 'Acme Energy Ltd' }], returnAddress: 'PO Box 1', colourMode: 'ORIGINAL', flags, batchingKey: 'Department', packSequenceKey: null,
+  id: 7, rowVersion: '0x0000000000000007', code: 'ACME', name: 'Acme Energy Ltd', misJobNumber: '24518', pendingJobNumber: '24601', pendingFrom: '2026-12-01', jobNumberRolloverDay: 1, recipientRetentionYears: null, modes: { envelopes: 'OWN', brands: 'OWN', matching: 'OWN', sequence: 'OWN', emails: 'OWN', inserts: 'OWN' }, inheritedEnvelopes: [], inserts: [], inheritedInserts: [], inherited: { brands: [], matchRules: [], sequenceRules: [], emails: [], matching: null, sequence: null }, invoicing: null, invoicingOptions: [{ id: 7, code: 'ACME', name: 'Acme Energy Ltd' }], returnAddress: 'PO Box 1', colourMode: 'ORIGINAL', flags, batchingKey: 'Department', packSequenceKey: null,
   parent: null, children: [{ id: 9, code: 'ACME-HL', name: 'Highline Solicitors', isDeleted: false }],
   accounts: [{ id: 8, rowVersion: '0x0000000000000008', code: 'ACME-SC', name: 'Acme Scotland', isDeleted: false }],
   brands: [{ id: 21, rowVersion: '0x0000000000000015', name: 'Home', usage: 1 }, { id: 22, rowVersion: '0x0000000000000016', name: 'Business', usage: 0 }],
@@ -188,6 +188,14 @@ describe('Job numbers', () => {
     expect(screen.getByText(/Becomes the job number on the 21st of the month/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toMatchObject({ jobNumberRolloverDay: 21 }));
+  });
+  it('saves the customer\u2019s own retention period, and sends null when it is emptied', async () => {
+    wrap('/customers/7');
+    const years = await screen.findByLabelText('Keep recipient addresses for');
+    expect(years).toHaveValue('');
+    await userEvent.type(years, '5');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(calls.filter((c) => c.method === 'PUT').pop()?.body).toMatchObject({ recipientRetentionYears: 5 }));
   });
   it('sends null to clear the pending number', async () => {
     wrap('/customers/7');

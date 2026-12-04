@@ -14,6 +14,7 @@ import { loadAlertSettings, type AlertSettings } from './mssql/alertSettings.js'
 import { LogMailer, SmtpMailer, type Mailer } from './mail.js';
 import { MssqlRepository } from './mssql/repository.js';
 import { loadReferenceData } from './mssql/reference.js';
+import { purgeRecipientData } from './mssql/recipientPurge.js';
 import { CliPdfInspector, PdfLibInspector, type PdfInspector } from './pdf.js';
 import type { Repository } from './repository.js';
 
@@ -96,6 +97,14 @@ if (!cfg.dryRun && !cfg.once) {
   // Finished Activity rows older than the Settings value are cleared every hour (and at start-up, above)
   const tidyTimer = setInterval(() => { void dbActivity.tidy(live.activityKeepDays); }, 3_600_000);
   abortSignalCleanup(timer); abortSignalCleanup(tidyTimer);
+  // Recipient address lines past their retention period (Settings, Data retention; or the customer's own) are removed once a day, and shortly after start-up
+  const purgeRecipients = (): void => {
+    purgeRecipientData(pool).then((r) => { if (r.addresses > 0) log('info', `Recipient data: removed ${r.lines} address line(s) from ${r.addresses} address(es) past their retention period`); })
+      .catch((e) => log('error', `Recipient data purge: ${(e as Error).message}`));
+  };
+  const purgeTimer = setInterval(purgeRecipients, 24 * 3_600_000);
+  abortSignalCleanup(purgeTimer);
+  setTimeout(purgeRecipients, 5 * 60_000).unref();
   tick();
   log('info', `XML-first import ${live.xmlFirst ? 'on' : 'OFF'}: alert after ${live.pdfWaitMinutes} min without a PDF, then every ${live.pdfReminderMinutes} min (settings are re-read every minute)`);
 }

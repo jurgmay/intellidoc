@@ -68,6 +68,8 @@ export type FlagKey = (typeof FLAGS)[number];
 /** Archive tags (written into the PDF keywords) and the inserter logo bitmaps (written into the MRDF). Held by the account that holds the settings. */
 export interface ProductionFields {
   archiveCustomerTag: string | null; archiveProviderTag: string | null; archiveDirectoryTag: string | null; logo1: string | null; logo2: string | null;
+  /** How many years after a job's export date this customer's recipient addresses are kept (lines after the name are then removed). null = the company setting (Settings, Data retention). */
+  recipientRetentionYears: number | null;
 }
 
 export interface CustomerDetail extends ProductionFields {
