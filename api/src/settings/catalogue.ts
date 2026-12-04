@@ -24,7 +24,33 @@ export interface SettingDef {
   appliesTo: string;
 }
 
-export const GROUPS = ['Weights and sizes', 'Enclosing', 'PDF and alerts', 'Print production settings', 'Page size', 'Envelope window', 'Sequence number', 'Data Matrix', 'Pack start dot', 'MRDF OCR code', 'MRDF Data Matrix', 'Network access', 'Workflow server', 'IntelliDoc folders', 'Bluecrest File-Based folders', 'Postal docketing', 'Email settings', 'H-POD API settings', 'Data retention'] as const;
+export const GROUPS = ['Weights and sizes', 'Enclosing', 'PDF and alerts', 'Print production settings', 'Page size', 'Envelope window', 'Sequence number', 'Data Matrix', 'Pack start dot', 'MRDF OCR code', 'MRDF Data Matrix', 'Network access', 'Workflow server', 'IntelliDoc folders', 'Bluecrest File-Based folders', 'Postal docketing', 'Email settings', 'H-POD API settings', 'DocuWare archive', 'Data retention'] as const;
+
+
+/** The information archived with each mailpiece, and the DocuWare index field it can go in (Settings, DocuWare archive). The ingest side maps these keys to ArchiveFields. */
+export const DOCUWARE_FIELDS: { key: string; label: string; what: string }[] = [
+  { key: 'customer', label: 'Customer', what: 'the name of the customer (the top account)' },
+  { key: 'customerTag', label: 'Customer tag', what: 'the customer archive tag set on the account' },
+  { key: 'providerTag', label: 'Provider tag', what: 'the provider archive tag set on the account' },
+  { key: 'directoryTag', label: 'Directory tag', what: 'the directory archive tag set on the account' },
+  { key: 'batchCode', label: 'Batch code', what: 'the batch code' },
+  { key: 'sequenceNumber', label: 'Sequence number', what: 'the mailpiece sequence number in the batch' },
+  { key: 'reference', label: 'Reference', what: 'job number/batch code/sequence number, as in the postal data files' },
+  { key: 'job', label: 'Job', what: 'the job name' },
+  { key: 'mailingDate', label: 'Mailing date', what: 'the mailing date of the batch' },
+  { key: 'recipientName', label: 'Recipient name', what: 'the first address line, the name of the recipient as addressed' },
+  { key: 'addressLine1', label: 'First address line', what: 'the line after the recipient name' },
+  { key: 'postcode', label: 'Postcode', what: 'the postcode' },
+  { key: 'country', label: 'Country', what: 'the country (empty for the UK)' },
+  { key: 'passthrough', label: 'Passthrough values', what: 'the passthrough values, one key=value pair per line' },
+];
+const camelToSnake = (k: string): string => k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+const DOCUWARE_FIELD_SETTINGS: SettingDef[] = DOCUWARE_FIELDS.map((f) => ({
+  key: `docuwareField${f.key.charAt(0).toUpperCase()}${f.key.slice(1)}`, column: `docuware_field_${camelToSnake(f.key)}`, group: 'DocuWare archive', label: f.label, type: 'text' as const,
+  description: `The name of the DocuWare index field that takes ${f.what}, exactly as the cabinet names it (the database name, not the label). Leave it empty to not send this to DocuWare.`,
+  usedBy: 'The watcher, when it archives a mailpiece in DocuWare.',
+  appliesTo: 'Within a minute.',
+}));
 
 export const SETTINGS: SettingDef[] = [
   {
@@ -508,6 +534,25 @@ export const SETTINGS: SettingDef[] = [
     appliesTo: 'Saved immediately. The H-POD page signs in again with the new details.',
   },
   {
+    key: 'docuwareEnabled', column: 'docuware_enabled', group: 'DocuWare archive', label: 'Archive in DocuWare', type: 'boolean',
+    description: 'When on, each mailpiece of a customer that archives mailpieces is sent to the DocuWare cabinet once its batch is docketed. Switch it on only when the cabinet and the field names below have been checked with npm run archive:docuware-test.',
+    usedBy: 'The watcher.',
+    appliesTo: 'Within a minute.',
+  },
+  {
+    key: 'docuwareUrl', column: 'docuware_url', group: 'DocuWare archive', label: 'Organisation address', type: 'url',
+    description: 'The web address of your DocuWare Cloud organisation, for example https://yourcompany.docuware.cloud. Leave off anything after the host name.',
+    usedBy: 'The watcher, when it archives a mailpiece in DocuWare.',
+    appliesTo: 'Within a minute.',
+  },
+  {
+    key: 'docuwareCabinetId', column: 'docuware_cabinet_id', group: 'DocuWare archive', label: 'File cabinet ID', type: 'text',
+    description: 'The ID of the file cabinet the mailpieces go in (a long code with dashes). The DocuWare administrator can find it in Configuration, File Cabinets. The service user\u2019s name and password are not set here: they are in the watcher\u2019s environment (DOCUWARE_USERNAME and DOCUWARE_PASSWORD).',
+    usedBy: 'The watcher, when it archives a mailpiece in DocuWare.',
+    appliesTo: 'Within a minute.',
+  },
+  ...DOCUWARE_FIELD_SETTINGS,
+  {
     key: 'historyRetentionYears', column: 'history_retention_years', group: 'Data retention', label: 'Keep the history of changes for', type: 'integer', unit: 'years', min: 1, max: 50,
     description: 'How long the database keeps the earlier versions of accounts, stock items, envelope settings, costing models and rates, postal rates and these settings, so a price or a setting can be explained afterwards. Older versions are removed by SQL Server itself.',
     usedBy: 'The history tables behind accounts, stock, costing, postal rates and settings. Saving this changes how long each of them keeps old versions.',
@@ -522,7 +567,7 @@ export const SETTINGS: SettingDef[] = [
 ];
 
 /** Groups whose settings are labelled without the group's name (the heading says it): Width under Page size, Left under Envelope window, Left under Sequence number, Left under Data Matrix. */
-const NAMED_BY_GROUP = new Set<string>(['H-POD API settings', 'Network access', 'Workflow server', 'Bluecrest File-Based folders', 'Page size', 'Envelope window', 'Sequence number', 'Data Matrix', 'Pack start dot']);
+const NAMED_BY_GROUP = new Set<string>(['H-POD API settings', 'DocuWare archive', 'Network access', 'Workflow server', 'Bluecrest File-Based folders', 'Page size', 'Envelope window', 'Sequence number', 'Data Matrix', 'Pack start dot']);
 /** The setting's full name, for messages and the change log, where the heading is not there to say which "Left" it is: "Sequence number: left". */
 export function nameOf(def: SettingDef): string {
   return NAMED_BY_GROUP.has(def.group) ? `${def.group}: ${def.label.charAt(0).toLowerCase()}${def.label.slice(1)}` : def.label;

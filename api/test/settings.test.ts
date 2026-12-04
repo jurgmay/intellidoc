@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { MemoryReportStore } from '../src/reports/memoryStore.js';
 import { MemoryReferenceStore } from '../src/reference/memoryStore.js';
 import { MemoryRecipientStore } from '../src/recipients/memoryStore.js';
@@ -30,11 +31,11 @@ describe('GET /api/settings', () => {
     expect(w).toMatchObject({ value: 12, group: 'Enclosing' });
     expect(w.usedBy).toMatch(/machine/i);
     expect(body.settings.find((s: { key: string }) => s.key === 'machineEnclosingEnvelopeSize').options).toEqual(['C5', 'C4']);
-    expect(body.groups).toEqual(['Weights and sizes', 'Enclosing', 'PDF and alerts', 'Print production settings', 'Page size', 'Envelope window', 'Sequence number', 'Data Matrix', 'Pack start dot', 'MRDF OCR code', 'MRDF Data Matrix', 'Network access', 'Workflow server', 'IntelliDoc folders', 'Bluecrest File-Based folders', 'Postal docketing', 'Email settings', 'H-POD API settings', 'Data retention']);
+    expect(body.groups).toEqual(['Weights and sizes', 'Enclosing', 'PDF and alerts', 'Print production settings', 'Page size', 'Envelope window', 'Sequence number', 'Data Matrix', 'Pack start dot', 'MRDF OCR code', 'MRDF Data Matrix', 'Network access', 'Workflow server', 'IntelliDoc folders', 'Bluecrest File-Based folders', 'Postal docketing', 'Email settings', 'H-POD API settings', 'DocuWare archive', 'Data retention']);
     expect(body.batchCode).toEqual({ highestUsed: 1041, next: 1042 });
   });
   it('every setting names a column, a group that exists and a description', () => {
-    for (const s of SETTINGS) { expect(s.column).toMatch(/^[a-z0-9_]+$/); expect(['Weights and sizes', 'Enclosing', 'PDF and alerts', 'Print production settings', 'Page size', 'Envelope window', 'Sequence number', 'Data Matrix', 'Pack start dot', 'MRDF OCR code', 'MRDF Data Matrix', 'Network access', 'Workflow server', 'IntelliDoc folders', 'Bluecrest File-Based folders', 'Postal docketing', 'Email settings', 'H-POD API settings', 'Data retention']).toContain(s.group); expect(s.description.length).toBeGreaterThan(10); expect(s.usedBy.length).toBeGreaterThan(10); }
+    for (const s of SETTINGS) { expect(s.column).toMatch(/^[a-z0-9_]+$/); expect(['Weights and sizes', 'Enclosing', 'PDF and alerts', 'Print production settings', 'Page size', 'Envelope window', 'Sequence number', 'Data Matrix', 'Pack start dot', 'MRDF OCR code', 'MRDF Data Matrix', 'Network access', 'Workflow server', 'IntelliDoc folders', 'Bluecrest File-Based folders', 'Postal docketing', 'Email settings', 'H-POD API settings', 'DocuWare archive', 'Data retention']).toContain(s.group); expect(s.description.length).toBeGreaterThan(10); expect(s.usedBy.length).toBeGreaterThan(10); }
   });
 });
 
@@ -354,5 +355,24 @@ describe('connectivity settings', () => {
       expect(r.json().ok).toBe(false); expect(r.json().message).toMatch(/INTELLIDOC_SECRET_KEY/);
       expect(hpodTried).toHaveLength(0);
     });
+  });
+});
+
+describe('DocuWare archive settings', () => {
+  it('has the switch, the address, the cabinet and one field name for each piece of information archived, named like the migration', () => {
+    const g = SETTINGS.filter((s) => s.group === 'DocuWare archive');
+    expect(g.slice(0, 3).map((s) => [s.key, s.column, s.type])).toEqual([['docuwareEnabled', 'docuware_enabled', 'boolean'], ['docuwareUrl', 'docuware_url', 'url'], ['docuwareCabinetId', 'docuware_cabinet_id', 'text']]);
+    expect(g.slice(3).map((s) => s.column)).toEqual(['docuware_field_customer', 'docuware_field_customer_tag', 'docuware_field_provider_tag', 'docuware_field_directory_tag', 'docuware_field_batch_code',
+      'docuware_field_sequence_number', 'docuware_field_reference', 'docuware_field_job', 'docuware_field_mailing_date', 'docuware_field_recipient_name', 'docuware_field_address_line1',
+      'docuware_field_postcode', 'docuware_field_country', 'docuware_field_passthrough']);
+    expect(g.slice(3).every((s) => s.type === 'text')).toBe(true);
+  });
+  it('are in the migration and in the baseline, and never hold the sign-in', () => {
+    const cols = SETTINGS.filter((s) => s.group === 'DocuWare archive').map((s) => s.column);
+    for (const file of ['../db/migrations/0019_docuware_settings.sql', '../db/intellidoc_core_schema.sql']) {
+      const sqlText = readFileSync(new URL(file.replace('../db/', '../../db/'), import.meta.url), 'utf8');
+      for (const c of cols) expect(sqlText, `${file} lacks ${c}`).toContain(`ADD ${c} `);
+    }
+    expect(SETTINGS.some((s) => s.group === 'DocuWare archive' && (s.type === 'secret' || /password|username/i.test(s.key)))).toBe(false);
   });
 });

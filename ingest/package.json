@@ -35,6 +35,8 @@
     "spoils:env": "tsx --env-file=.env src/spoils/cli.ts",
     "archive:cut": "tsx src/archive/cli.ts",
     "archive:cut:env": "tsx --env-file=.env src/archive/cli.ts",
+    "archive:docuware-test": "tsx src/archive/docuwareCli.ts",
+    "archive:docuware-test:env": "tsx --env-file=.env src/archive/docuwareCli.ts",
     "runsheets:env": "tsx --env-file=.env src/runsheet/cli.ts",
     "stock:codes:env": "tsx --env-file=.env src/import/assignCodes.ts"
   },
