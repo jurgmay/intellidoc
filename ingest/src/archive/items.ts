@@ -5,20 +5,24 @@ import { PDFDocument } from 'pdf-lib';
 
 /** What DocuWare is told about one archived mailpiece. Nothing here is invented: an empty value is empty in the database too. */
 export interface ArchiveFields {
-  /** The customer (the owner of the account tree) and the archive tags set on it. */
-  customer: string; customerTag: string | null; providerTag: string | null; directoryTag: string | null;
+  /** The customer (the owner of the account tree). */
+  customer: string;
   batchCode: number; sequenceNumber: number;
-  /** <job number>/<batch code>/<sequence number>, as in the data files; the job number is left out when there is none. */
-  reference: string;
-  job: string;
   /** The batch's mailing date, YYYY-MM-DD. */
   mailingDate: string;
-  /** The first address line (the name of the recipient as addressed) and the line after it. */
-  recipientName: string; addressLine1: string;
+  /** The first address line (the name of the recipient as addressed), then the lines after it (up to six, none empty). */
+  recipientName: string; addressLines: string[];
   postcode: string; country: string | null;
+  /** The postal service and format of the batch and the weight band of the mailpiece ("0-100g"); null when not known. */
+  postalService: string | null; postalFormat: string | null; weightBand: string | null;
+  /** The pages of the archived file: all the packs of the envelope with the blank pages that start each on a front. */
+  pageCount: number;
   /** The passthrough values of the packs in the envelope, by key; values of different packs are joined with "; ". */
   passthrough: Record<string, string>;
 }
+
+/** The mailpiece's ID in DocuWare: the batch code and the sequence number in the batch, "1234-000007". It is also the archived file's name. */
+export const mailpieceRef = (f: Pick<ArchiveFields, 'batchCode' | 'sequenceNumber'>): string => `${f.batchCode}-${String(f.sequenceNumber).padStart(6, '0')}`;
 
 /** One mailpiece (one envelope) to archive: where its pages are in the batch's print files. */
 export interface ArchiveItem {
@@ -38,8 +42,8 @@ export interface ArchiveItemsResult {
 
 interface Row {
   mailpiece_id: number; sequence_number: number; file_name: string; first_page: number; last_page: number;
-  customer: string; customer_tag: string | null; provider_tag: string | null; directory_tag: string | null;
-  job_number: string; job: string; mailing_date: string; postcode: string; country_code: string | null; line1: string | null; line2: string | null;
+  customer: string;
+  mailing_date: string; postcode: string; country_code: string | null; address_id: number; service: string | null; format: string | null; min_g: number | null; max_g: number | null;
 }
 
 /**
@@ -59,24 +63,30 @@ export async function loadArchiveItems(pool: sql.ConnectionPool, batchCode: numb
 
   const rows = (await pool.request().input('b', sql.BigInt, b.batch_id).query<Row>(`
     SELECT m.mailpiece_id, m.sequence_number, f.file_name, MIN(p.output_start_page) AS first_page, MAX(p.output_end_page) AS last_page,
-           o.name AS customer, o.archive_customer_tag AS customer_tag, o.archive_provider_tag AS provider_tag, o.archive_directory_tag AS directory_tag,
-           COALESCE(c.mis_job_number, N'') AS job_number, j.base_name AS job, CONVERT(CHAR(10), bt.mailing_date, 23) AS mailing_date, a.postcode, a.country_code,
-           (SELECT al.text FROM intellidoc.address_line al WHERE al.address_id = a.address_id AND al.line_no = 1) AS line1,
-           (SELECT al.text FROM intellidoc.address_line al WHERE al.address_id = a.address_id AND al.line_no = 2) AS line2
+           o.name AS customer, CONVERT(CHAR(10), bt.mailing_date, 23) AS mailing_date, a.address_id, a.postcode, a.country_code,
+           sv.name AS service, pf.name AS format, r.min_weight_g AS min_g, r.max_weight_g AS max_g
     FROM intellidoc.mailpiece AS m
     INNER JOIN intellidoc.batch AS bt ON bt.batch_id = m.batch_id
-    INNER JOIN intellidoc.job AS j ON j.job_id = m.job_id
     INNER JOIN intellidoc.address AS a ON a.address_id = m.address_id
-    INNER JOIN intellidoc.account AS c ON c.account_id = bt.invoicing_account_id
     INNER JOIN intellidoc.v_account_owner AS v ON v.account_id = bt.account_id
     INNER JOIN intellidoc.account AS o ON o.account_id = v.owner_account_id
     INNER JOIN intellidoc.pack AS p ON p.mailpiece_id = m.mailpiece_id AND p.batch_file_id IS NOT NULL
     INNER JOIN intellidoc.batch_file AS f ON f.batch_file_id = p.batch_file_id
+    LEFT JOIN intellidoc.postal_service AS sv ON sv.postal_service_id = bt.postal_service_id
+    LEFT JOIN intellidoc.postal_format AS pf ON pf.postal_format_id = COALESCE(m.postal_format_id, bt.postal_format_id)
+    LEFT JOIN intellidoc.postal_rate AS r ON r.postal_rate_id = m.postal_rate_id
     WHERE m.batch_id = @b AND m.is_cancelled = 0 AND m.sequence_number IS NOT NULL
-    GROUP BY m.mailpiece_id, m.sequence_number, f.file_name, o.name, o.archive_customer_tag, o.archive_provider_tag, o.archive_directory_tag, c.mis_job_number, j.base_name, bt.mailing_date,
-             a.address_id, a.postcode, a.country_code
+    GROUP BY m.mailpiece_id, m.sequence_number, f.file_name, o.name, bt.mailing_date, a.address_id, a.postcode, a.country_code, sv.name, pf.name, r.min_weight_g, r.max_weight_g
     ORDER BY m.sequence_number`)).recordset;
   if (!rows.length) return { items: [] };
+
+  // The lines of each address: the first is the recipient's name, the next six go in the cabinet's Address fields.
+  const lineRows = (await pool.request().input('b', sql.BigInt, b.batch_id).query<{ address_id: number; line_no: number; text: string }>(`
+    SELECT al.address_id, al.line_no, al.text FROM intellidoc.address_line AS al
+    WHERE al.address_id IN (SELECT address_id FROM intellidoc.mailpiece WHERE batch_id = @b AND is_cancelled = 0) AND al.line_no BETWEEN 1 AND 7
+    ORDER BY al.address_id, al.line_no`)).recordset;
+  const lines = new Map<number, string[]>();
+  for (const l of lineRows) { const a = lines.get(Number(l.address_id)) ?? []; lines.set(Number(l.address_id), a); a.push(l.text.trim()); }
 
   const pt = (await pool.request().input('b', sql.BigInt, b.batch_id).query<{ mailpiece_id: number; k: string; v: string }>(`
     SELECT p.mailpiece_id, k.name AS k, v.value AS v
@@ -96,17 +106,19 @@ export async function loadArchiveItems(pool: sql.ConnectionPool, batchCode: numb
     items: rows.map((r): ArchiveItem => ({
       mailpieceId: Number(r.mailpiece_id), fileName: r.file_name, firstPage: Number(r.first_page), lastPage: Number(r.last_page),
       fields: {
-        customer: r.customer, customerTag: r.customer_tag, providerTag: r.provider_tag, directoryTag: r.directory_tag,
-        batchCode, sequenceNumber: Number(r.sequence_number), reference: [r.job_number.trim(), String(batchCode), String(r.sequence_number)].filter(Boolean).join('/'),
-        job: r.job, mailingDate: r.mailing_date, recipientName: (r.line1 ?? '').trim(), addressLine1: (r.line2 ?? '').trim(), postcode: r.postcode.trim(), country: r.country_code === null ? null : r.country_code.trim(),
+        customer: r.customer, batchCode, sequenceNumber: Number(r.sequence_number), mailingDate: r.mailing_date,
+        recipientName: (lines.get(Number(r.address_id)) ?? [])[0] ?? '', addressLines: (lines.get(Number(r.address_id)) ?? []).slice(1).filter((x) => x !== ''),
+        postcode: r.postcode.trim(), country: r.country_code === null ? null : r.country_code.trim(),
+        postalService: r.service, postalFormat: r.format, weightBand: r.min_g === null || r.max_g === null ? null : `${r.min_g}-${r.max_g}g`,
+        pageCount: Number(r.last_page) - Number(r.first_page) + 1,
         passthrough: passthrough.get(Number(r.mailpiece_id)) ?? {},
       },
     })),
   };
 }
 
-/** The file name of an archived mailpiece: <batch code> - <sequence number>.pdf, which is unique and sorts in print order. */
-export const archiveFileName = (f: Pick<ArchiveFields, 'batchCode' | 'sequenceNumber'>): string => `${f.batchCode} - ${String(f.sequenceNumber).padStart(6, '0')}.pdf`;
+/** The file name of an archived mailpiece: its ID with .pdf, which is unique and sorts in print order. */
+export const archiveFileName = (f: Pick<ArchiveFields, 'batchCode' | 'sequenceNumber'>): string => `${mailpieceRef(f)}.pdf`;
 
 /** Opens the print files of a batch once, and cuts each mailpiece out of them as a PDF of its own. */
 export class PrintFileCutter {

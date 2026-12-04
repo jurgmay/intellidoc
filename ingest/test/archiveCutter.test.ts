@@ -31,5 +31,5 @@ describe('PrintFileCutter', () => {
 });
 
 describe('archiveFileName', () => {
-  it('is <batch code> - <sequence number, 6 digits>.pdf', () => expect(archiveFileName({ batchCode: 82314, sequenceNumber: 42 })).toBe('82314 - 000042.pdf'));
+  it('is the mailpiece ID: <batch code>-<sequence number, 6 digits>.pdf', () => expect(archiveFileName({ batchCode: 82314, sequenceNumber: 42 })).toBe('82314-000042.pdf'));
 });

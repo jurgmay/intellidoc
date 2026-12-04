@@ -47,7 +47,7 @@ async function main(): Promise<void> {
     const cutter = new PrintFileCutter(printDir);
     let n = 0;
     for (const item of r.items.slice(0, limit)) {
-      const { values, problems } = buildIndexValues(item.fields, settings.mapping, cabinet.fields);
+      const { values, problems } = buildIndexValues(item.fields, settings.mapping, cabinet.fields, settings.fixed);
       const name = archiveFileName(item.fields);
       console.log(`\n${name}  (pages ${item.firstPage}-${item.lastPage} of ${item.fileName})`);
       for (const v of values) console.log(`  ${v.FieldName} = ${JSON.stringify(v.Item)}  [${v.ItemElementName}]`);

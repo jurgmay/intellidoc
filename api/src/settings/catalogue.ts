@@ -29,20 +29,25 @@ export const GROUPS = ['Weights and sizes', 'Enclosing', 'PDF and alerts', 'Prin
 
 /** The information archived with each mailpiece, and the DocuWare index field it can go in (Settings, DocuWare archive). The ingest side maps these keys to ArchiveFields. */
 export const DOCUWARE_FIELDS: { key: string; label: string; what: string }[] = [
-  { key: 'customer', label: 'Customer', what: 'the name of the customer (the top account)' },
-  { key: 'customerTag', label: 'Customer tag', what: 'the customer archive tag set on the account' },
-  { key: 'providerTag', label: 'Provider tag', what: 'the provider archive tag set on the account' },
-  { key: 'directoryTag', label: 'Directory tag', what: 'the directory archive tag set on the account' },
-  { key: 'batchCode', label: 'Batch code', what: 'the batch code' },
-  { key: 'sequenceNumber', label: 'Sequence number', what: 'the mailpiece sequence number in the batch' },
-  { key: 'reference', label: 'Reference', what: 'job number/batch code/sequence number, as in the postal data files' },
-  { key: 'job', label: 'Job', what: 'the job name' },
-  { key: 'mailingDate', label: 'Mailing date', what: 'the mailing date of the batch' },
-  { key: 'recipientName', label: 'Recipient name', what: 'the first address line, the name of the recipient as addressed' },
-  { key: 'addressLine1', label: 'First address line', what: 'the line after the recipient name' },
-  { key: 'postcode', label: 'Postcode', what: 'the postcode' },
+  { key: 'documentType', label: 'Document Type', what: 'the document type text below' },
+  { key: 'documentStatus', label: 'Document Status', what: 'the document status text below' },
+  { key: 'recipientName', label: 'Recipient Name', what: 'the first address line, the name of the recipient as addressed' },
+  { key: 'address1', label: 'Address 1', what: 'the second address line (the first after the recipient name)' },
+  { key: 'address2', label: 'Address 2', what: 'the third address line' },
+  { key: 'address3', label: 'Address 3', what: 'the fourth address line' },
+  { key: 'address4', label: 'Address 4', what: 'the fifth address line' },
+  { key: 'address5', label: 'Address 5', what: 'the sixth address line' },
+  { key: 'address6', label: 'Address 6', what: 'the seventh address line' },
   { key: 'country', label: 'Country', what: 'the country (empty for the UK)' },
-  { key: 'passthrough', label: 'Passthrough values', what: 'the passthrough values, one key=value pair per line' },
+  { key: 'postcode', label: 'Postcode', what: 'the postcode' },
+  { key: 'mailpieceId', label: 'Mailpiece ID', what: 'the batch code and the sequence number in the batch, joined, for example 1234-000007' },
+  { key: 'pageCount', label: 'Page Count', what: 'the number of pages of the archived file' },
+  { key: 'postalService', label: 'Postal Service', what: 'the postal service of the batch' },
+  { key: 'postalFormat', label: 'Postal Format', what: 'the postal format of the mailpiece' },
+  { key: 'weightBand', label: 'Weight Band', what: 'the weight band of the mailpiece, for example 0-100g' },
+  { key: 'customer', label: 'Customer', what: 'the name of the customer (the top account)' },
+  { key: 'mailingDate', label: 'Mailing Date', what: 'the mailing date of the batch' },
+  { key: 'metadata', label: 'Metadata', what: 'the passthrough values, one key=value pair per line' },
 ];
 const camelToSnake = (k: string): string => k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
 const DOCUWARE_FIELD_SETTINGS: SettingDef[] = DOCUWARE_FIELDS.map((f) => ({
@@ -552,6 +557,18 @@ export const SETTINGS: SettingDef[] = [
     appliesTo: 'Within a minute.',
   },
   ...DOCUWARE_FIELD_SETTINGS,
+  {
+    key: 'docuwareDocumentTypeValue', column: 'docuware_document_type_value', group: 'DocuWare archive', label: 'Document type text', type: 'text',
+    description: 'The text every archived mailpiece is given in the Document Type field (for example Mailpiece). It is sent only when the Document Type field name above is set.',
+    usedBy: 'The watcher, when it archives a mailpiece in DocuWare.',
+    appliesTo: 'Within a minute.',
+  },
+  {
+    key: 'docuwareDocumentStatusValue', column: 'docuware_document_status_value', group: 'DocuWare archive', label: 'Document status text', type: 'text',
+    description: 'The text every archived mailpiece is given in the Document Status field (for example Archived). It is sent only when the Document Status field name above is set.',
+    usedBy: 'The watcher, when it archives a mailpiece in DocuWare.',
+    appliesTo: 'Within a minute.',
+  },
   {
     key: 'historyRetentionYears', column: 'history_retention_years', group: 'Data retention', label: 'Keep the history of changes for', type: 'integer', unit: 'years', min: 1, max: 50,
     description: 'How long the database keeps the earlier versions of accounts, stock items, envelope settings, costing models and rates, postal rates and these settings, so a price or a setting can be explained afterwards. Older versions are removed by SQL Server itself.',
