@@ -4,15 +4,20 @@ import sql from 'mssql';
 import { decodeAnsi, parseOutput, parseSelect } from './readback.js';
 import { findBatchByCode, saveMrdfFile, type MrdfFileKind } from './store.js';
 
-export interface BluecrestFolders { lock: string; output: string; select: string }
+export interface BluecrestFolders {
+  lock: string; output: string; select: string;
+  /** The inserter's Input folder (where our <batch code>.txt is) and the name of the archive folder inside each of the four folders; used when a run is complete. */
+  input: string; archiveName: string;
+}
 
 /** The three folders of Settings, Bluecrest File-Based folders. A relative folder is taken from the network path. */
 export async function loadBluecrestFolders(pool: sql.ConnectionPool): Promise<BluecrestFolders> {
-  const r = (await pool.request().query<{ net: string; lock: string; out: string; sel: string }>(
-    `SELECT bluecrest_network_path AS net, bluecrest_lock_folder AS lock, bluecrest_output_folder AS out, bluecrest_select_folder AS sel FROM intellidoc.settings WHERE settings_id = 1`)).recordset[0];
+  const r = (await pool.request().query<{ net: string; lock: string; out: string; sel: string; inp: string; arch: string }>(
+    `SELECT bluecrest_network_path AS net, bluecrest_lock_folder AS lock, bluecrest_output_folder AS out, bluecrest_select_folder AS sel, bluecrest_input_folder AS inp, bluecrest_archive_name AS arch
+     FROM intellidoc.settings WHERE settings_id = 1`)).recordset[0];
   if (!r) throw new Error('intellidoc.settings has no row');
   const full = (f: string): string => (!f.trim() ? '' : /^([a-zA-Z]:[\\/]|\\\\|\/)/.test(f.trim()) || !r.net.trim() ? f.trim() : join(r.net.trim(), f.trim()));
-  return { lock: full(r.lock), output: full(r.out), select: full(r.sel) };
+  return { lock: full(r.lock), output: full(r.out), select: full(r.sel), input: full(r.inp), archiveName: r.arch.trim() };
 }
 
 const EXT: Record<MrdfFileKind, string> = { Lock: 'ilk', Output: 'out', Select: 'sel' };
