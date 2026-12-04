@@ -27,6 +27,12 @@ EXEC sp_executesql @s;
 SET @s = N'';
 SELECT @s += N'DROP SEQUENCE intellidoc.' + QUOTENAME(name) + N';' FROM sys.sequences WHERE schema_id = SCHEMA_ID(N'intellidoc');
 EXEC sp_executesql @s;
+SET @s = N'';
+SELECT @s += N'DROP PROCEDURE intellidoc.' + QUOTENAME(name) + N';' FROM sys.procedures WHERE schema_id = SCHEMA_ID(N'intellidoc');
+EXEC sp_executesql @s;
+SET @s = N'';
+SELECT @s += N'DROP FUNCTION intellidoc.' + QUOTENAME(name) + N';' FROM sys.objects WHERE schema_id = SCHEMA_ID(N'intellidoc') AND type IN (N'FN', N'IF', N'TF');
+EXEC sp_executesql @s;
 IF SCHEMA_ID(N'intellidoc') IS NOT NULL DROP SCHEMA intellidoc;`;
 
 /** The connection string with a 10 minute request timeout (unless it sets one): dropping or loading a database that holds a day of mail takes longer than the driver's 15 seconds. */
