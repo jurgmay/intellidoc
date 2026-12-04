@@ -24,7 +24,7 @@ export interface SettingDef {
   appliesTo: string;
 }
 
-export const GROUPS = ['Weights and sizes', 'Enclosing', 'PDF and alerts', 'Print production settings', 'Page size', 'Envelope window', 'Sequence number', 'Data Matrix', 'Pack start dot', 'MRDF OCR code', 'MRDF Data Matrix', 'Network access', 'Workflow server', 'IntelliDoc folders', 'Bluecrest File-Based folders', 'Postal docketing', 'Email settings', 'H-POD API settings'] as const;
+export const GROUPS = ['Weights and sizes', 'Enclosing', 'PDF and alerts', 'Print production settings', 'Page size', 'Envelope window', 'Sequence number', 'Data Matrix', 'Pack start dot', 'MRDF OCR code', 'MRDF Data Matrix', 'Network access', 'Workflow server', 'IntelliDoc folders', 'Bluecrest File-Based folders', 'Postal docketing', 'Email settings', 'H-POD API settings', 'Data retention'] as const;
 
 export const SETTINGS: SettingDef[] = [
   {
@@ -476,6 +476,18 @@ export const SETTINGS: SettingDef[] = [
     description: 'The password for the H-POD user. It is stored encrypted and is never shown again: type a new one to replace it, or use Remove to clear it.',
     usedBy: 'The H-POD page and the test button on this tab. It is read on the server only and never sent to a browser.',
     appliesTo: 'Saved immediately. The H-POD page signs in again with the new details.',
+  },
+  {
+    key: 'historyRetentionYears', column: 'history_retention_years', group: 'Data retention', label: 'Keep the history of changes for', type: 'integer', unit: 'years', min: 1, max: 50,
+    description: 'How long the database keeps the earlier versions of accounts, stock items, envelope settings, costing models and rates, postal rates and these settings, so a price or a setting can be explained afterwards. Older versions are removed by SQL Server itself.',
+    usedBy: 'The history tables behind accounts, stock, costing, postal rates and settings. Saving this changes how long each of them keeps old versions.',
+    appliesTo: 'When you save. It works on SQL Server 2017 or later with the database at compatibility level 140 or higher; on an older server the number is saved but nothing is removed automatically.',
+  },
+  {
+    key: 'recipientRetentionYears', column: 'recipient_retention_years', group: 'Data retention', label: 'Keep recipient addresses and mailpiece data for', type: 'integer', unit: 'years', min: 1, max: 50,
+    description: 'How long recipient addresses and mailpiece data may be kept before they are purged or archived. The purge itself has not been built yet, so nothing is deleted whatever this says.',
+    usedBy: 'Nothing yet. It is recorded for the purge planned in the database build plan (2.3).',
+    appliesTo: 'Not applied yet: no data is removed.',
   },
 ];
 

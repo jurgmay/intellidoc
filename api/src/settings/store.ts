@@ -78,6 +78,9 @@ export class MssqlSettingsStore implements SettingsStore {
         else if (def.type === 'integer') req.input(`v${i}`, sql.Int, stored[i] as number);
         else req.input(`v${i}`, sql.NVarChar(1000), stored[i] as string);
       });
+      // The retention period of the history tables changes first, so a refusal leaves the setting as it was (nothing else in this transaction has touched those tables yet).
+      const years = changes.find((c) => c.key === 'historyRetentionYears');
+      if (years) await new sql.Request(tx).input('years', sql.Int, years.newValue as number).execute('intellidoc.apply_history_retention');
       await req.query(`UPDATE intellidoc.settings SET ${sets.join(', ')} WHERE settings_id = 1`);
       for (const c of changes) {
         await new sql.Request(tx).input('by', sql.NVarChar(200), by).input('n', sql.NVarChar(100), nameOf(BY_KEY.get(c.key)!))
@@ -136,7 +139,7 @@ export class MemorySettingsStore implements SettingsStore {
   values: Record<string, SettingValue> = {
     a4SheetWeightG: 5.625, a4SheetThicknessMm: 0.1, machineEnclosingMinMailpieces: 25, machineEnclosingMaxSheets: 12, machineEnclosingEnvelopeSize: 'C5',
     handEnclosingMaxSheets: 125, smallBatchLimit: 20, xmlFirstEnabled: true, pdfWaitMinutes: 30, pdfReminderMinutes: 30, alertRecipients: '', emailRunSheets: false, runSheetRecipients: '',
-    autoCompose: false, maxPagesPerPdf: 10000, activityKeepDays: 7, activityRowsShown: 30, pageWidthMm: 210, pageHeightMm: 297, windowLeftMm: 15, windowTopMm: 25, windowWidthMm: 90, windowHeightMm: 35, markSeqFontPt: 8, markSeqLeftMm: 20, markSeqTopMm: 40, markSeqWidthMm: 45, markSeqHeightMm: 4,
+    autoCompose: false, maxPagesPerPdf: 10000, activityKeepDays: 7, activityRowsShown: 30, historyRetentionYears: 7, recipientRetentionYears: 7, pageWidthMm: 210, pageHeightMm: 297, windowLeftMm: 15, windowTopMm: 25, windowWidthMm: 90, windowHeightMm: 35, markSeqFontPt: 8, markSeqLeftMm: 20, markSeqTopMm: 40, markSeqWidthMm: 45, markSeqHeightMm: 4,
     markDmLeftMm: 20, markDmTopMm: 30, markDmWidthMm: 8, markDmHeightMm: 8, markDotXMm: 205.5, markDotYMm: 269, markDotDiameterMm: 2,
     mrdfDmLeftMm: 10, mrdfDmTopMm: 10, mrdfDmWidthMm: 8, mrdfDmHeightMm: 8, mrdfOcrFontPt: 8.2, mrdfOcrLeftMm: 20, mrdfOcrTopMm: 10, mrdfOcrWidthMm: 30, mrdfOcrHeightMm: 4, mrdfOcrRotationDeg: 0,
     networkUsername: '', networkPassword: '', workflowNetworkPath: '', workflowSharedFolder: '', folderIn: '', folderOut: '', folderHold: '', folderPrintFiles: '', folderProcessed: '', bluecrestNetworkPath: '', bluecrestInputFolder: '', bluecrestOutputFolder: '', bluecrestLockFolder: '', bluecrestSelectFolder: '', bluecrestArchiveName: '', docketsFolder: '', docketsSignedForFolder: '',
