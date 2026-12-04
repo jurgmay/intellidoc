@@ -32,10 +32,12 @@ describe.skipIf(!hasDb)('people and configuration history (migrations 0008 and 0
     const hist = (await run(`SELECT name FROM intellidoc.account FOR SYSTEM_TIME ALL WHERE account_id = ${id} ORDER BY sys_start`)).recordset.map((r) => r['name']);
     expect(hist).toEqual(['Before', 'After']);
     await run(`DELETE FROM intellidoc.account WHERE account_id = ${id}`);
-    // every version is kept, none of them empty, and the account is gone from the current table (the audit-column trigger may add a version of its own, so the number of rows is not fixed)
+    // The audit-column trigger updates the row a second time in the same transaction, and SQL Server keeps the version that second update replaced as a history row with an empty
+    // period (sys_start = sys_end). Those rows never match FOR SYSTEM_TIME AS OF; a reader who lists every version leaves them out with sys_end > sys_start.
     const kept = (await run(`SELECT name, sys_start, sys_end FROM intellidoc.account_history WHERE account_id = ${id} ORDER BY sys_start, sys_end`)).recordset as { name: string; sys_start: Date; sys_end: Date }[];
-    expect([...new Set(kept.map((r) => r.name))].sort()).toEqual(['After', 'Before']);
-    expect(kept.every((r) => r.sys_end > r.sys_start)).toBe(true);
+    expect(kept.every((r) => r.sys_end >= r.sys_start)).toBe(true);
+    const real = kept.filter((r) => r.sys_end > r.sys_start);
+    expect(real.map((r) => r.name)).toEqual(['Before', 'After']);
     expect((await run(`SELECT COUNT(*) AS n FROM intellidoc.account WHERE account_id = ${id}`)).recordset[0]['n']).toBe(0);
   });
 

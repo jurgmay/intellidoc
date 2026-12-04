@@ -62,6 +62,7 @@ SELECT * FROM intellidoc.postal_rate FOR SYSTEM_TIME AS OF '2026-03-01' WHERE po
 SELECT * FROM intellidoc.account FOR SYSTEM_TIME ALL WHERE account_id = 12 ORDER BY sys_start;         -- every version
 ```
 
+- Updating a row also fires the audit-column trigger (`updated_at`, `updated_by`), which updates it a second time in the same transaction. SQL Server then keeps an extra history row with an empty period (`sys_start = sys_end`). It never matches `FOR SYSTEM_TIME AS OF`; when listing every version, add `WHERE sys_end > sys_start`. The extra rows are small, but they roughly double history growth for tables with that trigger.
 - `sys_start` and `sys_end` are hidden: `SELECT *` and inserts are unchanged.
 - History is kept 7 years on SQL Server 2017 or later (database compatibility 140+). On 2016 there is no such setting and history is kept until someone removes it by hand. The 7 years is a placeholder until the business decides (plan 2.3).
 - `TRUNCATE` is refused on these tables. `db:rebuild` and the test set-up switch versioning off before dropping.
