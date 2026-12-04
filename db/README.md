@@ -68,3 +68,11 @@ SELECT * FROM intellidoc.account FOR SYSTEM_TIME ALL WHERE account_id = 12 ORDER
 - `TRUNCATE` is refused on these tables. `db:rebuild` and the test set-up switch versioning off before dropping.
 - Rarely, two changes to the same row at the same instant can fail with error 13535; the second can simply be tried again.
 - Rowversion columns in the history tables are stored as binary(8) by SQL Server; they are not used for concurrency there.
+
+## Retention settings and removing the FileMaker ids (migration 0011, plan 2.3 and 2.4)
+
+**Retention.** Settings has a "Data retention" group with two numbers, both 7 years to start with (1 to 50):
+- *Keep the history of changes for* changes the retention period of the nine history tables when it is saved (`intellidoc.apply_history_retention`, which runs as the schema owner because the services cannot alter tables). It needs SQL Server 2017 or later and database compatibility level 140 or higher; on anything older the number is saved and nothing is removed automatically.
+- *Keep recipient addresses and mailpiece data for* is only stored. The purge that would use it (plan 2.3) has not been built, so nothing is deleted.
+
+**FileMaker ids.** The four `legacy_id` columns stay until the cut-over is signed off. The plan, the checklist and a ready (but not applied) script are in `docs/legacy-id-removal.md` and `db/planned/`.

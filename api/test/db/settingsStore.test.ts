@@ -26,7 +26,7 @@ describe.skipIf(!cs)('MssqlSettingsStore', { timeout: 120_000 }, () => {
   it('reads every setting with the right type', async () => {
     const v = await store.read();
     expect(v).toMatchObject({ a4SheetWeightG: 5.625, machineEnclosingMaxSheets: 12, machineEnclosingEnvelopeSize: 'C5', xmlFirstEnabled: true, pdfWaitMinutes: 30, alertRecipients: '',
-      autoCompose: false, maxPagesPerPdf: 10000, activityKeepDays: 7, activityRowsShown: 30, markSeqFontPt: 8, markDotXMm: 205.5, markDotYMm: 269, markDotDiameterMm: 2,
+      autoCompose: false, maxPagesPerPdf: 10000, activityKeepDays: 7, activityRowsShown: 30, historyRetentionYears: 7, recipientRetentionYears: 7, markSeqFontPt: 8, markDotXMm: 205.5, markDotYMm: 269, markDotDiameterMm: 2,
       mrdfOcrRotationDeg: 0, pageWidthMm: 210, pageHeightMm: 297, windowLeftMm: 15, windowTopMm: 25, windowWidthMm: 90, windowHeightMm: 35 });
   });
 
@@ -38,6 +38,25 @@ describe.skipIf(!cs)('MssqlSettingsStore', { timeout: 120_000 }, () => {
     const audit = await store.audit(10);
     expect(audit.map((a) => `${a.setting}: ${a.oldValue} -> ${a.newValue}`)).toEqual(expect.arrayContaining(['Alert if the PDF has not arrived after: 30 -> 45']));
     await expect(pool.request().query('UPDATE intellidoc.settings SET pdf_wait_minutes = 0')).rejects.toThrow(/ck_settings_positive/);
+  });
+
+  it('retention: both start at 7 years, are limited to 1-50, and the history period reaches the history tables where the server allows it', async () => {
+    expect(await store.read()).toMatchObject({ historyRetentionYears: 7, recipientRetentionYears: 7 });
+    await store.update([{ key: 'historyRetentionYears', oldValue: 7, newValue: 5 }, { key: 'recipientRetentionYears', oldValue: 7, newValue: 10 }], 'tester');
+    expect(await store.read()).toMatchObject({ historyRetentionYears: 5, recipientRetentionYears: 10 });
+    const supported = Boolean((await pool.request().query(`SELECT CASE WHEN CAST(SERVERPROPERTY('ProductMajorVersion') AS INT) >= 14 THEN 1 ELSE 0 END AS ok`)).recordset[0].ok)
+      && Boolean((await pool.request().query(`SELECT CASE WHEN compatibility_level >= 140 THEN 1 ELSE 0 END AS ok FROM sys.databases WHERE database_id = DB_ID()`)).recordset[0].ok);
+    if (supported) {
+      const rows = (await pool.request().query(`SELECT name, history_retention_period AS n, history_retention_period_unit_desc AS unit FROM sys.tables WHERE temporal_type = 2 AND SCHEMA_NAME(schema_id) = N'intellidoc'`)).recordset;
+      expect(rows).toHaveLength(9);
+      expect(rows.every((r: { n: number; unit: string }) => r.n === 5 && r.unit === 'YEAR')).toBe(true);
+    }
+    await expect(pool.request().query('UPDATE intellidoc.settings SET history_retention_years = 0')).rejects.toThrow(/ck_settings_retention/);
+    await expect(pool.request().query('UPDATE intellidoc.settings SET recipient_retention_years = 51')).rejects.toThrow(/ck_settings_retention/);
+    await expect(pool.request().input('y', sql.Int, 99).execute('intellidoc.apply_history_retention')).rejects.toThrow(/1 to 50/);
+    // a refused period leaves the saved number alone
+    await expect(store.update([{ key: 'historyRetentionYears', oldValue: 5, newValue: 99 }], 'tester')).rejects.toThrow();
+    expect((await store.read())['historyRetentionYears']).toBe(5);
   });
 
   it('batch code: shows the next number and can be moved up but not onto a used number', async () => {
