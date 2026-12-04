@@ -400,6 +400,12 @@ export const SETTINGS: SettingDef[] = [
     appliesTo: 'Saved immediately. Nothing changes until a part of the app starts reading it.',
   },
   {
+    key: 'docketsRecipients', column: 'dockets_recipients', group: 'Postal docketing', label: 'Docket e-mail recipients (production admin)', type: 'emails',
+    description: 'Who gets the postal docket e-mails: the mailing summary for each postal provider and service, and the international dockets. The first address is the To; the others are Cc. Separate addresses with commas.',
+    usedBy: 'Nothing reads it yet: the docket e-mails are built in a later step of the docketing plan.',
+    appliesTo: 'Saved immediately. Nothing changes until the docket e-mails exist.',
+  },
+  {
     key: 'emailEnabled', column: 'email_enabled', group: 'Email settings', label: 'Send e-mail', type: 'boolean',
     description: 'Master switch for e-mail sent by IntelliDoc. Off keeps every e-mail from being sent. The test button on this tab sends one whatever this says, so you can check the settings first.',
     usedBy: 'Nothing reads it yet: the watcher and the run sheet e-mail still use the SMTP_* lines in their .env files.',

@@ -4,11 +4,11 @@ import { priceJob } from './pricing.js';
 import type { AwaitingJob, OverdueJob, PackInk, PdfTracker, Repository } from '../repository.js';
 import type { Batch, IngestPack, IngestResult, Mailpiece } from '../types.js';
 
-export type BatchEventType = 'Created' | 'Printed' | 'Enclosed' | 'Despatched' | 'Cancelled';
+export type BatchEventType = 'Created' | 'Printed' | 'Enclosed' | 'Docketed' | 'Cancelled';
 export interface BatchEvent { type: BatchEventType; at: Date; by: string | null; note: string | null }
 /** The job's PDF has not arrived (or was rejected), so the batch cannot go into production yet. */
 export class ProductionGateError extends Error {}
-export const PRODUCTION_EVENTS: readonly BatchEventType[] = ['Printed', 'Enclosed', 'Despatched'];
+export const PRODUCTION_EVENTS: readonly BatchEventType[] = ['Printed', 'Enclosed', 'Docketed'];
 export class DuplicatePackError extends Error {}
 export class JobAlreadyExistsError extends Error {}
 export class ReferenceError_ extends Error {}
@@ -136,7 +136,7 @@ export class MssqlRepository implements Repository, PdfTracker {
         .recordset[0] as { s: string; code: number; job: string; js: string; err: string | null } | undefined;
       if (!cur) throw new Error(`Batch ${batchId} does not exist`);
       if (cur.s === 'Cancelled') throw new Error(`Batch ${batchId} is cancelled`);
-      // The production gate: nothing is printed, enclosed or despatched before the job's PDF has arrived and been checked.
+      // The production gate: nothing is printed, enclosed or docketed before the job's PDF has arrived and been checked.
       if (PRODUCTION_EVENTS.includes(type) && cur.js !== 'Received') {
         throw new ProductionGateError(cur.js === 'Awaiting PDF'
           ? `Batch ${cur.code} cannot be ${type.toLowerCase()} yet: the PDF for job "${cur.job}" has not arrived.`
@@ -387,9 +387,10 @@ export class MssqlRepository implements Repository, PdfTracker {
     const insertSetHash = sha(insertIds.length ? insertIds.map((i) => `${i.id}x${i.quantity}`).sort().join(',') : 'NO INSERTS');
     const row = (await db.one<{ id: number }>(`
       INSERT INTO intellidoc.batch (job_id, account_id, invoicing_account_id, brand_id, outer_stock_item_id, postal_service_id, postal_format_id, paper_id, batching_value,
-                              enclosing_route, insert_set_hash, batch_key, fulfilment_department, mailpiece_count)
+                              enclosing_route, insert_set_hash, batch_key, fulfilment_department, mailpiece_count, mailing_date)
       OUTPUT INSERTED.batch_id AS id
-      VALUES (@job, @acct, @inv, @brand, @env, @svc, @fmt, @paper, @bv, @route, @ish, @key, @dept, @n)`, [
+      VALUES (@job, @acct, @inv, @brand, @env, @svc, @fmt, @paper, @bv, @route, @ish, @key, @dept, @n,
+              (SELECT intellidoc.mailing_date(j.export_date, a.is_same_day_service) FROM intellidoc.job j INNER JOIN intellidoc.account a ON a.account_id = @acct WHERE j.job_id = @job))`, [
       ['job', sql.BigInt, jobId], ['acct', sql.Int, customerId], ['inv', sql.Int, await h.accountId(b.invoicingCode)], ['brand', sql.Int, await h.brandId(b.brand)], ['env', sql.Int, await h.stockId(b.envelopeCode)],
       ['svc', sql.Int, await h.serviceId(b.postalService, b.postalFormat, b.postalServiceId)], ['fmt', sql.Int, await h.formatId(b.postalFormat)],
       ['paper', sql.Int, await h.paperId(b.paper)], ['bv', sql.NVarChar(400), b.batchingValue], ['route', sql.NVarChar(20), b.route],

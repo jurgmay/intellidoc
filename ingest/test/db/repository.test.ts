@@ -60,6 +60,10 @@ describe.skipIf(!hasDb)('MssqlRepository', { timeout: 120_000 }, () => {
     // requested (XML) vs actual settings are both kept and can be compared
     expect(await scalar(`SELECT COUNT(*) AS n FROM intellidoc.v_pack_requested_vs_actual WHERE job_id = ${jobId} AND requested_format = N'Letter' AND actual_format = N'Letter' AND format_changed = 0`)).toBe(3);
     expect(await scalar('SELECT COUNT(*) AS n FROM intellidoc.v_rule_violations')).toBe(0);
+    // each batch has the mailing date worked out from the job's export date and the customer's same-day setting
+    expect(await scalar(`SELECT COUNT(*) AS n FROM intellidoc.batch b JOIN intellidoc.job j ON j.job_id = b.job_id JOIN intellidoc.account a ON a.account_id = b.account_id
+                         WHERE b.job_id = ${jobId} AND b.mailing_date = intellidoc.mailing_date(j.export_date, a.is_same_day_service)`)).toBeGreaterThan(0);
+    expect(await scalar(`SELECT COUNT(*) AS n FROM intellidoc.batch b WHERE b.job_id = ${jobId} AND DATEDIFF(DAY, '19000101', b.mailing_date) % 7 >= 5`)).toBe(0);
   });
 
   it('envelope inheritance: INHERIT uses the parent list, EXTEND adds to it, and a nearer entry replaces one with the same key', async () => {
@@ -188,7 +192,7 @@ describe.skipIf(!hasDb)('MssqlRepository', { timeout: 120_000 }, () => {
     await expect(pool.request().query(`UPDATE intellidoc.batch SET current_status = N'Lost' WHERE batch_id = ${batchId}`)).rejects.toThrow(/ck_batch_status/);
 
     await repo.recordBatchEvent(batchId, 'Cancelled', { note: 'customer withdrew' });
-    await expect(repo.recordBatchEvent(batchId, 'Despatched')).rejects.toThrow(/cancelled/);
+    await expect(repo.recordBatchEvent(batchId, 'Docketed')).rejects.toThrow(/cancelled/);
     expect((await repo.batchEvents(batchId)).map((e) => e.type)).toEqual(['Created', 'Printed', 'Enclosed', 'Cancelled']);
   });
 
@@ -254,7 +258,7 @@ describe.skipIf(!hasDb)('MssqlRepository', { timeout: 120_000 }, () => {
     await expect(model(root, 'Backwards', '2027-01-01', '2026-01-01')).rejects.toThrow(/ck_costing_model_dates/);
   });
 
-  it('production gate: nothing is printed, enclosed or despatched until the job PDF has arrived', async () => {
+  it('production gate: nothing is printed, enclosed or docketed until the job PDF has arrived', async () => {
     const ref = await loadReferenceData(pool);
     const { xml } = buildXml([person('Gail', 'Gate')]);
     await ingest(xml, 'job-gate.xml', null, { ref, pdf: new FakePdf(0), repo }); // saved from the XML alone: Awaiting PDF
@@ -263,7 +267,7 @@ describe.skipIf(!hasDb)('MssqlRepository', { timeout: 120_000 }, () => {
     const view = async () => (await pool.request().query(`SELECT job_status, current_status, hold_reason, can_print FROM intellidoc.v_batch_production WHERE batch_id = ${batchId}`)).recordset[0];
     expect(await view()).toMatchObject({ job_status: 'Awaiting PDF', current_status: 'Created', hold_reason: 'Waiting for the PDF', can_print: false });
 
-    for (const t of ['Printed', 'Enclosed', 'Despatched'] as const) await expect(repo.recordBatchEvent(batchId, t)).rejects.toBeInstanceOf(ProductionGateError);
+    for (const t of ['Printed', 'Enclosed', 'Docketed'] as const) await expect(repo.recordBatchEvent(batchId, t)).rejects.toBeInstanceOf(ProductionGateError);
     await expect(repo.recordBatchEvent(batchId, 'Printed')).rejects.toThrow(/job "job-gate" has not arrived/);
     expect((await repo.batchEvents(batchId)).map((e) => e.type)).toEqual(['Created']);
     // other writers are stopped by the database itself

@@ -1,6 +1,6 @@
 import { ValidationError } from '../errors.js';
 import { normaliseAnonymous } from './rules.js';
-import type { FormatInput, InsertSizeInput, PaperInput } from './types.js';
+import type { BankHolidayInput, FormatInput, InsertSizeInput, PaperInput } from './types.js';
 
 type Body = Record<string, unknown> | null | undefined;
 const done = (errs: Record<string, string>): void => { if (Object.keys(errs).length) throw new ValidationError(errs); };
@@ -86,4 +86,16 @@ export function parseInsertSizeDims(body: Body): InsertSizeInput {
   const widthMm = dim('widthMm', 'Width'), heightMm = dim('heightMm', 'Height');
   done(errs);
   return { widthMm, heightMm };
+}
+
+/** A bank holiday: a real calendar date as yyyy-mm-dd and a name. */
+export function parseBankHoliday(body: Body): BankHolidayInput {
+  const errs: Record<string, string> = {};
+  const raw = typeof body?.['date'] === 'string' ? (body['date'] as string).trim() : '';
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? new Date(`${raw}T00:00:00Z`) : null;
+  if (!d || Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== raw) errs['date'] = 'Date must be a real day, as yyyy-mm-dd';
+  else if (Number(raw.slice(0, 4)) < 2000 || Number(raw.slice(0, 4)) > 2100) errs['date'] = 'Date must be between 2000 and 2100';
+  const name = text(errs, body?.['name'], 'name', 'Name', 100, true);
+  done(errs);
+  return { date: raw, name: name! };
 }

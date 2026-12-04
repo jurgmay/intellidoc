@@ -51,16 +51,16 @@ export async function auditPdf(o: { scopeLabel: string; criteria: string; rows: 
   para(o.criteria || 'Mailpieces chosen by hand.', 9);
   y -= 6;
   const tracked = o.rows.filter((r) => r.service?.tracked).length;
-  const despatched = o.rows.filter((r) => r.batch?.events.some((e) => e.type === 'Despatched')).length;
+  const docketed = o.rows.filter((r) => r.batch?.events.some((e) => e.type === 'Docketed')).length;
   const times = o.rows.map((r) => r.producedAt).sort();
   const stats: [string, string][] = [['Mailpieces in this report', String(o.rows.length)], ['Letters (packs)', String(o.rows.reduce((n, r) => n + r.packs.length, 0))],
-    ['Recorded as despatched', String(despatched)], ['On a tracked service', String(tracked)], ['Cancelled', String(o.rows.filter((r) => r.isCancelled).length)],
+    ['Recorded as docketed (posted)', String(docketed)], ['On a tracked service', String(tracked)], ['Cancelled', String(o.rows.filter((r) => r.isCancelled).length)],
     ['First produced', times.length ? ukStamp(times[0]!) : '-'], ['Last produced', times.length ? ukStamp(times[times.length - 1]!) : '-']];
   stats.forEach(([k, v]) => { text(k, M, y, 9, font, MUTED); text(v, M + 170, y, 9, bold); y -= 14; });
   if (o.rows.length < o.requested) { y -= 4; para(`${o.requested - o.rows.length} of the ${o.requested} selected mailpieces could not be included: they are not in ${o.scopeLabel} or below.`, 9, bold, AMBER); }
   y -= 10;
   text('About this report', M, y, 11, bold); y -= 16;
-  para('Everything here is what IntelliDoc recorded about each mailpiece: when it was received, produced, printed, enclosed and despatched, the letters inside it and who submitted them. All times are UK time (GMT or BST). "Despatched" is the time production recorded the batch as handed to the carrier. For tracked or signed-for services, delivery evidence is held by the carrier, not by IntelliDoc. The page images are taken from the customer\'s PDF while it is still kept (90 days).', 8.5, font, MUTED);
+  para('Everything here is what IntelliDoc recorded about each mailpiece: when it was received, produced, printed, enclosed and docketed (posted), the letters inside it and who submitted them. All times are UK time (GMT or BST). "Docketed" is the time production recorded the batch as handed to the carrier. For tracked or signed-for services, delivery evidence is held by the carrier, not by IntelliDoc. The page images are taken from the customer\'s PDF while it is still kept (90 days).', 8.5, font, MUTED);
 
   // One page for each mailpiece
   const need = (h: number): void => { if (y - h < M + 20) { newPage(); } };

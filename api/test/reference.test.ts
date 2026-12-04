@@ -171,3 +171,23 @@ describe('two people editing the same list entry', () => {
     }
   });
 });
+
+describe('bank holidays', () => {
+  it('lists them oldest first, adds one with its name, and refuses a day that is already there', async () => {
+    const r = await post('/api/reference/bank-holidays', { date: '2027-01-01', name: "New Year's Day" });
+    expect(r.statusCode).toBe(201);
+    expect((await get('/api/reference/bank-holidays')).json().holidays.map((h: { date: string }) => h.date)).toEqual(['2026-12-25', '2026-12-28', '2027-01-01']);
+    expect((await post('/api/reference/bank-holidays', { date: '2027-01-01', name: 'Again' })).statusCode).toBe(409);
+    expect((await get('/api/reference/history')).json().rows[0].summary).toBe("Bank holiday 2027-01-01 (New Year's Day) added");
+  });
+  it('refuses a date that is not a real day, and a missing name', async () => {
+    for (const date of ['2027-02-30', '01/01/2027', '', '1999-01-01']) expect((await post('/api/reference/bank-holidays', { date, name: 'X' })).statusCode).toBe(422);
+    expect((await post('/api/reference/bank-holidays', { date: '2027-01-01', name: ' ' })).statusCode).toBe(422);
+  });
+  it('removes one, and answers 404 for one that is not there or is not a date', async () => {
+    expect((await app.inject({ method: 'DELETE', url: '/api/reference/bank-holidays/2026-12-25' })).statusCode).toBe(204);
+    expect((await get('/api/reference/bank-holidays')).json().holidays).toHaveLength(1);
+    expect((await app.inject({ method: 'DELETE', url: '/api/reference/bank-holidays/2026-12-25' })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'DELETE', url: '/api/reference/bank-holidays/nonsense' })).statusCode).toBe(404);
+  });
+});

@@ -30,3 +30,5 @@ export function describeInsertSizeChange(old: { name: string; widthMm: number | 
   if (old.heightMm !== next.heightMm) parts.push(`height ${old.heightMm === null ? '(none)' : `${old.heightMm} mm`} -> ${next.heightMm === null ? '(none)' : `${next.heightMm} mm`}`);
   return parts.length ? `Insert size ${old.name}: ${parts.join(', ')}` : null;
 }
+export const describeBankHolidayAdded = (date: string, name: string): string => `Bank holiday ${date} (${name}) added`;
+export const describeBankHolidayDeleted = (date: string, name: string): string => `Bank holiday ${date} (${name}) removed`;

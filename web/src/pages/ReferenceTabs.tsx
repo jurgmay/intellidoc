@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Alert, Button, Group, Loader, Modal, NumberInput, Paper, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { IconAlertCircle, IconPlus } from '@tabler/icons-react';
 import {
-  addAnonymous, addInsertSize, deleteAnonymous, deleteInsertSize, deletePaper, getInsertSizes, getAnonymous, getFormats, getPapers, getReferenceHistory, saveFormat, savePaper, updateInsertSize,
+  addAnonymous, addBankHoliday, addInsertSize, deleteAnonymous, deleteBankHoliday, getBankHolidays, deleteInsertSize, deletePaper, getInsertSizes, getAnonymous, getFormats, getPapers, getReferenceHistory, saveFormat, savePaper, updateInsertSize,
   type InsertSize, type Paper as PaperRow, type PostalFormat, type ReferenceHistoryRow,
 } from '../api/reference';
 import { orNull, run } from './customer/shared';
@@ -171,6 +171,41 @@ export function AnonymousAddressees() {
         </Table.Tbody>
       </Table>
       {del && <ConfirmDelete label={del} onClose={() => setDel(null)} onConfirm={async () => { const r = await run(() => deleteAnonymous(del), 'Removed'); if (r.ok) { setDel(null); s.reload(); } return r; }} />}
+    </Shell>
+    </Paper>
+  );
+}
+
+/** The days no mail is posted besides weekends. Mailing dates skip them: a batch for a normal service is posted on the next working day. */
+export function BankHolidaysTab() {
+  const s = useLoaded(useCallback(async () => (await getBankHolidays()).holidays, []));
+  const [date, setDate] = useState(''); const [name, setName] = useState(''); const [errors, setErrors] = useState<Record<string, string>>({}); const [msg, setMsg] = useState<string | null>(null);
+  const [del, setDel] = useState<string | null>(null);
+  const add = async () => {
+    const res = await run(() => addBankHoliday(date, name), 'Added');
+    if (res.ok) { setDate(''); setName(''); setErrors({}); setMsg(null); s.reload(); } else { setErrors(res.fieldErrors ?? {}); setMsg(res.fieldErrors ? null : res.message ?? null); }
+  };
+  return (
+    <Paper withBorder p="lg">
+    <Title order={4} mb="md" c="brand.6">Bank holidays</Title>
+    <Shell what="the bank holidays" state={s} history={[]}
+      intro={<>No mail is posted on a Saturday, a Sunday or one of these days. A batch for a normal service gets the next day that is none of them as its mailing date; a same-day service keeps the day it was made. England and Wales for 2026 and 2027 are already here: check them against the days your carriers do not collect, and add the next year before it starts. A change applies to batches made after it; batches already made keep their mailing date.</>}>
+      <Group align="flex-end">
+        <TextInput label="Date" type="date" value={date} onChange={(e) => setDate(e.currentTarget.value)} error={errors['date']} w={170} />
+        <TextInput label="Name" placeholder="e.g. Good Friday" value={name} onChange={(e) => setName(e.currentTarget.value)} error={errors['name']} onKeyDown={(e) => { if (e.key === 'Enter') void add(); }} w={280} />
+        <Button leftSection={<IconPlus size={14} />} onClick={add}>Add</Button>
+      </Group>
+      {msg && <Alert color="red" icon={<IconAlertCircle size={16} />}>{msg}</Alert>}
+      <Table withTableBorder striped verticalSpacing="xs" maw={560}>
+        <Table.Thead><Table.Tr><Table.Th>Date</Table.Th><Table.Th>Name</Table.Th><Table.Th /></Table.Tr></Table.Thead>
+        <Table.Tbody>
+          {(s.data ?? []).map((h) => (
+            <Table.Tr key={h.date}><Table.Td>{h.date}</Table.Td><Table.Td>{h.name}</Table.Td><Table.Td><Group justify="flex-end"><Button size="xs" variant="subtle" color="red" onClick={() => setDel(h.date)}>Remove</Button></Group></Table.Td></Table.Tr>
+          ))}
+          {s.data?.length === 0 && <Table.Tr><Table.Td colSpan={3}><Text c="dimmed" ta="center" py="sm">No bank holidays. Only weekends are skipped.</Text></Table.Td></Table.Tr>}
+        </Table.Tbody>
+      </Table>
+      {del && <ConfirmDelete label={del} onClose={() => setDel(null)} onConfirm={async () => { const r = await run(() => deleteBankHoliday(del), 'Removed'); if (r.ok) { setDel(null); s.reload(); } return r; }} />}
     </Shell>
     </Paper>
   );

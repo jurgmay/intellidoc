@@ -4,7 +4,7 @@ import { MantineProvider } from '@mantine/core';
 import { Notifications } from '@mantine/notifications';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { theme } from '../theme';
-import { AnonymousAddressees, InsertSizesTab, PaperTab, PostalFormatsTab } from './ReferenceTabs';
+import { AnonymousAddressees, BankHolidaysTab, InsertSizesTab, PaperTab, PostalFormatsTab } from './ReferenceTabs';
 
 let calls: { url: string; method: string; body?: any }[]; // eslint-disable-line @typescript-eslint/no-explicit-any
 let failNext: Response | null;
@@ -22,6 +22,7 @@ beforeEach(() => {
     if (failNext && init?.method) { const r = failNext; failNext = null; return r; }
     if (url === '/api/reference/history') return new Response(JSON.stringify({ rows: [{ id: 1, changedAt: '2026-11-20T10:00:00Z', changedBy: 'sam', summary: 'Anonymous addressee THETENANT added' }] }), { status: 200 });
     if (url === '/api/reference/insert-sizes' && (init?.method ?? 'GET') === 'GET') return new Response(JSON.stringify({ sizes }), { status: 200 });
+    if (url === '/api/reference/bank-holidays' && (init?.method ?? 'GET') === 'GET') return new Response(JSON.stringify({ holidays: [{ date: '2026-12-25', name: 'Christmas Day' }] }), { status: 200 });
     if (url === '/api/reference/papers') return new Response(JSON.stringify({ papers }), { status: 200 });
     if (url === '/api/reference/postal-formats') return new Response(JSON.stringify({ formats }), { status: 200 });
     if (url === '/api/reference/anonymous' && (init?.method ?? 'GET') === 'GET') return new Response(JSON.stringify({ names }), { status: 200 });
@@ -163,5 +164,28 @@ describe('InsertSizesTab', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(sent('PUT')).toHaveLength(2));
     expect(sent('PUT')[1]).toMatchObject({ body: { widthMm: null, heightMm: null } });
+  });
+});
+
+describe('BankHolidaysTab', () => {
+  it('lists the days, adds one with its date and name, and removes one after a confirmation', async () => {
+    wrap(<BankHolidaysTab />);
+    expect(await screen.findByText('Christmas Day')).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('Date'), '2027-01-01');
+    await userEvent.type(screen.getByLabelText('Name'), 'New Year');
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(sent('POST')).toHaveLength(1));
+    expect(sent('POST')[0]).toMatchObject({ url: '/api/reference/bank-holidays', body: { date: '2027-01-01', name: 'New Year' } });
+    await userEvent.click(within((await screen.findByText('Christmas Day')).closest('tr')!).getByRole('button', { name: 'Remove' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(sent('DELETE')).toHaveLength(1));
+    expect(sent('DELETE')[0]!.url).toBe('/api/reference/bank-holidays/2026-12-25');
+  });
+  it('shows why a date was refused', async () => {
+    wrap(<BankHolidaysTab />);
+    await userEvent.type(await screen.findByLabelText('Date'), '2027-01-01');
+    failNext = new Response(JSON.stringify({ error: 'Name is required', fields: { name: 'Name is required' } }), { status: 422 });
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect((await screen.findAllByText('Name is required')).length).toBeGreaterThan(0);
   });
 });

@@ -62,7 +62,7 @@ describe('SettingsPage', () => {
   it('names the first tab General and opens on it', async () => {
     wrap();
     const tabs = await screen.findAllByRole('tab');
-    expect(tabs.map((t) => t.textContent)).toEqual(['General', 'Control marks', 'Network', 'Connectivity', 'Postal rates', 'Postal formats', 'Paper', 'Insert sizes', 'Change log']);
+    expect(tabs.map((t) => t.textContent)).toEqual(['General', 'Control marks', 'Network', 'Connectivity', 'Postal rates', 'Postal formats', 'Paper', 'Insert sizes', 'Bank holidays', 'Change log']);
     expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
   });
   it('shows the anonymous addressees on the General tab, not on a tab of their own', async () => {

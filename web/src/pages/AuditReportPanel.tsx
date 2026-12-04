@@ -86,7 +86,7 @@ export function AuditReportPanel({ header }: { header: React.ReactNode }) {
             <Group><Button type="submit" leftSection={<IconSearch size={16} />} loading={busy}>Find mailpieces</Button></Group>
           </Stack>
         </form>
-        <Text size="xs" c="dimmed" mt="xs">Proof of postage: find the recipient's mailpieces, tick the ones that are theirs (open one to check the letters and references), then make the report. It lists what IntelliDoc recorded for each: the times it was produced, printed and despatched, the letters in it, who submitted them and, while the customer's PDF is still kept, an image of the first page. It shows no prices.</Text>
+        <Text size="xs" c="dimmed" mt="xs">Proof of postage: find the recipient's mailpieces, tick the ones that are theirs (open one to check the letters and references), then make the report. It lists what IntelliDoc recorded for each: the times it was produced, printed and docketed (posted), the letters in it, who submitted them and, while the customer's PDF is still kept, an image of the first page. It shows no prices.</Text>
       </Paper>
 
       {error && <Alert color="red" icon={<IconAlertCircle size={16} />}>{error}</Alert>}
