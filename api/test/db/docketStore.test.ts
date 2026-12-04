@@ -63,4 +63,24 @@ describe.skipIf(!cs)('MssqlDocketStore', { timeout: 120_000 }, () => {
     await run(`UPDATE intellidoc.batch SET current_status = N'Cancelled' WHERE batch_code = ${code}`);
     expect((await store.confirm([code], 'sam@example.com')).refused).toEqual([{ code, reason: 'The batch was cancelled.' }]);
   });
+
+  it('shows the inserter status and the spoils runs of a batch', async () => {
+    const code = codes[0]!;
+    const id = Number((await run(`SELECT batch_id AS n FROM intellidoc.batch WHERE batch_code = ${code}`)).recordset[0].n);
+    let r = (await store.spoils([code, 999999999]));
+    expect(r.unknown).toEqual([999999999]);
+    expect(r.batches[0]).toMatchObject({ batchCode: code, running: false, output: null, spoilt: null, runs: [] });
+    await run(`INSERT INTO intellidoc.mrdf_file (batch_id, kind, file_name, record_count) VALUES (${id}, N'Lock', N'${code}.ilk', 0), (${id}, N'Select', N'${code}.sel', 1), (${id}, N'Output', N'${code}.out', 2)`);
+    const out = Number((await run(`SELECT mrdf_file_id AS n FROM intellidoc.mrdf_file WHERE batch_id = ${id} AND kind = N'Output'`)).recordset[0].n);
+    const mp = (await run(`SELECT TOP 2 mailpiece_id AS m, sequence_number AS s FROM intellidoc.mailpiece WHERE batch_id = ${id} ORDER BY sequence_number`)).recordset;
+    for (const [i, m] of mp.entries()) await run(`INSERT INTO intellidoc.mrdf_output_record (mrdf_file_id, batch_id, mailpiece_id, sequence_number, account_identifier, machine_id, operator_id, mailpiece_status, disposition, disposition_text, cause_bin, cause_bin_text, status_source, exit_location, inserted_at, mode)
+      VALUES (${out}, ${id}, ${m.m}, ${m.s}, N'', N'', N'', N'${i === 0 ? 'Good' : 'Bad'}', N'1', N'', N'', N'', N'', N'', SYSUTCDATETIME(), N'')`);
+    const runId = Number((await run(`INSERT INTO intellidoc.spoils_run (batch_id, run_number, mailpiece_count, page_count) OUTPUT inserted.spoils_run_id VALUES (${id}, 1, 1, 2)`)).recordset[0].spoils_run_id);
+    await run(`INSERT INTO intellidoc.spoils_run_mailpiece (spoils_run_id, mailpiece_id, batch_id, sequence_number) VALUES (${runId}, ${mp[1].m}, ${id}, ${mp[1].s})`);
+    r = await store.spoils([code]);
+    expect(r.batches[0]).toMatchObject({ running: true, output: { good: 1, bad: 1 }, spoilt: 1, runs: [{ runNumber: 1, mailpieces: 1, sequences: [Number(mp[1].s)], docketedAt: null, docketedBy: null }] });
+    await run(`UPDATE intellidoc.spoils_run SET docketed_at = '2026-07-02 09:30:00', docketed_by = N'sam' WHERE spoils_run_id = ${runId}`);
+    expect((await store.spoils([code])).batches[0]!.runs[0]).toMatchObject({ docketedAt: '2026-07-02T10:30:00', docketedBy: 'sam' });   // UK time
+    await run(`DELETE FROM intellidoc.spoils_run_mailpiece; DELETE FROM intellidoc.spoils_run; DELETE FROM intellidoc.mrdf_output_record; DELETE FROM intellidoc.mrdf_file`);
+  });
 });

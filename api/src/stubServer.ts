@@ -165,6 +165,9 @@ const dk = (batchCode: number, over: Partial<MemoryDocketStore['batches'][number
 dockets.batches = [dk(7250), dk(7251, { status: 'Printed', customer: 'Odevo' }), dk(7252, { status: 'Docketed', docketedAt: '2026-12-03T15:40:00' }), dk(7253, { jobStatus: 'Awaiting PDF' }), dk(7254, { mailingDate: '2026-12-07', service: 'Royal Mail 1st Class (Large Letter)' })];
 const composer = new MemoryJobComposer();
 composer.result = [{ batchCode: 7031, files: ['7031_1.pdf'], mrdfFile: null, skipped: null }, { batchCode: 7032, files: ['7032_1.pdf'], mrdfFile: null, skipped: null }];
+dockets.spoilsInfo.set(7250, { running: false, output: { good: 118, bad: 2 }, spoilt: 2, runs: [{ runNumber: 1, mailpieces: 2, sequences: [14, 87], docketedAt: null, docketedBy: null }] });
+dockets.spoilsInfo.set(7251, { running: true, output: null, spoilt: null, runs: [] });
+docketMaker.spoilsOutcome.set(7250, { problem: null, docketed: [{ runNumber: 1, mailpieces: 2 }], postingDate: '2026-12-04', withBatch: true, dataFiles: { files: [], problems: [] } });
 const app = await buildApp({ auth: authFromEnv({ AUTH_MODE: 'off' }), settings: store, hpod: new HpodSessions(store, { fetch: fakeHpodFetch() }), customers, costing, postal, reference: new MemoryReferenceStore(), reprice, recipients, batches, dockets, docketMaker, audit, reports, jobs: { store: jobs, composer }, activity: { store: activityStore, inbox }, webDir: fileURLToPath(new URL('../../web/dist', import.meta.url)) });
 await app.listen({ port: Number(process.env['API_PORT'] ?? 3001), host: '127.0.0.1' });
 console.log('Stub API (no database) on http://127.0.0.1:3001');

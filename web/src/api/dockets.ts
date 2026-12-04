@@ -25,3 +25,16 @@ export interface DocketFileInfo {
 /** Makes the postal dockets for a posting date (YYYY-MM-DD, UK day) from the batches docketed that day; `email` also sends them. */
 export const makeDockets = (date: string, email: boolean) => api<MakeDocketsOutcome>('/api/dockets/make', { method: 'POST', body: { date, email } });
 export const listDocketFiles = (date: string) => api<{ files: DocketFileInfo[] }>(`/api/dockets/files?date=${encodeURIComponent(date)}`);
+
+export interface SpoilsRunView { runNumber: number; mailpieces: number; sequences: number[]; docketedAt: string | null; docketedBy: string | null }
+/** What the inserter has said about a batch (Lock, Output and Select files), and its spoils runs. */
+export interface SpoilsInfo {
+  batchCode: number; customer: string; job: string; status: string; mailpieces: number; running: boolean;
+  output: { good: number; bad: number } | null; spoilt: number | null; runs: SpoilsRunView[];
+}
+export interface SpoilsLookup { batches: SpoilsInfo[]; unknown: number[] }
+export interface SpoilsDocketResult { batchCode: number; problem: string | null; docketed: { runNumber: number; mailpieces: number }[]; postingDate: string | null; withBatch: boolean; dataFiles: DataFilesOutcome }
+
+export const lookupSpoils = (codes: number[]) => api<SpoilsLookup>(`/api/dockets/spoils?codes=${codes.join(',')}`);
+/** The reprints of these batches were scanned: dockets their spoils runs (they go on the docket of today). */
+export const docketSpoils = (codes: number[]) => api<{ results: SpoilsDocketResult[] }>('/api/dockets/spoils/docket', { method: 'POST', body: { codes } });

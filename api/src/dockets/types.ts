@@ -34,11 +34,40 @@ export interface DocketOutcome {
   dataFiles?: DataFilesOutcome;
 }
 
+/** One spoils run of a batch, for the spoils panel. */
+export interface SpoilsRunView { runNumber: number; mailpieces: number; sequences: number[]; /** ISO, UK time, no zone; null until the reprints are scanned. */ docketedAt: string | null; docketedBy: string | null }
+/** What the inserter has said about a batch, and its spoils runs. */
+export interface SpoilsInfo {
+  batchCode: number; customer: string; job: string; status: string; mailpieces: number;
+  /** The inserter is running the batch now (a Lock file is there). */
+  running: boolean;
+  /** Output file read: how many mailpieces it lists as Good and as Bad; null while no Output file has been read. */
+  output: { good: number; bad: number } | null;
+  /** Select file read: how many spoilt mailpieces it lists; null while none has been read. */
+  spoilt: number | null;
+  runs: SpoilsRunView[];
+}
+export interface SpoilsLookup { batches: SpoilsInfo[]; unknown: number[] }
+/** What scanning the reprints of one batch did. */
+export interface SpoilsDocketResult {
+  batchCode: number;
+  /** Why nothing was done (words for the operator); null when the runs were docketed. */
+  problem: string | null;
+  docketed: { runNumber: number; mailpieces: number }[];
+  /** The UK day the reprints are on the docket of, YYYY-MM-DD. */
+  postingDate: string | null;
+  /** The batch itself is docketed that day, so its docket covers the whole batch. */
+  withBatch: boolean;
+  dataFiles: DataFilesOutcome;
+}
+
 export interface DocketStore {
   /** The batches with these codes, in the order asked, and the codes that match no batch. */
   lookup(codes: number[]): Promise<DocketLookup>;
   /** Marks each batch that can be docketed as Docketed (a Docketed event by `by`) and says what happened to every code. */
   confirm(codes: number[], by: string): Promise<DocketOutcome>;
+  /** The inserter status and spoils runs of the batches with these codes. */
+  spoils(codes: number[]): Promise<SpoilsLookup>;
 }
 
 /** What happened to the e-mail of one provider and service. */
@@ -74,4 +103,9 @@ export interface DocketMaker {
    * problem the user can fix: those come back in `problems`.
    */
   dataFiles(codes: number[], by: string): Promise<DataFilesOutcome>;
+  /**
+   * The reprints of a batch have been scanned: docket its spoils runs not docketed yet, and make the data files of the days they land on. Never throws for something the operator can fix
+   * (those come back in `problem`).
+   */
+  docketSpoils(batchCode: number, by: string): Promise<SpoilsDocketResult>;
 }

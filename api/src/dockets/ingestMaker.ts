@@ -1,11 +1,12 @@
 import type sql from 'mssql';
 import { connectPool } from '../../../ingest/src/mssql/connect.js';
 import { LogMailer, smtpFromEnv, SmtpMailer, type Mailer } from '../../../ingest/src/mail.js';
-import { makeDataFilesForCodes, makeDataFilesForDay } from '../../../ingest/src/dockets/datafile.js';
+import { makeDataFilesForCodes, makeDataFilesForDay, makeDataFilesForSpoilsRuns } from '../../../ingest/src/dockets/datafile.js';
 import { listDocketFiles } from '../../../ingest/src/dockets/files.js';
 import { makeDockets } from '../../../ingest/src/dockets/make.js';
+import { docketSpoilsRuns } from '../../../ingest/src/spoils/docket.js';
 import { loadDocketSettings, type DocketSettings } from '../../../ingest/src/dockets/settings.js';
-import type { DataFilesOutcome, DocketFileInfo, DocketMaker, MakeDocketsOutcome } from './types.js';
+import type { DataFilesOutcome, DocketFileInfo, DocketMaker, MakeDocketsOutcome, SpoilsDocketResult } from './types.js';
 
 const foldersOf = (s: DocketSettings) => ({ signedFor: s.signedForFolder, tracked: s.trackedFolder, recorded: s.recordedFolder });
 
@@ -35,6 +36,16 @@ export class IngestDocketMaker implements DocketMaker {
   async dataFiles(codes: number[], by: string): Promise<DataFilesOutcome> {
     const pool = await this.db();
     return makeDataFilesForCodes(pool, codes, { folders: foldersOf(await loadDocketSettings(pool)), by });
+  }
+  async docketSpoils(batchCode: number, by: string): Promise<SpoilsDocketResult> {
+    const pool = await this.db();
+    const none = { batchCode, docketed: [], postingDate: null, withBatch: false, dataFiles: { files: [], problems: [] } };
+    const r = await docketSpoilsRuns(pool, { batchCode, by });
+    if (r.problem || !r.docketed) return { ...none, problem: r.problem ?? 'Nothing was docketed.' };
+    // the runs are docketed whatever happens to their data files; a problem with those is reported, not thrown
+    const dataFiles = await makeDataFilesForSpoilsRuns(pool, r.docketed.map((d) => d.spoilsRunId), { folders: foldersOf(await loadDocketSettings(pool)), by })
+      .catch((e: Error): DataFilesOutcome => ({ files: [], problems: [`The data files could not be made: ${e.message}`] }));
+    return { batchCode, problem: null, docketed: r.docketed.map(({ runNumber, mailpieces }) => ({ runNumber, mailpieces })), postingDate: r.postingDate ?? null, withBatch: r.withBatch ?? false, dataFiles };
   }
   async files(postingDate: string): Promise<DocketFileInfo[]> {
     return (await listDocketFiles(await this.db(), postingDate)).map(({ postingDate: _d, ...f }) => f);

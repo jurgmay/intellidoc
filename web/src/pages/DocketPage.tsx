@@ -4,6 +4,7 @@ import { IconAlertCircle, IconCheck, IconTrash } from '@tabler/icons-react';
 import { confirmDocketed, lookupBatches, type DocketBatch, type DocketOutcome } from '../api/dockets';
 import { ukDate } from '../dates';
 import { MakeDocketsPanel } from './MakeDocketsPanel';
+import { SpoilsPanel } from './SpoilsPanel';
 
 /** What each kind of data file is called on the screen. */
 const DATA_LABEL = { SignedForData: 'Signed for', TrackedData: 'Tracked', RecordedData: 'Recorded' } as const;
@@ -90,6 +91,7 @@ export function DocketPage() {
           </Table>
         )}
       </Paper>
+      <SpoilsPanel />
       <MakeDocketsPanel />
     </Stack>
   );
