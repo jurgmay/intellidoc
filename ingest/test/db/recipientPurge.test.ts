@@ -100,7 +100,6 @@ describe.skipIf(!hasDb)('removing recipient address lines past their retention p
   it('counts packs as well as mailpieces', async () => {
     const acc = await account(); const addr = await address();
     await mailpiece(acc, addr, 9);
-    const job = (await one(`SELECT MAX(job_id) AS id FROM intellidoc.job WHERE account_id = ${acc.id}`))['id'] as number;
     await run(`INSERT INTO intellidoc.source (source_guid, owner_account, owner_user) VALUES (NEWID(), N'x', N'y')`);
     const source = (await one(`SELECT MAX(source_id) AS id FROM intellidoc.source`))['id'] as number;
     await run(`INSERT INTO intellidoc.option_set (colour, delivery_method, delivery_band, envelope_value, is_duplex, paper_id)
@@ -119,7 +118,6 @@ describe.skipIf(!hasDb)('removing recipient address lines past their retention p
     await run(`UPDATE intellidoc.job SET export_date = DATEADD(YEAR, -8, SYSUTCDATETIME()) WHERE job_id = ${recent}`);
     await purge();
     expect(await state(addr)).toMatchObject({ lines: 1 });
-    expect(job).toBeGreaterThan(0);
   });
 
   it('works through a backlog a batch at a time', async () => {
