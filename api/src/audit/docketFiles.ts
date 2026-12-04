@@ -8,7 +8,7 @@ export const MAX_DOCKET_ATTACHMENT = 20 * 1024 * 1024;
 
 /** The Settings key of the folder each kind of docket file is saved in. */
 export const FOLDER_SETTING: Record<string, string> = {
-  MailingSummary: 'docketsFolder', InternationalDocket: 'docketsFolder', SignedForData: 'docketsSignedForFolder', TrackedData: 'docketsTrackedFolder', RecordedData: 'docketsRecordedFolder',
+  InternationalDocket: 'docketsFolder', SignedForData: 'docketsSignedForFolder', TrackedData: 'docketsTrackedFolder', RecordedData: 'docketsRecordedFolder',
 };
 
 /**

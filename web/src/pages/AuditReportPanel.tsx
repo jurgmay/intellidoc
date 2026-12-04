@@ -113,7 +113,7 @@ export function AuditReportPanel({ header }: { header: React.ReactNode }) {
                 <Group>
                   <Button leftSection={<IconFileTypePdf size={16} />} onClick={make} loading={making} disabled={ticked.length === 0}>Create report ({ticked.length} {ticked.length === 1 ? 'mailpiece' : 'mailpieces'})</Button>
                   <Checkbox label="Include an image of the first page of each letter" checked={images} onChange={(e) => setImages(e.currentTarget.checked)} />
-                  <Checkbox label="Attach the postal docket" description="The mailing summary, international docket and data file for the day each batch was posted, attached to the PDF. The mailing summary lists every batch posted with that provider and service that day, so leave this off when the report goes to someone who should not see other customers' batches." checked={dockets} onChange={(e) => setDockets(e.currentTarget.checked)} />
+                  <Checkbox label="Attach the postal docket" description="The docket files of each mailpiece's own batch (its data file and, for an international batch, its international docket), attached to the PDF. The mailing summary is never included, since it lists other customers' batches." checked={dockets} onChange={(e) => setDockets(e.currentTarget.checked)} />
                 </Group>
                 {made && <Anchor href={made.url} target="_blank" rel="noreferrer">Open the report ({made.count} {made.count === 1 ? 'mailpiece' : 'mailpieces'})</Anchor>}
               </Group>

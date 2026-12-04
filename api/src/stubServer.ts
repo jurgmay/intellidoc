@@ -108,7 +108,7 @@ audit.rows = recipients.recipients.map((r) => ({
   service: { provider: 'Royal Mail', name: '2nd Class', format: 'Letter', tracked: false }, envelope: 'C5', weightG: 22, pageCount: r.packs.reduce((n, k) => n + k.pageCount, 0), sheetCount: 2,
   submittedBy: { path: r.accountPath, code: r.accountCode }, brand: r.brand,
   packs: r.packs.map((k) => ({ ...k, receivedAt: `${r.releaseDate.slice(0, 10)}T09:30:00Z`, ownerAccount: r.accountCode, ownerUser: 'uploader@example.com' })),
-  docket: r.batchCode === null ? null : { postingDate: r.releaseDate.slice(0, 10), files: [{ kind: 'MailingSummary', fileName: `IntelliDoc Summary - Royal Mail - 2nd Class (${r.releaseDate.slice(8, 10)}-${r.releaseDate.slice(5, 7)}-${r.releaseDate.slice(0, 4)}).xlsx`, madeAt: `${r.releaseDate.slice(0, 10)}T17:00:00Z` }] },
+  docket: r.batchCode === null ? null : { postingDate: r.releaseDate.slice(0, 10), files: [{ kind: 'SignedForData', fileName: `${r.batchCode} - ${r.accountName || 'Customer'}.csv`, madeAt: `${r.releaseDate.slice(0, 10)}T17:00:00Z` }] },
 }));
 batches.batches = [batch(7250, {}), batch(7251, { createdAt: '2026-11-19T10:02:00', status: 'Created', department: 'Hand enclosing' }), batch(7252, { createdAt: '2026-11-20T08:20:00', status: 'Docketed' })];
 const reports = new MemoryReportStore();

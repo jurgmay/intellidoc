@@ -17,14 +17,14 @@ import { MemoryReportStore } from '../src/reports/memoryStore.js';
 import { MemoryRepriceStore } from '../src/reprice/memoryStore.js';
 import { MemorySettingsStore } from '../src/settings/store.js';
 
-const SUMMARY = 'IntelliDoc Summary - Royal Mail - Tracked 48 (10-01-2026).xlsx';
+const INTL = 'IntelliDoc International Docket - J1 - Parent - 7001 (10-01-2026).xlsx';
 const mp = (mailpieceId: number, over: Partial<MemoryAudit> = {}): MemoryAudit => ({
   mailpieceId, ancestors: [1], addressLines: ['Mrs Anne Patel', '12 Mill Lane', 'Leeds'], postcode: 'LS1 4AB', isCancelled: false, producedAt: `2026-01-1${mailpieceId}T09:15:30Z`,
   job: { jobId: 9, name: 'job-9', xmlFile: 'job-9.xml', pdfFile: 'job-9.pdf', receivedAt: '2026-01-10T09:00:00Z', pdfReceivedAt: '2026-01-10T09:01:00Z' },
   batch: { batchCode: 7001, status: 'Docketed', createdAt: '2026-01-10T09:20:00Z', department: 'Machine enclosing', sequenceNumber: mailpieceId, files: [],
     events: [{ type: 'Created', at: '2026-01-10T09:20:00Z', by: null, note: null }, { type: 'Docketed', at: '2026-01-10T15:30:00Z', by: 'ops', note: null }] },
   service: { provider: 'Royal Mail', name: 'Tracked 48', format: 'Letter', tracked: true }, envelope: 'C5', weightG: 24, pageCount: 3, sheetCount: 2, submittedBy: { path: 'Parent', code: 'PAR' }, brand: null,
-  packs: [], docket: { postingDate: '2026-01-10', files: [{ kind: 'MailingSummary', fileName: SUMMARY, madeAt: '2026-01-10T17:00:00Z' }, { kind: 'SignedForData', fileName: '7001 - Parent.csv', madeAt: '2026-01-10T15:31:00Z' }] },
+  packs: [], docket: { postingDate: '2026-01-10', files: [{ kind: 'InternationalDocket', fileName: INTL, madeAt: '2026-01-10T17:00:00Z' }, { kind: 'SignedForData', fileName: '7001 - Parent.csv', madeAt: '2026-01-10T15:31:00Z' }] },
   ...over,
 });
 
@@ -34,7 +34,7 @@ beforeEach(async () => {
   for (const d of ['dockets', 'signed', 'tracked', 'recorded']) await mkdir(join(root, d));
   settings = new MemorySettingsStore();
   Object.assign(settings.values, { docketsFolder: join(root, 'dockets'), docketsSignedForFolder: join(root, 'signed'), docketsTrackedFolder: join(root, 'tracked'), docketsRecordedFolder: join(root, 'recorded') });
-  await writeFile(join(root, 'dockets', SUMMARY), 'xlsx bytes');
+  await writeFile(join(root, 'dockets', INTL), 'xlsx bytes');
   await writeFile(join(root, 'signed', '7001 - Parent.csv'), 'Reference\r\n');
   store = new MemoryAuditStore();
   store.scopeList = [{ id: 1, label: 'Parent', isCustomer: true }];
@@ -60,30 +60,30 @@ describe('reading the docket files back', () => {
   it('reads each kind from the folder of its kind', async () => {
     await writeFile(join(root, 'tracked', 'T.csv'), 'tracked'); await writeFile(join(root, 'recorded', 'R.csv'), 'recorded');
     const text = async (kind: string, name: string) => { const b = await reader().read(kind, name); return b && Buffer.from(b).toString(); };
-    expect(await text('MailingSummary', SUMMARY)).toBe('xlsx bytes');
-    expect(await text('InternationalDocket', SUMMARY)).toBe('xlsx bytes');   // international dockets are in the dockets folder too
+    expect(await text('InternationalDocket', INTL)).toBe('xlsx bytes');   // international dockets are in the dockets folder
+    expect(await text('MailingSummary', INTL)).toBeNull();   // the mailing summary is never read for a report: it lists other customers' batches
     expect(await text('SignedForData', '7001 - Parent.csv')).toBe('Reference\r\n');
     expect(await text('TrackedData', 'T.csv')).toBe('tracked');
     expect(await text('RecordedData', 'R.csv')).toBe('recorded');
     expect(await text('TrackedData', '7001 - Parent.csv')).toBeNull();   // it is in the signed for folder, not this one
   });
   it('gives null for a file that is gone, a folder that is not set, a kind it does not know, or something that is not a file', async () => {
-    expect(await reader().read('MailingSummary', 'gone.xlsx')).toBeNull();
+    expect(await reader().read('InternationalDocket', 'gone.xlsx')).toBeNull();
     settings.values['docketsTrackedFolder'] = '  ';
     expect(await reader().read('TrackedData', 'T.csv')).toBeNull();
-    expect(await reader().read('Other', SUMMARY)).toBeNull();
+    expect(await reader().read('Other', INTL)).toBeNull();
     await mkdir(join(root, 'dockets', 'sub'));
-    expect(await reader().read('MailingSummary', 'sub')).toBeNull();
+    expect(await reader().read('InternationalDocket', 'sub')).toBeNull();
   });
   it('only ever reads a name inside the folder, never a path', async () => {
     await writeFile(join(root, 'secret.txt'), 'secret');
-    for (const bad of ['../secret.txt', '..\\secret.txt', `${root}/secret.txt`, 'sub/../../secret.txt', '..', '.', '']) expect(await reader().read('MailingSummary', bad)).toBeNull();
+    for (const bad of ['../secret.txt', '..\\secret.txt', `${root}/secret.txt`, 'sub/../../secret.txt', '..', '.', '']) expect(await reader().read('InternationalDocket', bad)).toBeNull();
   });
   it('will not attach a file over the size limit', async () => {
     await writeFile(join(root, 'dockets', 'big.xlsx'), Buffer.alloc(MAX_DOCKET_ATTACHMENT + 1));
     await writeFile(join(root, 'dockets', 'edge.xlsx'), Buffer.alloc(MAX_DOCKET_ATTACHMENT));
-    expect(await reader().read('MailingSummary', 'big.xlsx')).toBeNull();
-    expect((await reader().read('MailingSummary', 'edge.xlsx'))!.length).toBe(MAX_DOCKET_ATTACHMENT);
+    expect(await reader().read('InternationalDocket', 'big.xlsx')).toBeNull();
+    expect((await reader().read('InternationalDocket', 'edge.xlsx'))!.length).toBe(MAX_DOCKET_ATTACHMENT);
   });
 });
 
@@ -91,14 +91,14 @@ describe('the docket in the audit report', () => {
   it('attaches the docket files, once each however many mailpieces share them', async () => {
     const r = await post({});
     expect(r.statusCode).toBe(200);
-    expect((await attachments(r.rawPayload)).sort()).toEqual(['7001 - Parent.csv', SUMMARY].sort());
+    expect((await attachments(r.rawPayload)).sort()).toEqual(['7001 - Parent.csv', INTL].sort());
   });
   it('attaches nothing when asked to leave the dockets out, and when the request does not say, attaches them', async () => {
     expect(await attachments((await post({ dockets: false })).rawPayload)).toEqual([]);
     expect((await attachments((await post({})).rawPayload)).length).toBe(2);
   });
   it('still makes the report when a docket file is no longer there, and attaches the rest', async () => {
-    await rm(join(root, 'dockets', SUMMARY));
+    await rm(join(root, 'dockets', INTL));
     const r = await post({});
     expect(r.statusCode).toBe(200);
     expect(await attachments(r.rawPayload)).toEqual(['7001 - Parent.csv']);
