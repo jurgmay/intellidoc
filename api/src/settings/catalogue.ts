@@ -354,8 +354,8 @@ export const SETTINGS: SettingDef[] = [
   {
     key: 'bluecrestNetworkPath', column: 'bluecrest_network_path', group: 'Bluecrest File-Based folders', label: 'Network path', type: 'text',
     description: 'Network path of the Bluecrest file-based system.',
-    usedBy: 'Nothing reads it yet: it is kept here so the watcher and the app can take it from one place.',
-    appliesTo: 'Saved immediately. Nothing changes until a part of the app starts reading it.',
+    usedBy: 'MRDF read-back: put in front of a Lock, Output or Select folder that is not a full path.',
+    appliesTo: 'Saved immediately. The watcher uses it on its next pass (within a minute).',
   },
   {
     key: 'bluecrestInputFolder', column: 'bluecrest_input_folder', group: 'Bluecrest File-Based folders', label: '\'Input\' folder', type: 'text',
@@ -366,20 +366,20 @@ export const SETTINGS: SettingDef[] = [
   {
     key: 'bluecrestOutputFolder', column: 'bluecrest_output_folder', group: 'Bluecrest File-Based folders', label: '\'Output\' folder', type: 'text',
     description: 'The Bluecrest \'Output\' folder.',
-    usedBy: 'Nothing reads it yet: it is kept here so the watcher and the app can take it from one place.',
-    appliesTo: 'Saved immediately. Nothing changes until a part of the app starts reading it.',
+    usedBy: 'MRDF read-back: the watcher reads the inserter\'s Output (.out) files here to see how each batch went.',
+    appliesTo: 'Saved immediately. The watcher uses the new folder on its next pass (within a minute).',
   },
   {
     key: 'bluecrestLockFolder', column: 'bluecrest_lock_folder', group: 'Bluecrest File-Based folders', label: '\'Lock\' folder', type: 'text',
     description: 'The Bluecrest \'Lock\' folder.',
-    usedBy: 'Nothing reads it yet: it is kept here so the watcher and the app can take it from one place.',
-    appliesTo: 'Saved immediately. Nothing changes until a part of the app starts reading it.',
+    usedBy: 'MRDF read-back: the watcher reads the inserter\'s Lock (.ilk) files here to see how each batch went.',
+    appliesTo: 'Saved immediately. The watcher uses the new folder on its next pass (within a minute).',
   },
   {
     key: 'bluecrestSelectFolder', column: 'bluecrest_select_folder', group: 'Bluecrest File-Based folders', label: '\'Select\' folder', type: 'text',
     description: 'The Bluecrest \'Select\' folder.',
-    usedBy: 'Nothing reads it yet: it is kept here so the watcher and the app can take it from one place.',
-    appliesTo: 'Saved immediately. Nothing changes until a part of the app starts reading it.',
+    usedBy: 'MRDF read-back: the watcher reads the inserter\'s Select (.sel) files here to see how each batch went.',
+    appliesTo: 'Saved immediately. The watcher uses the new folder on its next pass (within a minute).',
   },
   {
     key: 'bluecrestArchiveName', column: 'bluecrest_archive_name', group: 'Bluecrest File-Based folders', label: 'Archive name', type: 'text',
