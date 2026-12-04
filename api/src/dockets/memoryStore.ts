@@ -1,0 +1,33 @@
+import { docketVerdict } from './rules.js';
+import type { DocketBatch, DocketLookup, DocketOutcome, DocketStore } from './types.js';
+
+export interface MemoryDocketBatch { batchId: number; batchCode: number; status: string; customer: string; job: string; service: string; mailingDate: string; mailpieces: number; docketedAt: string | null; jobStatus: string; pdfError: string | null }
+
+/** In-memory docketing for the stub server and the tests; the same rules as the SQL. */
+export class MemoryDocketStore implements DocketStore {
+  batches: MemoryDocketBatch[] = [];
+  today = '2026-12-04';
+  /** What confirm recorded: [batch code, who]. */
+  events: [number, string][] = [];
+
+  private view(b: MemoryDocketBatch): DocketBatch {
+    const { jobStatus, pdfError, ...rest } = b;
+    return { ...rest, ...docketVerdict({ status: b.status, jobStatus, pdfError, docketedAt: b.docketedAt, mailingDate: b.mailingDate, today: this.today }) };
+  }
+  async lookup(codes: number[]): Promise<DocketLookup> {
+    const batches: DocketBatch[] = []; const unknown: number[] = [];
+    for (const c of codes) { const b = this.batches.find((x) => x.batchCode === c); if (b) batches.push(this.view(b)); else unknown.push(c); }
+    return { batches, unknown };
+  }
+  async confirm(codes: number[], by: string): Promise<DocketOutcome> {
+    const out: DocketOutcome = { docketed: [], refused: [] };
+    for (const code of codes) {
+      const b = this.batches.find((x) => x.batchCode === code);
+      if (!b) { out.refused.push({ code, reason: 'No batch has this code.' }); continue; }
+      const v = this.view(b);
+      if (!v.canDocket) { out.refused.push({ code, reason: v.reason! }); continue; }
+      b.status = 'Docketed'; b.docketedAt = `${this.today}T12:00:00`; this.events.push([code, by]); out.docketed.push(code);
+    }
+    return out;
+  }
+}

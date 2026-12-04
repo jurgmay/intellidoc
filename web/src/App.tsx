@@ -1,5 +1,5 @@
 import { Anchor, AppShell, Group, Image, NavLink, Text } from '@mantine/core';
-import { IconActivity, IconChartBar, IconFiles, IconPackage, IconPlugConnected, IconSearch, IconSettings, IconUsers } from '@tabler/icons-react';
+import { IconActivity, IconChartBar, IconFiles, IconPackage, IconPlugConnected, IconSearch, IconSettings, IconTruckDelivery, IconUsers } from '@tabler/icons-react';
 import { signOut, useIsAdmin, useMe } from './auth';
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { ActivityPage } from './pages/ActivityPage';
@@ -10,9 +10,10 @@ import { JobsPage } from './pages/JobsPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { RecipientSearchPage } from './pages/RecipientSearchPage';
 import { BatchesPage } from './pages/BatchesPage';
+import { DocketPage } from './pages/DocketPage';
 import { SettingsPage } from './pages/SettingsPage';
 
-const NAV = [{ to: '/activity', label: 'Activity', icon: IconActivity }, { to: '/customers', label: 'Customers', icon: IconUsers }, { to: '/jobs', label: 'Jobs', icon: IconFiles }, { to: '/batches', label: 'Batches', icon: IconPackage }, { to: '/mailpieces', label: 'Mailpieces', icon: IconSearch }, { to: '/reports', label: 'Reports', icon: IconChartBar }, { to: '/hpod', label: 'H-POD', icon: IconPlugConnected }, { to: '/settings', label: 'Settings', icon: IconSettings }];
+const NAV = [{ to: '/activity', label: 'Activity', icon: IconActivity }, { to: '/customers', label: 'Customers', icon: IconUsers }, { to: '/jobs', label: 'Jobs', icon: IconFiles }, { to: '/batches', label: 'Batches', icon: IconPackage }, { to: '/docketing', label: 'Docketing', icon: IconTruckDelivery }, { to: '/mailpieces', label: 'Mailpieces', icon: IconSearch }, { to: '/reports', label: 'Reports', icon: IconChartBar }, { to: '/hpod', label: 'H-POD', icon: IconPlugConnected }, { to: '/settings', label: 'Settings', icon: IconSettings }];
 
 export function App() {
   const { pathname } = useLocation();
@@ -45,6 +46,7 @@ export function App() {
           <Route path="/activity" element={<ActivityPage />} />
           <Route path="/jobs" element={<JobsPage />} />
           <Route path="/batches" element={<BatchesPage />} />
+          <Route path="/docketing" element={<DocketPage />} />
           <Route path="/mailpieces" element={<RecipientSearchPage />} />
           <Route path="/search" element={<Navigate to="/mailpieces" replace />} />
           <Route path="/reports" element={<ReportsPage />} />
