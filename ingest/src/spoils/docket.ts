@@ -16,7 +16,7 @@ export interface SpoilsDocketResult {
 export async function spoilsRunsOf(pool: sql.ConnectionPool, batchId: number): Promise<SpoilsRunToDocket[]> {
   const rs = await pool.request().input('b', sql.BigInt, batchId).query<{ id: number; run: number; docketed_at: Date | null; docketed_by: string | null; seqs: string | null }>(`
     SELECT sr.spoils_run_id AS id, sr.run_number AS run, sr.docketed_at, sr.docketed_by,
-           (SELECT STRING_AGG(CAST(r.sequence_number AS NVARCHAR(10)), N',') WITHIN GROUP (ORDER BY r.sequence_number) FROM intellidoc.spoils_run_mailpiece AS r WHERE r.spoils_run_id = sr.spoils_run_id) AS seqs
+           STUFF((SELECT N',' + CAST(r.sequence_number AS NVARCHAR(10)) FROM intellidoc.spoils_run_mailpiece AS r WHERE r.spoils_run_id = sr.spoils_run_id ORDER BY r.sequence_number FOR XML PATH(N'')), 1, 1, N'') AS seqs
     FROM intellidoc.spoils_run AS sr WHERE sr.batch_id = @b ORDER BY sr.run_number`);
   return rs.recordset.map((r) => {
     const sequences = (r.seqs ?? '').split(',').filter(Boolean).map(Number);

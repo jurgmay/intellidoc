@@ -68,7 +68,7 @@ export class MssqlDocketStore implements DocketStore {
     const runs = (await this.pool.request().query(`
       SELECT b.batch_code, sr.run_number, sr.spoils_run_id, sr.docketed_by,
              CONVERT(NVARCHAR(19), CAST(sr.docketed_at AT TIME ZONE N'UTC' AT TIME ZONE N'GMT Standard Time' AS DATETIME2(0)), 126) AS docketed_at,
-             (SELECT STRING_AGG(CAST(r.sequence_number AS NVARCHAR(10)), N',') WITHIN GROUP (ORDER BY r.sequence_number) FROM intellidoc.spoils_run_mailpiece r WHERE r.spoils_run_id = sr.spoils_run_id) AS seqs
+             STUFF((SELECT N',' + CAST(r.sequence_number AS NVARCHAR(10)) FROM intellidoc.spoils_run_mailpiece AS r WHERE r.spoils_run_id = sr.spoils_run_id ORDER BY r.sequence_number FOR XML PATH(N'')), 1, 1, N'') AS seqs
       FROM intellidoc.spoils_run sr JOIN intellidoc.batch b ON b.batch_id = sr.batch_id WHERE b.batch_code IN (${list}) ORDER BY b.batch_code, sr.run_number`)).recordset as R[];
     const found = new Map<number, SpoilsInfo>(rows.map((r) => {
       const records = r['output_records'] === null ? null : Number(r['output_records']);
