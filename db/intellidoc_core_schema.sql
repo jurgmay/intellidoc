@@ -1390,7 +1390,7 @@ ALTER TABLE intellidoc.costing_model_rate ADD CONSTRAINT pk_costing_model_rate P
 ALTER TABLE intellidoc.costing_model_rate ADD CONSTRAINT fk_cmr_charge FOREIGN KEY (charge_code) REFERENCES intellidoc.charge (charge_code);
 ALTER TABLE intellidoc.mailpiece_price_line ADD CONSTRAINT fk_mpl_charge FOREIGN KEY (charge_code) REFERENCES intellidoc.charge (charge_code);
 GO
--- (A foreign key's first column is already the leading column of costing_model_rate's primary key; price lines get an index of their own, as migration 0003 does for the others.)
+-- (Price lines get an index of their own here, as migration 0003 does for the others; costing_model_rate gets one in 0010, because charge_code is the second column of its primary key.)
 CREATE INDEX ix_mailpiece_price_line_charge ON intellidoc.mailpiece_price_line (charge_code);
 GO
 
@@ -1496,4 +1496,10 @@ BEGIN
     FETCH NEXT FROM c INTO @n;
 END;
 CLOSE c; DEALLOCATE c;
+GO
+
+/* ===========================================================================
+   22. CHARGE FOREIGN KEY INDEX (migration 0010)
+   =========================================================================== */
+CREATE INDEX ix_costing_model_rate_charge ON intellidoc.costing_model_rate (charge_code);
 GO
