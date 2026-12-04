@@ -1823,3 +1823,25 @@ ALTER TABLE intellidoc.spoils_run ADD docketed_by NVARCHAR(100) NULL;
 GO
 CREATE INDEX ix_spoils_run_docketed ON intellidoc.spoils_run (docketed_at) WHERE docketed_at IS NOT NULL;
 GO
+
+/* ===========================================================================
+   31. DOCUWARE ARCHIVE SETTINGS (migration 0019)
+   =========================================================================== */
+ALTER TABLE intellidoc.settings ADD docuware_enabled BIT NOT NULL CONSTRAINT df_settings_dw_enabled DEFAULT (0);
+ALTER TABLE intellidoc.settings ADD docuware_url NVARCHAR(500) NOT NULL CONSTRAINT df_settings_dw_url DEFAULT (N'');
+ALTER TABLE intellidoc.settings ADD docuware_cabinet_id NVARCHAR(500) NOT NULL CONSTRAINT df_settings_dw_cabinet DEFAULT (N'');
+ALTER TABLE intellidoc.settings ADD docuware_field_customer NVARCHAR(500) NOT NULL CONSTRAINT df_settings_dw_f_customer DEFAULT (N'');
+ALTER TABLE intellidoc.settings ADD docuware_field_customer_tag NVARCHAR(500) NOT NULL CONSTRAINT df_settings_dw_f_customertag DEFAULT (N'');
+ALTER TABLE intellidoc.settings ADD docuware_field_provider_tag NVARCHAR(500) NOT NULL CONSTRAINT df_settings_dw_f_providertag DEFAULT (N'');
+ALTER TABLE intellidoc.settings ADD docuware_field_directory_tag NVARCHAR(500) NOT NULL CONSTRAINT df_settings_dw_f_directorytag DEFAULT (N'');
+ALTER TABLE intellidoc.settings ADD docuware_field_batch_code NVARCHAR(500) NOT NULL CONSTRAINT df_settings_dw_f_batchcode DEFAULT (N'');
+ALTER TABLE intellidoc.settings ADD docuware_field_sequence_number NVARCHAR(500) NOT NULL CONSTRAINT df_settings_dw_f_sequencenumber DEFAULT (N'');
+ALTER TABLE intellidoc.settings ADD docuware_field_reference NVARCHAR(500) NOT NULL CONSTRAINT df_settings_dw_f_reference DEFAULT (N'');
+ALTER TABLE intellidoc.settings ADD docuware_field_job NVARCHAR(500) NOT NULL CONSTRAINT df_settings_dw_f_job DEFAULT (N'');
+ALTER TABLE intellidoc.settings ADD docuware_field_mailing_date NVARCHAR(500) NOT NULL CONSTRAINT df_settings_dw_f_mailingdate DEFAULT (N'');
+ALTER TABLE intellidoc.settings ADD docuware_field_recipient_name NVARCHAR(500) NOT NULL CONSTRAINT df_settings_dw_f_recipientname DEFAULT (N'');
+ALTER TABLE intellidoc.settings ADD docuware_field_address_line1 NVARCHAR(500) NOT NULL CONSTRAINT df_settings_dw_f_addressline1 DEFAULT (N'');
+ALTER TABLE intellidoc.settings ADD docuware_field_postcode NVARCHAR(500) NOT NULL CONSTRAINT df_settings_dw_f_postcode DEFAULT (N'');
+ALTER TABLE intellidoc.settings ADD docuware_field_country NVARCHAR(500) NOT NULL CONSTRAINT df_settings_dw_f_country DEFAULT (N'');
+ALTER TABLE intellidoc.settings ADD docuware_field_passthrough NVARCHAR(500) NOT NULL CONSTRAINT df_settings_dw_f_passthrough DEFAULT (N'');
+GO

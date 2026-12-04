@@ -17,8 +17,19 @@ Archiving is done in DocuWare, not by IntelliDoc, so IntelliDoc only has to hand
 
 `npm run archive:cut -- <batchCode> <printDir> <outDir>` (or `archive:cut:env`) cuts a whole batch into a folder with an `index.json` of the fields, to check by eye before DocuWare is connected. The print files must still be in `printDir`.
 
+## The DocuWare connection (built, not yet run against the live cabinet)
+
+`ingest/src/archive/docuware.ts` is a client for the DocuWare Platform REST API (DocuWare Cloud): it finds the organisation's identity service, signs a service user in with the password grant, reads the cabinet's index fields and stores a PDF with its index values in one multipart request. It signs in again once if DocuWare answers 401, and gives clear errors (`DocuwareError`: config, network, auth, cabinet, upload). It was written from DocuWare's published documentation and tested against a fake DocuWare only, so the first run against the real cabinet is the real test.
+
+**Settings** (Settings page, *DocuWare archive*; migration 0019): *Archive in DocuWare* (off to start with), the organisation address (`https://yourcompany.docuware.cloud`), the file cabinet ID, and the name of the index field for each piece of information: customer, customer tag, provider tag, directory tag, batch code, sequence number, reference, job, mailing date, recipient name, first address line, postcode, country and passthrough values. A field whose name is empty is not sent, and neither is an empty value.
+
+**The sign-in is not a setting.** The service user's name and password are read from the watcher's environment (`DOCUWARE_USERNAME`, `DOCUWARE_PASSWORD`), like the SMTP password, because the watcher cannot read the encrypted settings. Give the service user the right to store documents in the cabinet and nothing more.
+
+**How values are typed**: the cabinet's own field types decide. Batch code and sequence number go in a numeric field as numbers and in a text field as text; the mailing date goes in a date field as a date and in a text field as `YYYY-MM-DD`; everything else is text. The passthrough values go in one text field, one `key=value` pair to a line (values of several packs in the envelope are already joined with `; `). Nothing is shortened: a value longer than its field is refused by DocuWare and shows as an error.
+
+**Checking it**: `npm run archive:docuware-test` (or `:env` to read `.env`; needs `INTELLIDOC_DB`, `DOCUWARE_USERNAME`, `DOCUWARE_PASSWORD`) signs in, lists the cabinet's index fields and marks any field name set in Settings that the cabinet does not have. Add `-- <batchCode> <printDir> --limit 3` to see what would be sent for the first mailpieces of a batch (nothing is sent), and add `--upload` to really store them. A test document stored this way has to be deleted in DocuWare by hand.
+
 ## Still to do
 
-* The DocuWare connection (settings, a service user, a test button) and the mapping of the fields above to the cabinet's index fields.
-* The upload: a queue run by the watcher after a batch is Docketed, with retries, and a `mailpiece_archive` table recording each upload (DocuWare document, when, attempts, last error) so a retry never uploads a letter twice.
+* The upload: a queue run by the watcher after a batch is Docketed, with retries, and a `mailpiece_archive` table recording each upload (DocuWare document, when, attempts, last error) so a retry never uploads a letter twice. A reply lost after DocuWare stored a file is the one case that can double-store, so the queue records the attempt before it sends.
 * Showing whether a batch is archived on the Batches page.
