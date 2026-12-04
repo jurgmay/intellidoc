@@ -14,7 +14,7 @@ import type { CustomerStore } from './customers/types.js';
 import { ConflictError, NotFoundError, ValidationError } from './errors.js';
 import { authRoutes, type AuthDeps } from './auth/routes.js';
 import { auditRoutes } from './audit/routes.js';
-import type { AuditStore, PageRenderer } from './audit/types.js';
+import type { AuditStore, DocketFileReader, PageRenderer } from './audit/types.js';
 import { batchRoutes } from './batches/routes.js';
 import { docketRoutes } from './dockets/routes.js';
 import type { DocketMaker, DocketStore } from './dockets/types.js';
@@ -35,7 +35,7 @@ import { hpodErrorStatus, hpodRoutes } from './hpod/routes.js';
 import type { HpodService } from './hpod/service.js';
 import { HpodError } from '../../ingest/src/hpod/client.js';
 
-export interface AppDeps { /** Sign-in. Without it every request is allowed and acts as 'system' (tests and the stub server only; server.ts always sets it). */ auth?: AuthDeps; activity?: Omit<ActivityDeps, 'jobs' | 'settings'>; settings: SettingsStore; customers: CustomerStore; costing: CostingStore; postal: PostalStore; reference: ReferenceStore; reprice: RepriceStore; recipients: RecipientStore; /** The Batches page. Optional so a test can leave it out. */ batches?: BatchStore; dockets?: DocketStore; /** Makes the postal dockets (mailing summaries, international dockets); with `dockets`. */ docketMaker?: DocketMaker; /** The mailpiece audit report. Optional so a test can leave it out. */ audit?: AuditStore; pageRenderer?: PageRenderer; reports: ReportStore; /** Jobs and making their print files. Optional so a server without print folders can still start. */ jobs?: JobDeps; /** The H-POD module (sign-in session, submissions, tracking, every API call). Optional so a test can leave it out. */ hpod?: HpodService; /** The checks behind the test buttons on Settings > Connectivity (sending an e-mail, signing in to H-POD); tests pass fakes. */ connectivity?: Connectivity; /** Draws the marks preview (needs Ghostscript); tests pass a fake. */ marksPreview?: MarksPreviewer; /** Folder with the built web app, served at / when it exists. */ webDir?: string }
+export interface AppDeps { /** Sign-in. Without it every request is allowed and acts as 'system' (tests and the stub server only; server.ts always sets it). */ auth?: AuthDeps; activity?: Omit<ActivityDeps, 'jobs' | 'settings'>; settings: SettingsStore; customers: CustomerStore; costing: CostingStore; postal: PostalStore; reference: ReferenceStore; reprice: RepriceStore; recipients: RecipientStore; /** The Batches page. Optional so a test can leave it out. */ batches?: BatchStore; dockets?: DocketStore; /** Makes the postal dockets (mailing summaries, international dockets); with `dockets`. */ docketMaker?: DocketMaker; /** The mailpiece audit report. Optional so a test can leave it out. */ audit?: AuditStore; pageRenderer?: PageRenderer; /** Reads the docket files back so the audit report can attach them. Without it the report names the dockets but attaches nothing. */ docketFileReader?: DocketFileReader; reports: ReportStore; /** Jobs and making their print files. Optional so a server without print folders can still start. */ jobs?: JobDeps; /** The H-POD module (sign-in session, submissions, tracking, every API call). Optional so a test can leave it out. */ hpod?: HpodService; /** The checks behind the test buttons on Settings > Connectivity (sending an e-mail, signing in to H-POD); tests pass fakes. */ connectivity?: Connectivity; /** Draws the marks preview (needs Ghostscript); tests pass a fake. */ marksPreview?: MarksPreviewer; /** Folder with the built web app, served at / when it exists. */ webDir?: string }
 
 export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({ logger: false });
@@ -50,7 +50,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   recipientRoutes(app, deps.recipients);
   if (deps.batches) batchRoutes(app, deps.batches);
   if (deps.dockets) docketRoutes(app, deps.dockets, deps.docketMaker);
-  if (deps.audit) auditRoutes(app, deps.audit, deps.pageRenderer);
+  if (deps.audit) auditRoutes(app, deps.audit, deps.pageRenderer, undefined, deps.docketFileReader);
   reportRoutes(app, deps.reports);
   if (deps.hpod) hpodRoutes(app, deps.hpod);
   if (deps.jobs) jobRoutes(app, deps.jobs);

@@ -11,6 +11,14 @@ export function ukStamp(iso: string): string {
   return `${p('day')}/${p('month')}/${p('year')} ${p('hour')}:${p('minute')}:${p('second')} ${p('timeZoneName')}`;
 }
 
+/** What the report did with a docket file: put it in the PDF as an attachment, or could not (the file is gone, or the report is already too big). */
+export type DocketStatus = 'attached' | 'missing' | 'skipped';
+/** The docket files the report carries, by `docketKey`. Null when the report was asked to leave the dockets out. */
+export interface DocketAttachments { status: Map<string, DocketStatus>; files: { name: string; bytes: Uint8Array; kind: string }[] }
+export const docketKey = (kind: string, fileName: string): string => `${kind}/${fileName}`;
+export const DOCKET_KIND_LABEL: Record<string, string> = { MailingSummary: 'Mailing summary', InternationalDocket: 'International docket', SignedForData: 'Signed for data', TrackedData: 'Tracked data', RecordedData: 'Recorded data' };
+const ukDay = (iso: string): string => iso.split('-').reverse().join('/');
+
 export type Thumb = { kind: 'image'; jpeg: Uint8Array } | { kind: 'missing' } | { kind: 'off' };
 
 /** Cuts text to a width, adding "..." when it does not fit. */
@@ -25,7 +33,7 @@ function fit(s: string, font: PDFFont, size: number, width: number): string {
  * The mailpiece audit report: a summary page, then one page for each mailpiece with the first page of the letter (when the PDF is still kept),
  * the address, who submitted it, the packs inside it and the times recorded as it was produced and sent. It holds no prices or costs.
  */
-export async function auditPdf(o: { scopeLabel: string; criteria: string; rows: AuditMailpiece[]; thumbs: Map<number, Thumb>; generated: Date; requested: number }): Promise<Uint8Array> {
+export async function auditPdf(o: { scopeLabel: string; criteria: string; rows: AuditMailpiece[]; thumbs: Map<number, Thumb>; generated: Date; requested: number; dockets?: DocketAttachments | null }): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   doc.setTitle(`Mailpiece audit report - ${o.scopeLabel}`);
   doc.setProducer('IntelliDoc');
@@ -61,6 +69,10 @@ export async function auditPdf(o: { scopeLabel: string; criteria: string; rows: 
   y -= 10;
   text('About this report', M, y, 11, bold); y -= 16;
   para('Everything here is what IntelliDoc recorded about each mailpiece: when it was received, produced, printed, enclosed and docketed (posted), the letters inside it and who submitted them. All times are UK time (GMT or BST). "Docketed" is the time production recorded the batch as handed to the carrier. For tracked or signed-for services, delivery evidence is held by the carrier, not by IntelliDoc. The page images are taken from the customer\'s PDF while it is still kept (90 days).', 8.5, font, MUTED);
+  if (o.dockets && o.dockets.files.length) {
+    y -= 4;
+    para(`The postal docket files for the days the batches were posted are attached to this PDF (${o.dockets.files.length} file${o.dockets.files.length === 1 ? '' : 's'}; open the attachments pane of your PDF reader). The mailing summary lists every batch posted with that provider and service on the day, so share this report only with someone who may see that.`, 8.5, font, MUTED);
+  }
 
   // One page for each mailpiece
   const need = (h: number): void => { if (y - h < M + 20) { newPage(); } };
@@ -103,6 +115,14 @@ export async function auditPdf(o: { scopeLabel: string; criteria: string; rows: 
     fact('Contents', `${r.packs.length} ${r.packs.length === 1 ? 'letter' : 'letters'}, ${r.pageCount} pages, ${r.sheetCount} sheets${r.weightG != null ? `, ${r.weightG} g` : ''}${r.envelope ? `, envelope ${r.envelope}` : ''}`);
     if (r.batch) fact('Batch', `${r.batch.batchCode} (${r.batch.status}), ${r.batch.department}${r.batch.sequenceNumber != null ? `, no. ${r.batch.sequenceNumber} in the print order` : ''}`);
     else fact('Batch', 'Not in a batch yet', AMBER);
+    if (r.docket) {
+      fact('Posted', ukDay(r.docket.postingDate));
+      if (!r.docket.files.length) fact('Postal docket', 'No docket file is recorded for that day', AMBER);
+      for (const f of r.docket.files) {
+        const st = o.dockets?.status.get(docketKey(f.kind, f.fileName));
+        fact(DOCKET_KIND_LABEL[f.kind] ?? f.kind, `${f.fileName}${st === 'attached' ? ' (attached)' : st === 'missing' ? ' (the file is no longer in the folder)' : st === 'skipped' ? ' (not attached: the report is too big)' : ''}`, st === 'missing' || st === 'skipped' ? AMBER : INK);
+      }
+    } else if (r.batch) fact('Posted', 'Not docketed yet', AMBER);
     y = Math.min(y, top - boxH - 24) - 6;
 
     // the timeline
@@ -131,6 +151,9 @@ export async function auditPdf(o: { scopeLabel: string; criteria: string; rows: 
     }
   }
 
+  for (const f of o.dockets?.files ?? []) {
+    await doc.attach(f.bytes, f.name, { mimeType: f.name.toLowerCase().endsWith('.csv') ? 'text/csv' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', description: DOCKET_KIND_LABEL[f.kind] ?? f.kind, creationDate: o.generated, modificationDate: o.generated });
+  }
   doc.getPages().forEach((p, i, all) => p.drawText(`Page ${i + 1} of ${all.length}`, { x: W - M - 50, y: M - 14, size: 7, font, color: MUTED }));
   return doc.save();
 }

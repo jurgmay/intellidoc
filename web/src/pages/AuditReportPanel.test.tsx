@@ -64,7 +64,7 @@ describe('Mailpiece audit report', () => {
     expect(screen.getByRole('link', { name: /Open the report/ })).toHaveAttribute('href', 'blob:report');
     const body = JSON.parse(String(reportCall()!.init!.body));
     expect(reportCall()!.init!.method).toBe('POST');
-    expect(body).toMatchObject({ accountId: 1, mailpieceIds: [6], thumbnails: true });
+    expect(body).toMatchObject({ accountId: 1, mailpieceIds: [6], thumbnails: true, dockets: true });
     expect(body.criteria).toMatch(/Searched in Odevo and below\. Name contains: patel\. 1 of 2 matches were chosen/);
   });
 
@@ -81,6 +81,17 @@ describe('Mailpiece audit report', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Create report (2 mailpieces)' }));
     await screen.findByRole('link', { name: /Open the report/ });
     expect(JSON.parse(String(reportCall()!.init!.body))).toMatchObject({ mailpieceIds: [5, 6], thumbnails: false });
+  });
+
+  it('attaches the postal docket unless that is turned off', async () => {
+    await openAudit(); await find();
+    await userEvent.click(screen.getByRole('button', { name: 'Tick all' }));
+    const box = screen.getByRole('checkbox', { name: /Attach the postal docket/ });
+    expect(box).toBeChecked();
+    await userEvent.click(box);
+    await userEvent.click(screen.getByRole('button', { name: 'Create report (2 mailpieces)' }));
+    await screen.findByRole('link', { name: /Open the report/ });
+    expect(JSON.parse(String(reportCall()!.init!.body))).toMatchObject({ thumbnails: true, dockets: false });
   });
 
   it('has no price button on the cards, and says what went wrong', async () => {
