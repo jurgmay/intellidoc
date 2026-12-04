@@ -33,6 +33,8 @@
     "compose:env": "tsx --env-file=.env src/compose/cli.ts",
     "spoils": "tsx src/spoils/cli.ts",
     "spoils:env": "tsx --env-file=.env src/spoils/cli.ts",
+    "archive:cut": "tsx src/archive/cli.ts",
+    "archive:cut:env": "tsx --env-file=.env src/archive/cli.ts",
     "runsheets:env": "tsx --env-file=.env src/runsheet/cli.ts",
     "stock:codes:env": "tsx --env-file=.env src/import/assignCodes.ts"
   },
