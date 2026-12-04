@@ -39,7 +39,7 @@ export function authRoutes(app: FastifyInstance, a: AuthDeps): void {
     return s?.user ?? null;
   };
   const cookies = (reply: FastifyReply, ...c: string[]): void => { void reply.header('Set-Cookie', c); };
-  // Tell the directory about each person at most every 10 minutes (and again if their address, name or roles change). A failure never stops a request.
+  // Tell the directory about each person at most every 10 minutes (and again if their address, name or roles change). A failure never stops a request and is retried after a minute.
   const told = new Map<string, { at: number; key: string }>();
   const tell = async (user: SessionUser): Promise<void> => {
     if (!a.users || !user.id) return;
@@ -47,7 +47,7 @@ export function authRoutes(app: FastifyInstance, a: AuthDeps): void {
     const last = told.get(user.id);
     if (last && last.key === key && now() - last.at < 10 * 60_000) return;
     told.set(user.id, { at: now(), key });
-    try { await a.users.record(user); } catch (e) { told.delete(user.id); console.error('Could not record the signed-in user', e); }
+    try { await a.users.record(user); } catch (e) { told.set(user.id, { at: now() - 9 * 60_000, key }); console.error(`Could not record the signed-in user (will try again in a minute): ${(e as Error).message}. If this says the table does not exist, run npm run db:migrate in ingest.`); }   // not on every request
   };
 
   app.addHook('onRequest', async (req, reply) => {

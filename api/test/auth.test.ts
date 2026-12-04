@@ -261,11 +261,14 @@ describe('recording who is using the system', () => {
     expect(users.calls).toBe(0);
   });
 
-  it('never stops a request because the directory failed, and tries again on the next one', async () => {
+  it('never stops a request because the directory failed, and tries again after a minute rather than on every request', async () => {
     let calls = 0;
     const broken: UserDirectory = { record: async () => { calls++; throw new Error('database is down'); } };
-    const { app, cookie } = await setup(broken);
+    const { app, cookie, clock } = await setup(broken);
     expect((await get(app, cookie)).statusCode).toBe(200);
+    expect((await get(app, cookie)).statusCode).toBe(200);
+    expect(calls).toBe(1);
+    clock.t += 61_000;
     expect((await get(app, cookie)).statusCode).toBe(200);
     expect(calls).toBe(2);
   });
