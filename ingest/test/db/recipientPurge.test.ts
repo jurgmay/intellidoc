@@ -28,7 +28,7 @@ describe.skipIf(!hasDb)('removing recipient address lines past their retention p
   };
   /** A job exported `years` years ago, with one mailpiece for the address. Returns the job id. */
   const mailpiece = async (acc: { id: number; code: string }, addr: number, years: number, extraDays = 0): Promise<number> => {
-    await run(`INSERT INTO intellidoc.job (account_id, base_name, xml_file_name, pdf_file_name, export_date) VALUES (${acc.id}, N'job-${++n}', N'a.xml', N'a.pdf', DATEADD(DAY, ${extraDays}, DATEADD(YEAR, -${years}, SYSUTCDATETIME())))`);
+    await run(`INSERT INTO intellidoc.job (account_id, base_name, xml_file_name, pdf_file_name, pack_count, page_count, export_date) VALUES (${acc.id}, N'job-${++n}', N'a.xml', N'a.pdf',  1, 1, DATEADD(DAY, ${extraDays}, DATEADD(YEAR, -${years}, SYSUTCDATETIME())))`);
     const job = (await one(`SELECT MAX(job_id) AS id FROM intellidoc.job WHERE account_id = ${acc.id}`))['id'] as number;
     await run(`INSERT INTO intellidoc.mailpiece (job_id, account_id, address_id, invoicing_account_id, submitting_account_id, submitting_account_code, submitting_account_name, submitting_account_path,
                  invoicing_account_code, invoicing_account_name, pack_count, page_count, sheet_count)
@@ -111,7 +111,7 @@ describe.skipIf(!hasDb)('removing recipient address lines past their retention p
                  VALUES (NEWID(), ${jobId}, ${acc.id}, ${acc.id}, ${source}, ${addr}, ${opt}, 1, 1, 1, 1, N'Imported', SYSUTCDATETIME(), REPLICATE(N'b', 60) + RIGHT(N'0000' + CAST(${++n} AS NVARCHAR(10)), 4))`);
     };
     // a recent job with a pack (and no mailpiece) for the same address keeps it
-    await run(`INSERT INTO intellidoc.job (account_id, base_name, xml_file_name, pdf_file_name, export_date) VALUES (${acc.id}, N'job-${++n}', N'a.xml', N'a.pdf', SYSUTCDATETIME())`);
+    await run(`INSERT INTO intellidoc.job (account_id, base_name, xml_file_name, pdf_file_name, pack_count, page_count, export_date) VALUES (${acc.id}, N'job-${++n}', N'a.xml', N'a.pdf',  1, 1, SYSUTCDATETIME())`);
     const recent = (await one(`SELECT MAX(job_id) AS id FROM intellidoc.job WHERE account_id = ${acc.id}`))['id'] as number;
     await pack(recent);
     await purge();
