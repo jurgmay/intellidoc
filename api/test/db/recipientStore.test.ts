@@ -7,6 +7,7 @@ import { loadReferenceData } from '../../../ingest/src/mssql/reference.js';
 import { MssqlRepository } from '../../../ingest/src/mssql/repository.js';
 import { buildXml, FakePdf, type PackSpec } from '../../../ingest/test/helpers.js';
 import { NotFoundError } from '../../src/errors.js';
+import { applyFullText, fullTextInstalled, waitForFullTextPopulation } from '../../../ingest/src/mssql/fulltext.js';
 import { MssqlRecipientStore } from '../../src/recipients/mssqlStore.js';
 import type { RecipientQuery } from '../../src/recipients/types.js';
 
@@ -158,5 +159,29 @@ describe.skipIf(!cs)('MssqlRecipientStore', { timeout: 120_000 }, () => {
     await ingest(waiting.xml, 'job-waiting.xml', null, { ref, pdf: new FakePdf(0), repo });
     expect(await store.price(await mp('Wes Waiting'))).toMatchObject({ priced: false, reason: expect.stringMatching(/colours of some of its pages are not known/) });
     await expect(store.price(999999)).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  // Last, because it adds the full-text indexes to the scratch database.
+  it('with the full-text indexes in place, matches words that start with what was typed, on names, address lines and postcodes', async () => {
+    if (!(await fullTextInstalled(ipool))) return;   // this SQL Server has no full-text search: the LIKE search above is what runs
+    await applyFullText(ipool);
+    await applyFullText(ipool);   // safe to run again
+    await waitForFullTextPopulation(ipool);
+    const ft = new MssqlRecipientStore(pool);
+    const found = async (over: Partial<RecipientQuery>): Promise<string[]> => (await ft.search(q(over))).rows.map((r) => r.addressLines[0]!).sort();
+    expect(await found({ name: 'PATE' })).toEqual(['Ann Patel', 'Joe Patel']);
+    expect(await found({ name: 'patel joe' })).toEqual(['Joe Patel']);
+    expect(await found({ name: 'atel' })).toEqual([]);   // the middle of a word does not match
+    expect(await found({ name: 'high' })).toEqual([]);   // an address line, not a name
+    expect(await found({ address: 'high str' })).toEqual(['Ann Patel', 'Zed Quinn']);
+    expect(await found({ address: 'yo1' })).toEqual(['Joe Patel']);   // the postcode
+    expect(await found({ address: 'yo1 7hh' })).toEqual(['Joe Patel']);
+    expect(await found({ address: 'o"r (x' })).toEqual([]);   // quotes and brackets are only punctuation
+    // a new mailpiece is found once the index has caught up (a few seconds)
+    const more = buildXml([person('Nia', 'Okafor')]);
+    await ingest(more.xml, 'job-ft.xml', 'job-ft.pdf', { ref: await loadReferenceData(ipool), pdf: new FakePdf(more.pages), repo: new MssqlRepository(ipool) });
+    let hit: string[] = [];
+    for (let i = 0; i < 40 && hit.length === 0; i++) { hit = await found({ name: 'okaf' }); if (hit.length === 0) await new Promise((r) => setTimeout(r, 500)); }
+    expect(hit).toEqual(['Nia Okafor']);
   });
 });

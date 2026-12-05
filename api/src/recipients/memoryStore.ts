@@ -1,5 +1,6 @@
 import { NotFoundError } from '../errors.js';
 import type { MailpiecePrice, RecipientQuery, RecipientResult, RecipientRow, RecipientStore, SearchScope } from './types.js';
+import { wordsStartWith } from './validate.js';
 
 export interface MemoryRecipient extends RecipientRow {
   /** The submitting account and every account above it. A search in any of these accounts finds the mailpiece. */
@@ -19,7 +20,7 @@ export class MemoryRecipientStore implements RecipientStore {
   async search(q: RecipientQuery): Promise<RecipientResult> {
     const scope = this.scopeList.find((s) => s.id === q.accountId);
     if (!scope) throw new NotFoundError('That account does not exist.');
-    const has = (hay: string, needle: string): boolean => hay.toLowerCase().includes(needle.toLowerCase());
+    const has = wordsStartWith;
     const refOk = (value: string, pattern: string): boolean => {
       const v = value.toLowerCase();
       const p = pattern.toLowerCase();
