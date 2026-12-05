@@ -72,6 +72,8 @@ describe.skipIf(!cs)('MssqlDocketStore', { timeout: 120_000 }, () => {
     expect(r.batches[0]).toMatchObject({ batchCode: code, running: false, output: null, spoilt: null, runs: [] });
     await run(`INSERT INTO intellidoc.mrdf_file (batch_id, kind, file_name, record_count) VALUES (${id}, N'Lock', N'${code}.ilk', 0), (${id}, N'Select', N'${code}.sel', 1), (${id}, N'Output', N'${code}.out', 2)`);
     const out = Number((await run(`SELECT mrdf_file_id AS n FROM intellidoc.mrdf_file WHERE batch_id = ${id} AND kind = N'Output'`)).recordset[0].n);
+    // sequence numbers are given when the print files are made, which this test does not do
+    await run(`UPDATE m SET sequence_number = x.n FROM intellidoc.mailpiece AS m INNER JOIN (SELECT mailpiece_id, ROW_NUMBER() OVER (ORDER BY mailpiece_id) AS n FROM intellidoc.mailpiece WHERE batch_id = ${id}) AS x ON x.mailpiece_id = m.mailpiece_id WHERE m.sequence_number IS NULL`);
     const mp = (await run(`SELECT TOP 2 mailpiece_id AS m, sequence_number AS s FROM intellidoc.mailpiece WHERE batch_id = ${id} ORDER BY sequence_number`)).recordset;
     for (const [i, m] of mp.entries()) await run(`INSERT INTO intellidoc.mrdf_output_record (mrdf_file_id, batch_id, mailpiece_id, sequence_number, account_identifier, machine_id, operator_id, mailpiece_status, disposition, disposition_text, cause_bin, cause_bin_text, status_source, exit_location, inserted_at, mode)
       VALUES (${out}, ${id}, ${m.m}, ${m.s}, N'', N'', N'', N'${i === 0 ? 'Good' : 'Bad'}', N'1', N'', N'', N'', N'', N'', SYSUTCDATETIME(), N'')`);
