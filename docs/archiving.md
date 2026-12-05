@@ -29,7 +29,31 @@ Archiving is done in DocuWare, not by IntelliDoc, so IntelliDoc only has to hand
 
 **Checking it**: `npm run archive:docuware-test` (or `:env` to read `.env`; needs `INTELLIDOC_DB`, `DOCUWARE_USERNAME`, `DOCUWARE_PASSWORD`) signs in, lists the cabinet's index fields and marks any field name set in Settings that the cabinet does not have. Add `-- <batchCode> <printDir> --limit 3` to see what would be sent for the first mailpieces of a batch (nothing is sent), and add `--upload` to really store them. A test document stored this way has to be deleted in DocuWare by hand.
 
+## The upload queue (`ingest/src/archive/queue.ts`)
+
+The watcher runs the queue every minute (when `COMPOSE_OUT_DIR` is set, because that is where the print files are read from). It does nothing unless **Archive in DocuWare** is on in Settings.
+
+* **What waits**: a batch that is *Docketed*, was created in the last 7 days (the print files are not kept longer), belongs to a customer that archives mailpieces, and has mailpieces not yet archived. Cancelled mailpieces are never archived; spoilt ones are, and reprints are not.
+* **What is written down** (`intellidoc.mailpiece_archive`, migration 0021): one row per mailpiece, made *before* the first attempt, with the attempt count, the time of the last attempt, the last error, and, when DocuWare has accepted the file, `archived_at` and the DocuWare document ID. A mailpiece with `archived_at` set is never sent again.
+* **Retries**: a failed mailpiece is tried again after 5 minutes, then 10, 20, 40 and so on, never waiting more than 4 hours, until the batch is 7 days old. A refusal for one mailpiece does not stop the others; a network or sign-in failure stops the run, and nothing is written down for the mailpieces it did not try.
+* **Checks before sending**: the run reads the cabinet's fields first; if a field name in Settings is not in the cabinet it stops and says which, and no mailpiece is touched.
+* **At most 100 mailpieces a run**, so a large batch is archived over a few minutes.
+* **The log** says each problem once (not every minute) and how many mailpieces were archived.
+* **The one risk**: if DocuWare stores a file but its reply is lost, the retry stores that letter a second time. The queue cannot tell, and the duplicate has the same Mailpiece ID, so it can be found and deleted in DocuWare.
+
+`npm run archive:run -- <printDir>` (or `archive:run:env`) runs the queue once by hand, as the watcher would, and says what it did. It stores real documents.
+
+To see which mailpieces failed and why, in SSMS:
+
+```sql
+SELECT b.batch_code, m.sequence_number, a.attempts, a.last_attempt_at, a.last_error
+FROM intellidoc.mailpiece_archive AS a
+INNER JOIN intellidoc.mailpiece AS m ON m.mailpiece_id = a.mailpiece_id
+INNER JOIN intellidoc.batch AS b ON b.batch_id = m.batch_id
+WHERE a.archived_at IS NULL ORDER BY b.batch_code, m.sequence_number;
+```
+
 ## Still to do
 
-* The upload: a queue run by the watcher after a batch is Docketed, with retries, and a `mailpiece_archive` table recording each upload (DocuWare document, when, attempts, last error) so a retry never uploads a letter twice. A reply lost after DocuWare stored a file is the one case that can double-store, so the queue records the attempt before it sends.
-* Showing whether a batch is archived on the Batches page.
+* Showing whether a batch is archived (and what failed) on the Batches page, instead of the query above.
+* Country is sent as the code in the database (`GB`); say if DocuWare should have the country name, or nothing for the UK.

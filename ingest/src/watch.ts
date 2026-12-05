@@ -16,6 +16,7 @@ import { MssqlRepository } from './mssql/repository.js';
 import { loadReferenceData } from './mssql/reference.js';
 import { purgeRecipientData } from './mssql/recipientPurge.js';
 import { DocketScheduler, sqlSchedulerDeps } from './dockets/auto.js';
+import { ArchiveQueue, sqlQueueDeps } from './archive/queue.js';
 import { MrdfPoller } from './mrdf/poller.js';
 import { makeSpoilsRun } from './spoils/run.js';
 import { loadComposeSettings } from './compose/db.js';
@@ -102,7 +103,9 @@ if (!cfg.dryRun && !cfg.once) {
   const mrdf = new MrdfPoller(pool, log, cfg.composeOutDir
     ? async (batchCode) => ((await loadComposeSettings(pool)).autoCompose ? makeSpoilsRun({ pool, batchCode, pdfDir: cfg.dirs.processed, outDir: cfg.composeOutDir!, grey: new GhostscriptGrey(), by: null }) : { problem: 'print files are not made automatically (Settings); run npm run spoils' })
     : undefined);
-  const tick = (): void => { rollJobNumbers(); void composer?.run(); void dockets.run(); void mrdf.run(); refreshSettings().then(() => (live.xmlFirst ? dog.check() : 0)).catch((e) => log('error', `PDF check failed: ${(e as Error).message}`)); };
+  // Mailpieces of docketed batches are stored in DocuWare when Settings says so (print files are read from the same folder they were made in): see archive/queue.ts
+  const archive = cfg.composeOutDir ? new ArchiveQueue(sqlQueueDeps(pool, cfg.composeOutDir, log)) : null;
+  const tick = (): void => { rollJobNumbers(); void composer?.run(); void dockets.run(); void archive?.run(); void mrdf.run(); refreshSettings().then(() => (live.xmlFirst ? dog.check() : 0)).catch((e) => log('error', `PDF check failed: ${(e as Error).message}`)); };
   const timer = setInterval(tick, 60_000);
   // Finished Activity rows older than the Settings value are cleared every hour (and at start-up, above)
   const tidyTimer = setInterval(() => { void dbActivity.tidy(live.activityKeepDays); }, 3_600_000);
