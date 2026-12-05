@@ -1,0 +1,80 @@
+# Go-live checklist: setting up the live database and server
+
+For a fresh start: the live database begins empty, with the FileMaker reference data (customers, brands, stock, envelopes, price lists) loaded once, and no job history from FileMaker. Do the steps in order and tick them off. Commands are run in `ingest` unless it says otherwise. `INTELLIDOC_DB` is a connection string; use the **owner** account for steps 2 to 6 and the **application login** from step 7 onwards.
+
+Why the order matters: `db:init`, `db:reset` and `db:rebuild` accept only a database whose name contains test, scratch, tmp or dev, so they cannot be used on the live database at all. The live database is built with `db:migrate` and the reference import, which can be repeated; once it is marked live (step 6) the destructive tools refuse it even if someone changes the name.
+
+## Rehearse first (recommended)
+Do steps 1 to 5 once against a second database whose name contains `tmp` (e.g. `intellidoc-rehearsal-tmp`), so it can be rebuilt with `npm run db:rebuild:real <folder>` as often as you like. In it, with the watcher pointed at a test folder, drop in sample XML and PDF files for a few customers and check: the job is imported, batches and run sheets are made, the print files and mail barcodes look right, the docket is made, and DocuWare archiving works for a customer that has it on. Compare the output with what FileMaker made for the same file. Then build the live database from the start with the real name. Nothing from the rehearsal is carried across.
+
+## Before you start
+- [ ] A Windows server with the folders for `WATCH_DIR`, `COMPOSE_OUT_DIR` and `MRDF_OUT_DIR` (UNC paths if they are on another machine), Node 22 and Ghostscript installed (`docs/deployment.md`, step 1).
+- [ ] The SQL Server instance is chosen (2016 Standard works; migrations and the history purge are written for it) and mixed-mode authentication is on (the application login uses SQL authentication).
+- [ ] The latest `main` is cloned and `npm install` has been run in `api`, `ingest`, `web` and `deploy`; `npm run build` in `web`.
+- [ ] A fresh export of the four FileMaker files (`customers.mer`, `brands.mer`, `stock_items.mer`, `envelopes.mer`) is in one folder, e.g. `C:\intellidoc-import`. Export again at cutover if customers have changed since.
+- [ ] Your development Settings are exported (`npm run settings:export`, which writes `db/local_settings.sql`). It is a record of what to enter in step 5, not something that can be applied to the live database.
+
+## 1. Create the empty database
+- [ ] Find the collation of the database you tested in: `SELECT DATABASEPROPERTYEX(N'<dev database>', 'Collation');`
+- [ ] Run `db/ops/create_database.sql` as an administrator:
+  `sqlcmd -S HOST -i db\ops\create_database.sql -v DB_NAME="intellidoc" COLLATION="<that collation>"`
+- [ ] The result shows recovery model FULL and the compatibility level for your SQL Server version.
+
+## 2. Build the schema
+- [ ] Set `INTELLIDOC_DB` to the owner account and the new database, then `npm run db:migrate -- --dry-run` (lists every script), then `npm run db:migrate`.
+- [ ] `npm run db:migrate -- --status` shows every script applied.
+- [ ] Take the first full backup now (`db/ops/backup.sql`, `KIND=FULL`; `docs/backup-and-restore.md`). Log backups only work after this.
+
+## 3. Load the FileMaker reference data
+- [ ] Dry run: `npm run import:ref -- C:\intellidoc-import`. Read the summary and `import-warnings.txt` in that folder; fix what matters in FileMaker and export again, or note the rest.
+- [ ] Load: `npm run import:ref -- C:\intellidoc-import --apply` (one transaction; safe to re-run, rows are matched on the FileMaker id).
+- [ ] Give every stock item a unique code: `npx tsx src/import/assignCodes.ts` (lists what would change), then add `--apply`. Existing codes are never changed. Do this before anything is printed with a code on it.
+- [ ] Price lists arrive as switched-off drafts. In **Customers > Costing**, check each one and switch on the ones in use, with their first day.
+
+## 4. Check what came across
+- [ ] Customers, accounts, brands, stock and envelopes look right on screen (spot-check a few customers you know well against FileMaker).
+- [ ] Postal providers, services and prices, papers and insert sizes are present (add any that are missing on the Postal and Settings screens).
+- [ ] `npm run db:backup-status` runs (it says "not live" for now).
+
+## 5. Settings
+- [ ] Start the API once with the owner login (or use step 7's login) and sign in as an administrator, then enter **Settings** by hand, using `db/local_settings.sql` as the list: folders, mail, DocuWare, docket recipients and times, run sheet options.
+- [ ] Check **Data retention**: history of changes 7 years, recipient addresses 18 months, names and postcodes 36 months (or your decision). The watcher starts purging a few minutes after it starts, so set these before step 9.
+- [ ] Saved passwords (network, DocuWare) need `INTELLIDOC_SECRET_KEY` set first (step 8).
+
+## 6. Protect it
+- [ ] `npm run db:mark-live`, then `npm run db:mark-live -- --status` says it is marked live. From here the rebuild tools and the DB tests refuse it. There is no command to remove the mark.
+
+## 7. The application login
+- [ ] As an administrator, run `db/security/create_login.sql` in SQLCMD mode with `DB_NAME`, `LOGIN_NAME` (e.g. `intellidoc_app_login`) and a long random `LOGIN_PASSWORD`. It must not be `db_owner`.
+- [ ] Put that login in `INTELLIDOC_DB` in both `api/.env` and `ingest/.env`. Keep the owner account for `db:migrate` only.
+
+## 8. Configure and install the services
+- [ ] `api/.env` and `ingest/.env`: `INTELLIDOC_DB`, `INTELLIDOC_SECRET_KEY` (16+ characters; keep a copy apart from the database backups), `WATCH_DIR`, `COMPOSE_OUT_DIR`, `MRDF_OUT_DIR`, `GS_PATH`, the mail server, and the Entra values (`docs/auth.md`: `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`, `AUTH_PUBLIC_URL`, `SESSION_SECRET`). Leave `AUTH_MODE` out: it is for development only.
+- [ ] Entra: the app registration has the app roles `User` and `Admin`, and the right people are assigned (`docs/auth.md`).
+- [ ] https in front of the API (IIS or nginx) forwarding to `127.0.0.1:3001`.
+- [ ] In `deploy`: `node service.mjs print`, then `npm run install-services` (`docs/deployment.md`). If the folders are on another machine, set the service log-on account.
+
+## 9. Backups and monitoring
+- [ ] Schedule the nightly full and the 15 to 30 minute log backups (`docs/backup-and-restore.md`), with copies off the server.
+- [ ] Schedule `npm run db:backup-status` and alert on a non-zero exit.
+- [ ] Restore the first full backup to a copy with `db/ops/restore_test.sql` and check the counts. A backup not yet restored is not known to work.
+
+## 10. Check the live system
+- [ ] Sign in as a standard user and as an administrator and check each sees what it should (`docs/auth.md`).
+- [ ] **Activity** shows the watcher running with nothing wrong, and the API log in `deploy\services\daemon` has no errors.
+- [ ] Do not push test files through the live database: it cannot be reset once marked live, and test jobs would stay in the records. Do that in the rehearsal (below).
+
+## Cutover
+- [ ] Agree a time after which no new files go to FileMaker. Finish or abandon anything in progress there.
+- [ ] Re-export and re-run steps 3 and 4 if customers, stock or prices changed since the first load (the import is safe to repeat).
+- [ ] Point the customer systems' XML and PDF drop at the `WATCH_DIR` folder, process the first live file with someone watching **Activity**, and check the output before releasing it.
+- [ ] Keep FileMaker read-only for lookups for as long as you need the old history.
+
+## After cutover
+- [ ] When FileMaker is retired and nobody will import from it again, remove the FileMaker ids (`docs/legacy-id-removal.md`; save the id mapping first).
+- [ ] The monthly restore test, and `db:backup-status` checks, continue.
+
+## Things to know
+- Settings cannot be applied from `local_settings.sql` to the live database: that tool is for scratch databases only, so it is entered on the Settings screen.
+- The reference import loads reference data only. It does not bring any FileMaker jobs, batches or mailpieces; the live database starts with none.
+- The retention purges run on the live data from the first day. They only remove rows past the periods in step 5, so a new database loses nothing for 18 months.

@@ -21,6 +21,9 @@ The database is changed only by numbered scripts in `db/migrations`, applied in 
 
 ## On a live database
 
+For setting up a new live database from scratch, follow `docs/go-live-checklist.md` (it starts with `db/ops/create_database.sql`).
+
+
 1. Take a backup (and try the migration on a restored copy first).
 2. Stop the services.
 3. Run `npm run db:migrate` with `INTELLIDOC_DB` set to an account that may change the schema (an owner), not the application's own login.
