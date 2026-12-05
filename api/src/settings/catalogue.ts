@@ -38,7 +38,7 @@ export const DOCUWARE_FIELDS: { key: string; label: string; what: string }[] = [
   { key: 'address4', label: 'Address 4', what: 'the fifth address line' },
   { key: 'address5', label: 'Address 5', what: 'the sixth address line' },
   { key: 'address6', label: 'Address 6', what: 'the seventh address line' },
-  { key: 'country', label: 'Country', what: 'the country (empty for the UK)' },
+  { key: 'country', label: 'Country', what: 'the country (the country code, for example GB)' },
   { key: 'postcode', label: 'Postcode', what: 'the postcode' },
   { key: 'mailpieceId', label: 'Mailpiece ID', what: 'the batch code and the sequence number in the batch, joined, for example 1234-000007' },
   { key: 'pageCount', label: 'Page Count', what: 'the number of pages of the archived file' },
