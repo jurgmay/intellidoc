@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, Badge, Box, Button, Group, Loader, Paper, Select, Stack, Text, TextInput, Title } from '@mantine/core';
 import { IconAlertCircle, IconChevronRight, IconSearch } from '@tabler/icons-react';
 import { ApiError } from '../api/client';
@@ -11,6 +11,11 @@ import { EMPTY_BATCH_FORM, getBatchSearchSession, saveBatchSearchSession, type B
 
 const PAGE = 50;
 const money = (n: number): string => `£${n.toFixed(2)}`;
+
+/** While a docketed batch is still being sent to DocuWare the page asks again, this often, for at most MAX_REFRESHES times per search. */
+export const REFRESH_MS = 30_000;
+export const MAX_REFRESHES = 60;
+export const waitingForDocuware = (rows: BatchRow[]): boolean => rows.some((b) => b.status === 'Docketed' && b.archive !== null && b.archive.archived < b.archive.total);
 
 /** How far a batch's mailpieces have got into DocuWare. */
 export function ArchiveStatus({ a, status }: { a: NonNullable<BatchRow['archive']>; status: string }) {
@@ -41,6 +46,8 @@ export function BatchesPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [priceOf, setPriceOf] = useState<number | null>(null);
+  /** The search that made the result on show, so it can be asked again as it was; empty after the page is reopened. */
+  const searched = useRef<{ query: Parameters<typeof searchBatches>[0]; refreshes: number } | null>(null);
 
   // keep what is on the page, so it is still there after going to another page and coming back
   useEffect(() => { saveBatchSearchSession({ account, form, result, searchedAt, expanded, pieces, openPieces }); }, [account, form, result, searchedAt, expanded, pieces, openPieces]);
@@ -72,12 +79,29 @@ export function BatchesPage() {
     setError(null); setErrors({});
     if (!account) { setErrors({ accountId: 'Choose the account to search in. A search covers that account and the accounts below it.' }); return; }
     setBusy(true);
-    try { setResult(await searchBatches({ accountId: Number(account), ...form })); setSearchedAt(new Date().toISOString()); forget(); }
+    try {
+      const query = { accountId: Number(account), ...form };
+      setResult(await searchBatches(query)); setSearchedAt(new Date().toISOString()); forget();
+      searched.current = { query, refreshes: 0 };
+    }
     catch (err) {
       setResult(null);
       if (err instanceof ApiError && err.fieldErrors) setErrors(err.fieldErrors); else setError((err as Error).message);
     } finally { setBusy(false); }
   }
+
+  // while a docketed batch is still going into DocuWare, ask again now and then, so its progress does not go stale (the open batches and mailpieces stay as they are)
+  const waiting = result !== null && waitingForDocuware(result.rows);
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(() => {
+      const s = searched.current;
+      if (!s || s.refreshes >= MAX_REFRESHES) return;
+      s.refreshes++;
+      searchBatches(s.query).then((r) => { if (searched.current === s) { setResult(r); setSearchedAt(new Date().toISOString()); } }).catch(() => undefined);
+    }, REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [waiting, result]);
 
   const band = (b: BatchRow) => {
     const open = expanded.includes(b.batchId);
