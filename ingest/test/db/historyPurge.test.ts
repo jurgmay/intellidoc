@@ -28,8 +28,9 @@ describe.skipIf(!hasDb)('removing history past its retention period (migration 0
     const aged = await count(`SELECT COUNT(*) AS n FROM intellidoc.settings_history`);   // every version so far is now older than the retention period
     expect(aged).toBeGreaterThanOrEqual(2);
     await run(`UPDATE intellidoc.settings SET dockets_recipients = N'c@example.com'`);   // a recent version, which must stay
-    const before = aged + 1;
-    expect(await count(`SELECT COUNT(*) AS n FROM intellidoc.settings_history`)).toBe(before);
+    const before = await count(`SELECT COUNT(*) AS n FROM intellidoc.settings_history`);
+    const recent = before - aged;   // an update can leave more than one history row (the audit-column trigger updates the row a second time)
+    expect(recent).toBeGreaterThanOrEqual(1);
 
     if (await builtIn()) {
       expect(await purgeOldHistory(pool)).toEqual({ tables: [], total: 0 });   // the server looks after it
@@ -41,7 +42,7 @@ describe.skipIf(!hasDb)('removing history past its retention period (migration 0
 
     const done = await purgeOldHistory(pool);
     expect(done.tables.find((t) => t.table === 'settings')?.rows).toBe(aged);
-    expect(await count(`SELECT COUNT(*) AS n FROM intellidoc.settings_history`)).toBe(1);
+    expect(await count(`SELECT COUNT(*) AS n FROM intellidoc.settings_history`)).toBe(recent);
     expect(await count(`SELECT temporal_type AS n FROM sys.tables WHERE name = N'settings' AND schema_id = SCHEMA_ID(N'intellidoc')`)).toBe(2);   // versioning is back on
     expect(await count(`SELECT COUNT(*) AS n FROM intellidoc.audit_log WHERE entity = N'history_purge'`)).toBe(1);
     expect(await purgeOldHistory(pool)).toEqual({ tables: [], total: 0 });   // nothing left to do
