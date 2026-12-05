@@ -31,9 +31,9 @@ export function describeDetailsChange(old: CustomerDetail, next: CustomerDetails
   text('Archive directory tag', old.archiveDirectoryTag, next.archiveDirectoryTag);
   text('Logo 1', old.logo1, next.logo1);
   text('Logo 2', old.logo2, next.logo2);
-  if (old.recipientRetentionYears !== next.recipientRetentionYears) {
-    const years = (v: number | null): string => (v === null ? 'the company setting' : `${v} year${v === 1 ? '' : 's'}`);
-    out.push(`Recipient addresses kept for: ${years(old.recipientRetentionYears)} → ${years(next.recipientRetentionYears)}`);
+  if (old.recipientRetentionMonths !== next.recipientRetentionMonths) {
+    const months = (v: number | null): string => (v === null ? 'the company setting' : `${v} month${v === 1 ? '' : 's'}`);
+    out.push(`Recipient addresses kept for: ${months(old.recipientRetentionMonths)} → ${months(next.recipientRetentionMonths)}`);
   }
   if (old.colourMode !== next.colourMode) out.push(`Colour mode: ${COLOUR_MODE_LABELS[old.colourMode]} → ${COLOUR_MODE_LABELS[next.colourMode]}`);
   text('Parent', old.parent?.code ?? null, newParentCode);

@@ -15,6 +15,7 @@ import { LogMailer, SmtpMailer, type Mailer } from './mail.js';
 import { MssqlRepository } from './mssql/repository.js';
 import { loadReferenceData } from './mssql/reference.js';
 import { purgeRecipientData } from './mssql/recipientPurge.js';
+import { purgeIdentityData } from './mssql/identityPurge.js';
 import { purgeOldHistory } from './mssql/historyPurge.js';
 import { DocketScheduler, sqlSchedulerDeps } from './dockets/auto.js';
 import { ArchiveQueue, sqlQueueDeps } from './archive/queue.js';
@@ -114,6 +115,8 @@ if (!cfg.dryRun && !cfg.once) {
   // Recipient address lines past their retention period (Settings, Data retention; or the customer's own) are removed once a day, and shortly after start-up
   const purgeRecipients = (): void => {
     purgeRecipientData(pool).then((r) => { if (r.addresses > 0) log('info', `Recipient data: removed ${r.lines} address line(s) from ${r.addresses} address(es) past their retention period`); })
+      .then(() => purgeIdentityData(pool))   // names and postcodes follow, for addresses whose lines have already gone
+      .then((r) => { if (r.addresses > 0) log('info', `Recipient data: removed the name and postcode of ${r.addresses} address(es) past their retention period`); })
       .catch((e) => log('error', `Recipient data purge: ${(e as Error).message}`));
   };
   const purgeTimer = setInterval(purgeRecipients, 24 * 3_600_000);

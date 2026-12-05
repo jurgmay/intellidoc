@@ -71,21 +71,31 @@ SELECT * FROM intellidoc.account FOR SYSTEM_TIME ALL WHERE account_id = 12 ORDER
 
 ## Retention settings and removing the FileMaker ids (migration 0011, plan 2.3 and 2.4)
 
-**Retention.** Settings has a "Data retention" group with two numbers, both 7 years to start with (1 to 50):
+**Retention.** Settings has a "Data retention" group with three numbers: the history of changes 7 years (1 to 50), recipient addresses 18 months and recipient names and postcodes 36 months (1 to 600 months each; migration 0024 changed the last two from a whole number of years):
 - *Keep the history of changes for* changes the retention period of the nine history tables when it is saved (`intellidoc.apply_history_retention`, which runs as the schema owner because the services cannot alter tables). It needs SQL Server 2017 or later and database compatibility level 140 or higher; on anything older the number is saved and nothing is removed automatically.
-- *Keep recipient addresses for* drives the purge described under migration 0012 below (plan 2.3). Customers can override it.
+- *Keep recipient addresses for* drives the purge described under migration 0012 below (plan 2.3). Customers can override it (on the customer's Details tab, in months).
+- *Keep recipient names and postcodes for* drives the second purge, described under migration 0024 below. It is a company setting only.
 
 **FileMaker ids.** The four `legacy_id` columns stay until the cut-over is signed off. The plan, the checklist and a ready (but not applied) script are in `docs/legacy-id-removal.md` and `db/planned/`.
 
 ## Removing recipient address lines (migration 0012, plan 2.3)
 
-Recipient addresses are kept for a set time after the job's export date, then the lines below the name are removed. The name (line 1), the postcode and everything about the mailpiece and pack stay, so reports and invoices do not change. The period is 7 years to start with (Settings, Data retention, "Keep recipient addresses for") and a customer can have its own on its Details tab; empty means the company setting.
+Recipient addresses are kept for a set time after the job's export date, then the lines below the name are removed. The name (line 1), the postcode and everything about the mailpiece and pack stay, so reports and invoices do not change. The period is 18 months to start with (Settings, Data retention, "Keep recipient addresses for") and a customer can have its own on its Details tab; empty means the company setting.
 
 - **When an address is due:** every mailpiece and pack that uses it is past its period. An address shared by several mailpieces (the same person sending again, or two customers' mail to the same address) is kept until the newest of them has passed its period.
 - **How:** `intellidoc.purge_recipient_data` does one batch. The watcher runs it once a day (and five minutes after it starts) until nothing is due, and writes a line to `audit_log` for each batch. Each purged address row gets a random hash and `purged_at`, so later mail to the same address makes a new row.
 - **By hand:** `npm run db:purge-recipients -- --preview` in `ingest` says how many addresses and lines would go and changes nothing; without `--preview` it does the removal. Lines that have been removed cannot be brought back (except from a backup), so look at the preview before shortening a period.
 - **Not covered here:** print files and the XML and PDF a job came from are outside the database; the workflow software removes them (about 3 months). The packs' best-effort first name and surname and the `match_key` hashes are kept.
 - An address no mailpiece or pack uses counts as due.
+
+## Removing names and postcodes (migration 0024, plan 2.3)
+
+After the address lines have gone (18 months), the name and postcode go too, once the job's export date is more than *Keep recipient names and postcodes for* ago (36 months to start with, Settings, Data retention). Line 1 of the address (the name) is emptied, the postcode is emptied, and the best-effort first name and surname on the letters (packs) are cleared. The country, the mailpieces and the packs, with their counts, weights, prices and the account, brand and envelope snapshots, stay, so reports, invoicing and dockets do not change. The `match_key` hashes on the packs are kept.
+
+- **When an address is due:** its lines have already been removed, and every mailpiece and pack that uses it is past the company's identity period. A customer's own address period does not change this one, but because the lines go first, a customer whose own period is longer than the company's keeps the whole address until that period has passed.
+- **How:** `intellidoc.purge_identity_data` does one batch; the watcher runs it once a day straight after the address-line purge, and writes a line to `audit_log` for each batch. `intellidoc.address.identity_purged_at` says when.
+- **By hand:** `npm run db:purge-identity -- --preview` in `ingest` says how many addresses would be cleared and changes nothing; without `--preview` it does the removal. Names that have been removed cannot be brought back (except from a backup).
+- Periods shorter than the address-line period make no sense (the name would go before the lines); the screen does not stop it, but nothing is removed in the wrong order, because the name is only cleared for an address whose lines have already gone.
 
 ## Docketing groundwork (migration 0013, plan 3.1)
 
