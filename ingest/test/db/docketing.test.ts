@@ -43,4 +43,11 @@ describe.skipIf(!hasDb)('docketing groundwork (migration 0013)', { timeout: 120_
     expect(Number(await text(`SELECT COUNT(*) FROM intellidoc.bank_holiday WHERE holiday_date BETWEEN '2026-01-01' AND '2027-12-31'`))).toBe(16);
     expect(await text(`SELECT dockets_recipients FROM intellidoc.settings`)).toBe('');
   });
+
+  it('has the 2028 bank holidays, so mail is not posted on them', async () => {
+    const next = (d: string) => text(`SELECT CONVERT(CHAR(10), intellidoc.next_working_day('${d}'), 23)`);
+    expect(Number(await text(`SELECT COUNT(*) FROM intellidoc.bank_holiday WHERE holiday_date BETWEEN '2028-01-01' AND '2028-12-31'`))).toBe(8);
+    expect(await next('2028-04-13')).toBe('2028-04-18'); // Good Friday and Easter Monday are skipped
+    expect(await next('2028-12-22')).toBe('2028-12-27'); // Christmas Day and Boxing Day are skipped
+  });
 });

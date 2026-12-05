@@ -1922,3 +1922,16 @@ CREATE TABLE intellidoc.mailpiece_archive (
     CONSTRAINT ck_mailpiece_archive_done CHECK (archived_at IS NULL OR docuware_document_id IS NOT NULL)
 );
 GO
+
+/* ===========================================================================
+   34. BANK HOLIDAYS 2028 (migration 0022)
+   =========================================================================== */
+INSERT INTO intellidoc.bank_holiday (holiday_date, name)
+SELECT v.holiday_date, v.name
+FROM (VALUES
+    (CAST('2028-01-03' AS DATE), N'New Year''s Day (substitute day)'), (CAST('2028-04-14' AS DATE), N'Good Friday'), (CAST('2028-04-17' AS DATE), N'Easter Monday'),
+    (CAST('2028-05-01' AS DATE), N'Early May bank holiday'), (CAST('2028-05-29' AS DATE), N'Spring bank holiday'), (CAST('2028-08-28' AS DATE), N'Summer bank holiday'),
+    (CAST('2028-12-25' AS DATE), N'Christmas Day'), (CAST('2028-12-26' AS DATE), N'Boxing Day')
+) AS v (holiday_date, name)
+WHERE NOT EXISTS (SELECT 1 FROM intellidoc.bank_holiday b WHERE b.holiday_date = v.holiday_date);
+GO
