@@ -17,6 +17,15 @@ export function normalisePostcode(s: string): string {
   return s.toUpperCase().replace(/\s+/g, '');
 }
 
+/** Where there is no postcode the XML carries the country's name in the Postcode attribute (UNITED ARAB EMIRATES): that is not a postcode. */
+function isCountryName(postcode: string, country: string): boolean {
+  const code = country.trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(code)) return false;
+  let name: string | undefined;
+  try { name = new Intl.DisplayNames(['en'], { type: 'region' }).of(code); } catch { return false; }
+  return !!name && normalisePostcode(name) === normalisePostcode(postcode);
+}
+
 /**
  * Builds the address used for matching. The recipient (first/surname AND every addressee line)
  * is part of the hash, so two different people can never share a hash (GDPR rule).
@@ -24,7 +33,8 @@ export function normalisePostcode(s: string): string {
  */
 export function normaliseAddress(pack: ParsedPack): NormalisedAddress {
   const a = pack.address;
-  const pc = normalisePostcode(a.postcode);
+  const noPostcode = isCountryName(a.postcode, a.country);
+  const pc = noPostcode ? '' : normalisePostcode(a.postcode);
   let hadNotice = false;
   let lines = a.lines.map((l) => l.trim()).filter((l) => l.length > 0);
   lines = lines.filter((l) => {
@@ -42,7 +52,7 @@ export function normaliseAddress(pack: ParsedPack): NormalisedAddress {
     `C:${a.country.toUpperCase()}`,
   ].join('\n');
   const hash = createHash('sha256').update(canonical, 'utf8').digest('hex');
-  return { lines, postcode: a.postcode.trim().toUpperCase(), country: a.country.toLowerCase(), hash, hadNotice };
+  return { lines, postcode: noPostcode ? '' : a.postcode.trim().toUpperCase(), country: a.country.toLowerCase(), hash, hadNotice };
 }
 
 /** Anonymous addressees (THE OCCUPIER...) never merge. */

@@ -66,6 +66,12 @@ describe.skipIf(!hasDb)('MssqlRepository', { timeout: 120_000 }, () => {
     expect(await scalar(`SELECT COUNT(*) AS n FROM intellidoc.batch b WHERE b.job_id = ${jobId} AND DATEDIFF(DAY, '19000101', b.mailing_date) % 7 >= 5`)).toBe(0);
   });
 
+  it('saves a blank postcode when the XML holds the country name there, because mail to some countries has no postcode', async () => {
+    const r = await load([person('Dr', 'Chayeb', { postcode: 'UNITED ARAB EMIRATES', country: 'ae', lines: ['Dr A El Chayeb', '1402 Baynunah Tower', 'Hastings', 'UNITED ARAB EMIRATES'] })], 'job-no-postcode.xml');
+    expect(r.issues).toEqual([]);
+    expect(r.persisted).toBe(true);
+    expect(await scalar(`SELECT COUNT(*) AS n FROM intellidoc.address a JOIN intellidoc.address_line l ON l.address_id = a.address_id WHERE a.postcode = N'' AND l.text = N'UNITED ARAB EMIRATES'`)).toBe(1);
+  });
   it('envelope inheritance: INHERIT uses the parent list, EXTEND adds to it, and a nearer entry replaces one with the same key', async () => {
     const parent = (await loadReferenceData(pool)).accounts.get('FEXCO_CUSTOMER')!.envelopes.length;
     expect(parent).toBeGreaterThan(1);
