@@ -66,20 +66,3 @@ export function referencePattern(s: string): string {
   const prefix = s.endsWith('*');
   return escapeLike(prefix ? s.slice(0, -1) : s) + (prefix ? '%' : '');
 }
-
-/**
- * The text of a full-text CONTAINS for a name or address search: each word typed must start a word in the text ("pat" finds Patel, "mill la" finds "12 Mill Lane", "mill ln" finds nothing),
- * all of them in the same line. Punctuation separates words. Null when the text holds no letters or digits (the caller then falls back to LIKE).
- */
-export function fulltextQuery(s: string): string | null {
-  const words = s.match(/[\p{L}\p{N}]+/gu);
-  if (!words || words.length === 0) return null;
-  return words.slice(0, 10).map((w) => `"${w}*"`).join(' AND ');
-}
-
-/** The same rule in code, for the in-memory store and tests: every word typed starts a word of the text, ignoring case. */
-export function wordsStartWith(text: string, typed: string): boolean {
-  const have = (text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []);
-  const want = (typed.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).slice(0, 10);
-  return want.length > 0 && want.every((w) => have.some((h) => h.startsWith(w)));
-}

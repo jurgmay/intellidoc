@@ -9,7 +9,7 @@ import { MemoryPostalStore } from '../src/postal/memoryStore.js';
 import { MemoryCostingStore } from '../src/costing/memoryStore.js';
 import { MemoryRecipientStore, type MemoryRecipient } from '../src/recipients/memoryStore.js';
 import type { RecipientPack } from '../src/recipients/types.js';
-import { containsPattern, fulltextQuery, referencePattern, wordsStartWith } from '../src/recipients/validate.js';
+import { containsPattern, referencePattern } from '../src/recipients/validate.js';
 import { MemorySettingsStore } from '../src/settings/store.js';
 
 let app: FastifyInstance;
@@ -87,24 +87,14 @@ describe('recipient search: matching', () => {
     expect(r.statusCode).toBe(422);
     expect(r.json().errors.name).toMatch(/Enter a name/);
   });
-  it('matches words that start with what was typed, ignoring case, on the name line only', async () => {
-    expect(await packs('accountId=1&name=PATE')).toEqual([2, 1]);
-    expect(await packs('accountId=1&name=patel+joe')).toEqual([2]);   // every word must be there, in any order
-    expect(await packs('accountId=1&name=atel')).toEqual([]);   // the middle of a word does not match (full-text search)
+  it('contains, ignoring case, on the name line only', async () => {
+    expect(await packs('accountId=1&name=ATEL')).toEqual([2, 1]);
     expect(await packs('accountId=1&name=high')).toEqual([]); // that is an address line, not a name
   });
   it('contains on address lines and postcode, but not on the name line', async () => {
     expect(await packs('accountId=1&address=mill')).toEqual([1]);
     expect(await packs('accountId=1&address=ls1')).toEqual([1]);
     expect(await packs('accountId=1&address=patel')).toEqual([]);
-  });
-  it('turns typed text into a full-text query', () => {
-    expect(fulltextQuery('Mill La')).toBe('"Mill*" AND "La*"');
-    expect(fulltextQuery(`O'Brien, J.`)).toBe('"O*" AND "Brien*" AND "J*"');
-    expect(fulltextQuery('50% "off" ) OR (x')).toBe('"50*" AND "off*" AND "OR*" AND "x*"');   // quotes, brackets and operators cannot reach the query
-    expect(fulltextQuery('**')).toBeNull();
-    expect(wordsStartWith('Mr Joe Patel', 'pat joe')).toBe(true);
-    expect(wordsStartWith('Mr Joe Patel', 'oe')).toBe(false);
   });
   it('references match exactly, or by prefix with *, and can be limited to one key', async () => {
     expect(await packs('accountId=1&reference=T-1001')).toEqual([2, 1]); // pack 2 has it under Property Reference

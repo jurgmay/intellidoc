@@ -20,8 +20,6 @@
     "db:purge-recipients:env": "tsx --env-file=.env src/purgeRecipients.ts",
     "db:purge-identity": "tsx src/purgeIdentity.ts",
     "db:purge-identity:env": "tsx --env-file=.env src/purgeIdentity.ts",
-    "db:fulltext": "tsx src/fulltext.ts",
-    "db:fulltext:env": "tsx --env-file=.env src/fulltext.ts",
     "db:purge-history": "tsx src/purgeHistory.ts",
     "db:purge-history:env": "tsx --env-file=.env src/purgeHistory.ts",
     "db:mark-live": "tsx src/markLive.ts",
