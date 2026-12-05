@@ -14,8 +14,8 @@
 `db/ops/backup.sql` is run with `sqlcmd` and these variables: `DB_NAME`, `BACKUP_DIR`, `KIND` (`FULL` or `LOG`). It writes a compressed, checksummed, timestamped file and verifies it.
 
 ```
-sqlcmd -S server -E -i db\ops\backup.sql -v DB_NAME=intellidoc BACKUP_DIR=D:\Backups KIND=FULL
-sqlcmd -S server -E -i db\ops\backup.sql -v DB_NAME=intellidoc BACKUP_DIR=D:\Backups KIND=LOG
+sqlcmd -S server -E -b -i db\ops\backup.sql -v DB_NAME=intellidoc BACKUP_DIR=D:\Backups KIND=FULL
+sqlcmd -S server -E -b -i db\ops\backup.sql -v DB_NAME=intellidoc BACKUP_DIR=D:\Backups KIND=LOG
 ```
 
 Schedule them with SQL Server Agent (jobs with a T-SQL or CmdExec step), or with Windows Task Scheduler where Agent is not available (SQL Server Express). Keep at least 14 days of full backups and the logs since the oldest, and copy them off the server.
@@ -29,7 +29,7 @@ In `ingest`, with `INTELLIDOC_DB` set: `npm run db:backup-status`. It prints the
 A backup that has not been restored is not known to work. At least monthly, and before any migration you are nervous about:
 
 ```
-sqlcmd -S server -E -i db\ops\restore_test.sql -v LIVE_DB=intellidoc COPY_DB=intellidoc_restoretest DATA_DIR=D:\SQLData BACKUP_FILE=D:\Backups\intellidoc_FULL_....bak
+sqlcmd -S server -E -b -i db\ops\restore_test.sql -v LIVE_DB=intellidoc COPY_DB=intellidoc_restoretest DATA_DIR=D:\SQLData BACKUP_FILE=D:\Backups\intellidoc_FULL_....bak
 ```
 
 `DATA_DIR` is a folder SQL Server may write to. It restores into the copy database (never over the live one), runs `DBCC CHECKDB` and lists row counts. Check the counts against the live database, then drop the copy.
