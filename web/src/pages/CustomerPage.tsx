@@ -12,10 +12,13 @@ import { InsertsTab } from './customer/InsertsTab';
 import { HistoryTab } from './customer/HistoryTab';
 import { MatchingTab } from './customer/MatchingTab';
 import { NotificationsTab } from './customer/NotificationsTab';
+import { ReadOnlyUnlessAdmin } from './customer/ReadOnlyUnlessAdmin';
 import { run, type TabProps } from './customer/shared';
+import { useIsAdmin } from '../auth';
 
 export function CustomerPage() {
   const id = Number(useParams().id);
+  const isAdmin = useIsAdmin();
   const [detail, setDetail] = useState<CustomerDetail | null>(null);
   const [lookups, setLookups] = useState<Lookups | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -54,6 +57,7 @@ export function CustomerPage() {
           {detail.flags.isDeleted && <Badge color="gray">Deleted</Badge>}
         </Group>
         {detail.parent && <Text size="sm" mt={4}>Part of <Anchor component={Link} to={`/customers/${detail.parent.id}`}>{detail.parent.name}</Anchor> ({detail.parent.code})</Text>}
+        {!isAdmin && <Alert color="blue" mt="xs" icon={<IconAlertCircle />}>You can look at customers, but only an administrator can change them.</Alert>}
         <Text c="dimmed" size="sm">Changes are saved as soon as you press Save on a tab, and take effect for the next file imported.</Text>
       </div>
       <Tabs defaultValue="details" keepMounted={false}>
@@ -68,14 +72,14 @@ export function CustomerPage() {
           <Tabs.Tab value="notifications">Notifications</Tabs.Tab>
           <Tabs.Tab value="history">History</Tabs.Tab>
         </Tabs.List>
-        <Tabs.Panel value="details" pt="lg"><DetailsTab key={version} {...props} /></Tabs.Panel>
-        <Tabs.Panel value="accounts" pt="lg"><AccountsTab {...props} /></Tabs.Panel>
-        <Tabs.Panel value="brands" pt="lg"><BrandsTab {...props} /></Tabs.Panel>
-        <Tabs.Panel value="envelopes" pt="lg"><EnvelopesTab {...props} /></Tabs.Panel>
-        <Tabs.Panel value="inserts" pt="lg"><InsertsTab {...props} /></Tabs.Panel>
-        <Tabs.Panel value="matching" pt="lg"><MatchingTab key={version} {...props} /></Tabs.Panel>
-        <Tabs.Panel value="costing" pt="lg"><CostingTab key={version} {...props} /></Tabs.Panel>
-        <Tabs.Panel value="notifications" pt="lg"><NotificationsTab key={version} {...props} /></Tabs.Panel>
+        <Tabs.Panel value="details" pt="lg"><ReadOnlyUnlessAdmin><DetailsTab key={version} {...props} /></ReadOnlyUnlessAdmin></Tabs.Panel>
+        <Tabs.Panel value="accounts" pt="lg"><ReadOnlyUnlessAdmin><AccountsTab {...props} /></ReadOnlyUnlessAdmin></Tabs.Panel>
+        <Tabs.Panel value="brands" pt="lg"><ReadOnlyUnlessAdmin><BrandsTab {...props} /></ReadOnlyUnlessAdmin></Tabs.Panel>
+        <Tabs.Panel value="envelopes" pt="lg"><ReadOnlyUnlessAdmin><EnvelopesTab {...props} /></ReadOnlyUnlessAdmin></Tabs.Panel>
+        <Tabs.Panel value="inserts" pt="lg"><ReadOnlyUnlessAdmin><InsertsTab {...props} /></ReadOnlyUnlessAdmin></Tabs.Panel>
+        <Tabs.Panel value="matching" pt="lg"><ReadOnlyUnlessAdmin><MatchingTab key={version} {...props} /></ReadOnlyUnlessAdmin></Tabs.Panel>
+        <Tabs.Panel value="costing" pt="lg"><ReadOnlyUnlessAdmin><CostingTab key={version} {...props} /></ReadOnlyUnlessAdmin></Tabs.Panel>
+        <Tabs.Panel value="notifications" pt="lg"><ReadOnlyUnlessAdmin><NotificationsTab key={version} {...props} /></ReadOnlyUnlessAdmin></Tabs.Panel>
         <Tabs.Panel value="history" pt="lg"><HistoryTab key={version} customerId={id} /></Tabs.Panel>
       </Tabs>
     </Stack>

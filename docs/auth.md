@@ -11,7 +11,7 @@ Roles come from the app roles you define on the Entra app registration. They arr
 | `User` | Everything except the rows below |
 | `Admin` | Everything (it includes `User`) |
 
-Admin-only: all of Settings (`/api/settings`), reference data (`/api/reference`), re-pricing (`/api/reprice`), the margin report (`/api/reports/margin` and its PDF), and **changes** to costing (`/api/costing`) and postal prices (`/api/postal`); the web app hides Settings and the margin report from other people. A signed-in person with no role gets a "no access" page, and the API answers 403. The list is `ADMIN_ONLY` in `api/src/auth/access.ts` and is easy to change.
+Admin-only: all of Settings (`/api/settings`), reference data (`/api/reference`), re-pricing (`/api/reprice`, `/api/customers/:id/reprice`), the margin report (`/api/reports/margin` and its PDF), and **changes** to customers, accounts, brands, envelopes, inserts, costing (`/api/costing`, `/api/costing-models`) and postal prices (`/api/postal`). A standard user can open every customer and read all of it, but the web app disables its fields and buttons, hides New customer, Re-price and the costing model editor, and the API answers 403 to any change. A standard user keeps docketing, jobs, batches, mailpiece search, spoils and reports other than margin. The web app hides Settings and the margin report from them. A signed-in person with no role gets a "no access" page, and the API answers 403. The list is `ADMIN_ONLY` in `api/src/auth/access.ts` and is easy to change.
 
 ## Registering the app in Entra
 

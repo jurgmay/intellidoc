@@ -11,7 +11,8 @@ const WRITES = ['POST', 'PUT', 'PATCH', 'DELETE'];
 
 /**
  * What only an Admin may do. Everything else needs the User role. Settings and the margin report show or change money and production
- * behaviour; the reference data, price lists, postal rates and re-pricing change what customers are charged.
+ * behaviour; the reference data, price lists, postal rates and re-pricing change what customers are charged. A User can look at customers
+ * (accounts, brands, envelopes, inserts, rules and costing models) but not change them.
  */
 export const ADMIN_ONLY: Rule[] = [
   { prefix: '/api/settings' },
@@ -20,6 +21,12 @@ export const ADMIN_ONLY: Rule[] = [
   { prefix: '/api/costing', methods: WRITES },
   { prefix: '/api/postal', methods: WRITES },
   { prefix: '/api/reprice' },
+  { prefix: '/api/customers', methods: WRITES },
+  { prefix: '/api/accounts', methods: WRITES },
+  { prefix: '/api/brands', methods: WRITES },
+  { prefix: '/api/envelopes', methods: WRITES },
+  { prefix: '/api/inserts', methods: WRITES },
+  { prefix: '/api/costing-models', methods: WRITES },
 ];
 
 export function needsAdmin(method: string, path: string): boolean {

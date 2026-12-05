@@ -219,6 +219,16 @@ describe('pieces', () => {
     expect(needsAdmin('PUT', '/api/costing')).toBe(true);
     expect(needsAdmin('GET', '/api/jobs')).toBe(false);
   });
+  it('lets a standard user look at customers but not change them, and use docketing and jobs', () => {
+    for (const path of ['/api/customers', '/api/customers/5', '/api/accounts/7', '/api/brands/1', '/api/envelopes/2', '/api/inserts/3', '/api/costing-models/4']) {
+      expect(needsAdmin('GET', path), `GET ${path}`).toBe(false);
+    }
+    for (const [method, path] of [['POST', '/api/customers'], ['PUT', '/api/customers/5'], ['DELETE', '/api/brands/1'], ['PUT', '/api/envelopes/2'], ['POST', '/api/customers/5/inserts'], ['PUT', '/api/costing-models/4'],
+      ['DELETE', '/api/costing-models/4'], ['POST', '/api/customers/5/reprice'], ['POST', '/api/customers/5/reprice/preview'], ['PUT', '/api/accounts/7']] as const) expect(needsAdmin(method, path), `${method} ${path}`).toBe(true);
+    for (const [method, path] of [['GET', '/api/dockets'], ['POST', '/api/dockets/confirm'], ['POST', '/api/dockets/spoils'], ['POST', '/api/jobs/5/compose'], ['GET', '/api/batches/search'], ['POST', '/api/activity/1/retry']] as const) {
+      expect(needsAdmin(method, path), `${method} ${path}`).toBe(false);
+    }
+  });
   it('refuses to start without sign-in settings, unless explicitly off in development', () => {
     expect(() => authFromEnv({})).toThrow(/ENTRA_TENANT_ID.*SESSION_SECRET/);
     const full = { ENTRA_TENANT_ID: TENANT, ENTRA_CLIENT_ID: CLIENT, ENTRA_CLIENT_SECRET: 's', AUTH_PUBLIC_URL: PUBLIC, SESSION_SECRET: SECRET };

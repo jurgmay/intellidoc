@@ -6,6 +6,7 @@ import { IconAlertCircle, IconPlus, IconSearch } from '@tabler/icons-react';
 import { createCustomer, listCustomers, type CustomerRow } from '../api/customers';
 import { useColumnWidths, type ColumnSpec } from '../components/useColumnWidths';
 import { run } from './customer/shared';
+import { useIsAdmin } from '../auth';
 
 /** Puts each child directly under its parent. A row whose parent is not in the list (filtered out) stays at the top level. */
 function inHierarchy(rows: CustomerRow[]): { row: CustomerRow; depth: number }[] {
@@ -42,6 +43,7 @@ const COLUMNS: (ColumnSpec<Item> & { align?: 'center' })[] = [
 ];
 
 export function CustomersPage() {
+  const isAdmin = useIsAdmin();
   const nav = useNavigate();
   const [search, setSearch] = useState('');
   const [debounced] = useDebouncedValue(search, 250);
@@ -75,7 +77,7 @@ export function CustomersPage() {
           <Title order={2}>Customers</Title>
           <Text c="dimmed" size="sm">Everything that decides how a customer&apos;s files are imported: accounts, brands, envelopes, address matching, batching and notifications.</Text>
         </div>
-        <Button leftSection={<IconPlus size={16} />} onClick={() => { setAdding(true); setCode(''); setName(''); setErrors({}); }}>New customer</Button>
+        {isAdmin && <Button leftSection={<IconPlus size={16} />} onClick={() => { setAdding(true); setCode(''); setName(''); setErrors({}); }}>New customer</Button>}
       </Group>
       <Group>
         <TextInput placeholder="Search by name, account code or job number" leftSection={<IconSearch size={16} />} value={search} onChange={(e) => setSearch(e.currentTarget.value)} w={420} aria-label="Search customers" />
