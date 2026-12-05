@@ -24,7 +24,7 @@ const lookups = {
   insertSizes: [{ id: 1, name: 'A4', widthMm: 210, heightMm: 297 }, { id: 2, name: 'DL', widthMm: null, heightMm: null }],
   envelopeStock: [{ id: 10, code: 'WH0101', description: 'C5 white window', size: 'C5' }],
 };
-const row = { id: 7, code: 'ACME', name: 'Acme Energy Ltd', misJobNumber: '24518', pendingJobNumber: '24601' as string | null, parentId: null as number | null, parentCode: null as string | null, isAddressMatching: true, isUseMrdf: false, isSso: false, isTesting: false, isDeleted: false, accountCount: 1, brandCount: 2, envelopeCount: 1 };
+const row = { id: 7, code: 'ACME', name: 'Acme Energy Ltd', misJobNumber: '24518', pendingJobNumber: '24601' as string | null, parentId: null as number | null, parentCode: null as string | null, isAddressMatching: true, isUseMrdf: false, isArchiveMailpieces: false, isSso: false, isTesting: false, isDeleted: false, accountCount: 1, brandCount: 2, envelopeCount: 1 };
 
 let calls: { url: string; method: string; body?: any }[];
 let respond: (url: string, method: string, body: any) => { status: number; json?: unknown };
@@ -81,6 +81,13 @@ describe('Customers list', () => {
     const pill = await screen.findByText('MRDF');
     expect(pill.closest('.mantine-Badge-root')).toHaveAttribute('data-variant', 'light');
     expect(pill.closest('.mantine-Badge-root')?.getAttribute('style')).toMatch(/green/);
+  });
+  it('shows a cyan Archiving pill for a customer that archives its mailpieces, and no other row', async () => {
+    respond = (url) => (url.startsWith('/api/customers?') ? { status: 200, json: { rows: [{ ...row, isArchiveMailpieces: true }, { ...row, id: 8, code: 'BETA', name: 'Beta Ltd' }] } } : { status: 204 });
+    wrap('/customers');
+    const pill = await screen.findByText('Archiving');
+    expect(pill.closest('.mantine-Badge-root')?.getAttribute('style')).toMatch(/cyan/);
+    expect(screen.getAllByText('Archiving')).toHaveLength(1);
   });
   it('lists customers with their counts and searches as you type', async () => {
     wrap('/customers');
