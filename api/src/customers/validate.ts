@@ -53,8 +53,8 @@ export function parseDetails(body: Body): Omit<CustomerDetailsInput, 'rowVersion
   const archiveDirectoryTag = text(errs, body, 'archiveDirectoryTag', 'Archive directory tag', 100, false);
   const logo1 = text(errs, body, 'logo1', 'Logo 1', 8, false);
   const logo2 = text(errs, body, 'logo2', 'Logo 2', 8, false);
-  const rry = body?.['recipientRetentionYears'] ?? null;
-  if (rry !== null && (typeof rry !== 'number' || !Number.isInteger(rry) || rry < 1 || rry > 50)) errs['recipientRetentionYears'] = 'Years to keep recipient addresses must be a whole number from 1 to 50, or empty to use the company setting';
+  const rry = body?.['recipientRetentionMonths'] ?? null;
+  if (rry !== null && (typeof rry !== 'number' || !Number.isInteger(rry) || rry < 1 || rry > 600)) errs['recipientRetentionMonths'] = 'Months to keep recipient addresses must be a whole number from 1 to 600, or empty to use the company setting';
   const cm = body?.['colourMode'];
   if (!COLOUR_MODES.includes(cm as ColourMode)) errs['colourMode'] = 'Choose how the colour is printed';
   const batchingKey = text(errs, body, 'batchingKey', 'Batching key', 100, false);
@@ -74,7 +74,7 @@ export function parseDetails(body: Body): Omit<CustomerDetailsInput, 'rowVersion
     flags[f] = flagsRaw[f] === true;
   }
   done(errs);
-  return { code: code!, name: name!, misJobNumber, pendingJobNumber, jobNumberRolloverDay: day as number, returnAddress, archiveCustomerTag, archiveProviderTag, archiveDirectoryTag, logo1, logo2, recipientRetentionYears: rry as number | null, colourMode: cm as ColourMode, flags, batchingKey, packSequenceKey, parentId, invoicingAccountId };
+  return { code: code!, name: name!, misJobNumber, pendingJobNumber, jobNumberRolloverDay: day as number, returnAddress, archiveCustomerTag, archiveProviderTag, archiveDirectoryTag, logo1, logo2, recipientRetentionMonths: rry as number | null, colourMode: cm as ColourMode, flags, batchingKey, packSequenceKey, parentId, invoicingAccountId };
 }
 
 export function parseBrandName(body: Body): string {

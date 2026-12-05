@@ -26,7 +26,7 @@ describe.skipIf(!cs)('MssqlSettingsStore', { timeout: 120_000 }, () => {
   it('reads every setting with the right type', async () => {
     const v = await store.read();
     expect(v).toMatchObject({ a4SheetWeightG: 5.625, machineEnclosingMaxSheets: 12, machineEnclosingEnvelopeSize: 'C5', xmlFirstEnabled: true, pdfWaitMinutes: 30, alertRecipients: '',
-      autoCompose: false, maxPagesPerPdf: 10000, activityKeepDays: 7, activityRowsShown: 30, historyRetentionYears: 7, recipientRetentionYears: 7, markSeqFontPt: 8, markDotXMm: 205.5, markDotYMm: 269, markDotDiameterMm: 2,
+      autoCompose: false, maxPagesPerPdf: 10000, activityKeepDays: 7, activityRowsShown: 30, historyRetentionYears: 7, recipientRetentionMonths: 18, identityRetentionMonths: 36, markSeqFontPt: 8, markDotXMm: 205.5, markDotYMm: 269, markDotDiameterMm: 2,
       mrdfOcrRotationDeg: 0, pageWidthMm: 210, pageHeightMm: 297, windowLeftMm: 15, windowTopMm: 25, windowWidthMm: 90, windowHeightMm: 35 });
   });
 
@@ -40,10 +40,10 @@ describe.skipIf(!cs)('MssqlSettingsStore', { timeout: 120_000 }, () => {
     await expect(pool.request().query('UPDATE intellidoc.settings SET pdf_wait_minutes = 0')).rejects.toThrow(/ck_settings_positive/);
   });
 
-  it('retention: both start at 7 years, are limited to 1-50, and the history period reaches the history tables where the server allows it', async () => {
-    expect(await store.read()).toMatchObject({ historyRetentionYears: 7, recipientRetentionYears: 7 });
-    await store.update([{ key: 'historyRetentionYears', oldValue: 7, newValue: 5 }, { key: 'recipientRetentionYears', oldValue: 7, newValue: 10 }], 'tester');
-    expect(await store.read()).toMatchObject({ historyRetentionYears: 5, recipientRetentionYears: 10 });
+  it('retention: history starts at 7 years, addresses at 18 months and names at 36 months, with limits, and the history period reaches the history tables where the server allows it', async () => {
+    expect(await store.read()).toMatchObject({ historyRetentionYears: 7, recipientRetentionMonths: 18, identityRetentionMonths: 36 });
+    await store.update([{ key: 'historyRetentionYears', oldValue: 7, newValue: 5 }, { key: 'recipientRetentionMonths', oldValue: 18, newValue: 24 }, { key: 'identityRetentionMonths', oldValue: 36, newValue: 48 }], 'tester');
+    expect(await store.read()).toMatchObject({ historyRetentionYears: 5, recipientRetentionMonths: 24, identityRetentionMonths: 48 });
     const supported = Boolean((await pool.request().query(`SELECT CASE WHEN CAST(SERVERPROPERTY('ProductMajorVersion') AS INT) >= 14 THEN 1 ELSE 0 END AS ok`)).recordset[0].ok)
       && Boolean((await pool.request().query(`SELECT CASE WHEN compatibility_level >= 140 THEN 1 ELSE 0 END AS ok FROM sys.databases WHERE database_id = DB_ID()`)).recordset[0].ok);
     if (supported) {
@@ -52,7 +52,7 @@ describe.skipIf(!cs)('MssqlSettingsStore', { timeout: 120_000 }, () => {
       expect(rows.every((r: { n: number; unit: string }) => r.n === 5 && r.unit === 'YEAR')).toBe(true);
     }
     await expect(pool.request().query('UPDATE intellidoc.settings SET history_retention_years = 0')).rejects.toThrow(/ck_settings_retention/);
-    await expect(pool.request().query('UPDATE intellidoc.settings SET recipient_retention_years = 51')).rejects.toThrow(/ck_settings_retention/);
+    await expect(pool.request().query('UPDATE intellidoc.settings SET recipient_retention_months = 601')).rejects.toThrow(/ck_settings_retention/);
     await expect(pool.request().input('years', sql.Int, 99).execute('intellidoc.apply_history_retention')).rejects.toThrow(/1 to 50/);
     // a refused period leaves the saved number alone
     await expect(store.update([{ key: 'historyRetentionYears', oldValue: 5, newValue: 99 }], 'tester')).rejects.toThrow();

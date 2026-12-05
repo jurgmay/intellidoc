@@ -69,7 +69,7 @@ export type FlagKey = (typeof FLAGS)[number];
 export interface ProductionFields {
   archiveCustomerTag: string | null; archiveProviderTag: string | null; archiveDirectoryTag: string | null; logo1: string | null; logo2: string | null;
   /** How many years after a job's export date this customer's recipient addresses are kept (lines after the name are then removed). null = the company setting (Settings, Data retention). */
-  recipientRetentionYears: number | null;
+  recipientRetentionMonths: number | null;
 }
 
 export interface CustomerDetail extends ProductionFields {

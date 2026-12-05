@@ -53,7 +53,7 @@ export function DetailsTab({ detail, lookups, patchDetails }: TabProps) {
   const [archDir, setArchDir] = useState(detail.archiveDirectoryTag ?? '');
   const [logo1, setLogo1] = useState(detail.logo1 ?? '');
   const [logo2, setLogo2] = useState(detail.logo2 ?? '');
-  const [keepYears, setKeepYears] = useState<number | ''>(detail.recipientRetentionYears ?? '');
+  const [keepMonths, setKeepMonths] = useState<number | ''>(detail.recipientRetentionMonths ?? '');
   const [colourMode, setColourMode] = useState<ColourMode>(detail.colourMode);
   const [flags, setFlags] = useState(detail.flags);
   const [parentId, setParentId] = useState<string | null>(detail.parent ? String(detail.parent.id) : null);
@@ -62,11 +62,11 @@ export function DetailsTab({ detail, lookups, patchDetails }: TabProps) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
-  const dirty = code !== detail.code || name !== detail.name || mis !== (detail.misJobNumber ?? '') || pending !== (detail.pendingJobNumber ?? '') || rollDay !== detail.jobNumberRolloverDay || invoicingId !== (detail.invoicing ? String(detail.invoicing.id) : '') || ret !== (detail.returnAddress ?? '') || archCust !== (detail.archiveCustomerTag ?? '') || archProv !== (detail.archiveProviderTag ?? '') || archDir !== (detail.archiveDirectoryTag ?? '') || logo1 !== (detail.logo1 ?? '') || logo2 !== (detail.logo2 ?? '') || (keepYears === '' ? null : keepYears) !== detail.recipientRetentionYears || colourMode !== detail.colourMode || FLAGS.some((f) => flags[f] !== detail.flags[f]) || parentId !== (detail.parent ? String(detail.parent.id) : null);
+  const dirty = code !== detail.code || name !== detail.name || mis !== (detail.misJobNumber ?? '') || pending !== (detail.pendingJobNumber ?? '') || rollDay !== detail.jobNumberRolloverDay || invoicingId !== (detail.invoicing ? String(detail.invoicing.id) : '') || ret !== (detail.returnAddress ?? '') || archCust !== (detail.archiveCustomerTag ?? '') || archProv !== (detail.archiveProviderTag ?? '') || archDir !== (detail.archiveDirectoryTag ?? '') || logo1 !== (detail.logo1 ?? '') || logo2 !== (detail.logo2 ?? '') || (keepMonths === '' ? null : keepMonths) !== detail.recipientRetentionMonths || colourMode !== detail.colourMode || FLAGS.some((f) => flags[f] !== detail.flags[f]) || parentId !== (detail.parent ? String(detail.parent.id) : null);
 
   const save = async () => {
     setSaving(true);
-    try { await patchDetails({ code: code.trim(), name: name.trim(), misJobNumber: orNull(mis), pendingJobNumber: orNull(pending), jobNumberRolloverDay: rollDay, invoicingAccountId: invoicingId === '' || parentChanged ? null : Number(invoicingId), returnAddress: orNull(ret), archiveCustomerTag: orNull(archCust), archiveProviderTag: orNull(archProv), archiveDirectoryTag: orNull(archDir), logo1: orNull(logo1), logo2: orNull(logo2), recipientRetentionYears: keepYears === '' ? null : keepYears, colourMode, flags, parentId: parentId === null ? null : Number(parentId) }); setErrors({}); }
+    try { await patchDetails({ code: code.trim(), name: name.trim(), misJobNumber: orNull(mis), pendingJobNumber: orNull(pending), jobNumberRolloverDay: rollDay, invoicingAccountId: invoicingId === '' || parentChanged ? null : Number(invoicingId), returnAddress: orNull(ret), archiveCustomerTag: orNull(archCust), archiveProviderTag: orNull(archProv), archiveDirectoryTag: orNull(archDir), logo1: orNull(logo1), logo2: orNull(logo2), recipientRetentionMonths: keepMonths === '' ? null : keepMonths, colourMode, flags, parentId: parentId === null ? null : Number(parentId) }); setErrors({}); }
     catch (e) { setErrors((e as { fieldErrors?: Record<string, string> }).fieldErrors ?? {}); }
     finally { setSaving(false); }
   };
@@ -103,8 +103,8 @@ export function DetailsTab({ detail, lookups, patchDetails }: TabProps) {
           <TextInput label="Archive directory tag" value={archDir} onChange={(e) => setArchDir(e.currentTarget.value)} error={errors['archiveDirectoryTag']} />
           <TextInput label="Logo 1" description="Logo bitmap the inserter prints (MRDF only, up to 8 characters)." maxLength={8} value={logo1} onChange={(e) => setLogo1(e.currentTarget.value)} error={errors['logo1']} />
           <TextInput label="Logo 2" maxLength={8} value={logo2} onChange={(e) => setLogo2(e.currentTarget.value)} error={errors['logo2']} />
-          <NumberInput label="Keep recipient addresses for" description="Years after a job's export date. After that the address lines below the name are removed; the name, postcode and the mailpiece's counts and prices stay. Leave empty to use the company setting (Settings, Data retention). A sub-account follows its customer."
-            placeholder="Company setting" min={1} max={50} allowDecimal={false} value={keepYears} onChange={(v) => setKeepYears(typeof v === 'number' ? v : '')} error={errors['recipientRetentionYears']} />
+          <NumberInput label="Keep recipient addresses for" description="Months after a job's export date. After that the address lines below the name are removed; the name, postcode and the mailpiece's counts and prices stay. Leave empty to use the company setting (Settings, Data retention). A sub-account follows its customer."
+            placeholder="Company setting" min={1} max={600} allowDecimal={false} value={keepMonths} onChange={(v) => setKeepMonths(typeof v === 'number' ? v : '')} error={errors['recipientRetentionMonths']} />
           <Select label="Colour mode" allowDeselect={false}
             description="How the PDF is printed when it is composed. Pricing bills the pages as composed: a first-page mode bills one colour page per pack (or per mailpiece), the rest mono. Blank pages stay blank. A sub-account uses its parent's."
             data={(Object.keys(COLOUR_MODE_LABELS) as ColourMode[]).map((v) => ({ value: v, label: COLOUR_MODE_LABELS[v] }))} value={colourMode} onChange={(v) => setColourMode((v ?? 'ORIGINAL') as ColourMode)} error={errors['colourMode']} />

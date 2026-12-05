@@ -576,10 +576,16 @@ export const SETTINGS: SettingDef[] = [
     appliesTo: 'When you save. It works on SQL Server 2017 or later with the database at compatibility level 140 or higher; on an older server the number is saved but nothing is removed automatically.',
   },
   {
-    key: 'recipientRetentionYears', column: 'recipient_retention_years', group: 'Data retention', label: 'Keep recipient addresses for', type: 'integer', unit: 'years', min: 1, max: 50,
+    key: 'recipientRetentionMonths', column: 'recipient_retention_months', group: 'Data retention', label: 'Keep recipient addresses for', type: 'integer', unit: 'months', min: 1, max: 600,
     description: 'How long a recipient\u2019s address is kept after the job\u2019s export date. After that the address lines below the name are removed; the name, the postcode and everything about the mailpiece (counts, weights, prices, account, brand, envelope) stay, so reports and invoices are unchanged. A customer can have its own period on its Details tab. An address shared by several mailpieces is kept until the newest of them has passed its period.',
     usedBy: 'The folder watcher, once a day and shortly after it starts. It removes address lines in batches and writes a line to the change history of each run. Print files and the XML and PDF a job came from are outside the database and are removed by the workflow software.',
     appliesTo: 'At the next daily run. Shortening the period makes more addresses due then, and lines that have been removed cannot be brought back. To see what would go first, run npm run db:purge-recipients -- --preview in the ingest folder.',
+  },
+  {
+    key: 'identityRetentionMonths', column: 'identity_retention_months', group: 'Data retention', label: 'Keep recipient names and postcodes for', type: 'integer', unit: 'months', min: 1, max: 600,
+    description: 'How long a recipient\u2019s name and postcode are kept after the job\u2019s export date. After that the name (line 1 of the address), the postcode and the best-effort first name and surname on the letters are removed, so the mailpiece no longer says who it was for. The mailpieces and letters themselves, with their counts, weights, prices, account, brand and envelope, and the country, stay, so reports, invoices and dockets are unchanged. This is a company setting; a customer\u2019s own address period does not change it. It should be longer than the period for addresses: the name goes only after the address lines have gone.',
+    usedBy: 'The folder watcher, once a day and shortly after it starts, after the address lines have been removed. It works in batches and writes a line to the change history of each run.',
+    appliesTo: 'At the next daily run. Shortening the period makes more names due then, and names that have been removed cannot be brought back. To see what would go first, run npm run db:purge-identity -- --preview in the ingest folder.',
   },
 ];
 
