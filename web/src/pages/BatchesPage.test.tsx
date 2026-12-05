@@ -70,6 +70,15 @@ describe('BatchesPage', () => {
     expect(within(screen.getByRole('button', { name: 'Show the mailpieces in batch 7002' })).queryByText('DocuWare')).toBeNull();
   });
 
+  it('lays the figures of every batch out on the same grid, so a figure is in the same place whatever the others say', async () => {
+    respond = (url) => url.startsWith('/api/recipients/scopes') ? { status: 200, json: { rows: scopes } }
+      : { status: 200, json: { scope: { id: 1, label: 'Odevo' }, rows: [batch(7001, { status: 'Docketed', archive: { archived: 1, total: 2, failed: 0, error: null } }), batch(7002, { invoicingName: 'A much longer invoicing account name than the other one' })], truncated: false } };
+    show(); await search();
+    const grids = screen.getAllByTestId('batch-fields');
+    expect(grids).toHaveLength(2);
+    for (const g of grids) { expect(g.style.display).toBe('grid'); expect(g.style.gridTemplateColumns).toMatch(/repeat\(auto-fill, minmax\(/); }
+  });
+
   it('requires an account before searching', async () => {
     show();
     await userEvent.click(screen.getByRole('button', { name: 'Search' }));
