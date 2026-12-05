@@ -56,7 +56,7 @@ describe.skipIf(!hasDb)('archive items', { timeout: 120_000 }, () => {
     expect(ann!.fields.customer).not.toBe('');
     expect(ann!.fields.postalService).toBeTruthy(); expect(ann!.fields.postalFormat).toBeTruthy();
     expect(ann!.fields.mailingDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    expect(bea!.fields.passthrough).toEqual({});
+    expect(bea!.fields.passthrough).toEqual({ Brand: 'Remus' });   // the test helper gives every pack Brand=Remus
     // as printed: a pack of an odd number of pages is followed by a blank page, so the next mailpiece starts on a front
     const counts = r.items.map((i) => i.lastPage - i.firstPage + 1);
     expect(counts).toEqual([4, 2, 2, 2]);
