@@ -13,12 +13,12 @@ describe.skipIf(!hasDb)('removing history past its retention period (migration 0
   const builtIn = async (): Promise<boolean> => (await count(`SELECT CASE WHEN CAST(SERVERPROPERTY('ProductMajorVersion') AS INT) >= 14 AND (SELECT compatibility_level FROM sys.databases WHERE database_id = DB_ID()) >= 140
                                                                    AND (SELECT is_temporal_history_retention_enabled FROM sys.databases WHERE database_id = DB_ID()) = 1 THEN 1 ELSE 0 END AS n`)) === 1;
 
-  /** Makes two history rows for the settings table, then moves them `years` years into the past. */
+  /** Makes two history rows for the settings table, then moves every version in the table `years` years into the past (start and end by the same amount, so versions do not overlap). */
   async function ageSettingsHistory(years: number): Promise<void> {
     await run(`UPDATE intellidoc.settings SET dockets_recipients = N'a@example.com'`);
     await run(`UPDATE intellidoc.settings SET dockets_recipients = N'b@example.com'`);
     await run(`ALTER TABLE intellidoc.settings SET (SYSTEM_VERSIONING = OFF)`);
-    await run(`UPDATE intellidoc.settings_history SET sys_start = DATEADD(YEAR, -${years + 1}, sys_start), sys_end = DATEADD(YEAR, -${years}, sys_end)`);
+    await run(`UPDATE intellidoc.settings_history SET sys_start = DATEADD(YEAR, -${years}, sys_start), sys_end = DATEADD(YEAR, -${years}, sys_end)`);
     await run(`ALTER TABLE intellidoc.settings SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = intellidoc.settings_history))`);
   }
 
