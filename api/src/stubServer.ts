@@ -94,7 +94,7 @@ const batch = (batchCode: number, over: Partial<MemoryBatch>): MemoryBatch => {
   return { batchId: batchCode, batchCode, status: 'Printed', job: mine[0]?.job ?? '', createdAt: '2026-11-18T09:31:00', department: 'Machine enclosing', service: 'Royal Mail 2nd Class (Letter)', envelope: 'C5 window envelope',
     brand: mine[0]?.brand ?? null, invoicingCode: mine[0]?.invoicingCode ?? '', invoicingName: mine[0]?.invoicingName ?? '', mailpieces: mine.length, mailpiecesInBatch: mine.length, cancelled: 0,
     packs: mine.reduce((a, r) => a + r.packs.length, 0), pages: mine.reduce((a, r) => a + r.packs.reduce((b, k) => b + k.pageCount, 0), 0), sheets: mine.length,
-    priceSell: Math.round(mine.reduce((a, r) => a + (r.priceSell ?? 0), 0) * 1e4) / 1e4, unpriced: mine.filter((r) => r.priceSell === null).length,
+    priceSell: Math.round(mine.reduce((a, r) => a + (r.priceSell ?? 0), 0) * 1e4) / 1e4, unpriced: mine.filter((r) => r.priceSell === null).length, archive: null,
     ancestors: [...new Set(mine.flatMap((r) => r.ancestors))], ...over };
 };
 // Audit report details for the same mailpieces (no page images: the stub has no customer PDFs)

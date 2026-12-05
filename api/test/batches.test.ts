@@ -16,7 +16,7 @@ let store: MemoryBatchStore;
 
 const batch = (batchCode: number, ancestors: number[], over: Partial<MemoryBatch> = {}): MemoryBatch => ({
   batchId: batchCode, batchCode, status: 'Printed', job: `Statements ${batchCode}`, createdAt: '2026-11-18T09:30:00', department: 'Machine enclosing', service: 'Royal Mail 2nd Class (Letter)',
-  envelope: 'C5 window', brand: null, invoicingCode: 'X', invoicingName: 'X', mailpieces: 2, mailpiecesInBatch: 2, cancelled: 0, packs: 3, pages: 6, sheets: 4, priceSell: 1.5, unpriced: 0, ancestors, ...over,
+  envelope: 'C5 window', brand: null, invoicingCode: 'X', invoicingName: 'X', mailpieces: 2, mailpiecesInBatch: 2, cancelled: 0, packs: 3, pages: 6, sheets: 4, priceSell: 1.5, unpriced: 0, archive: null, ancestors, ...over,
 });
 
 beforeEach(async () => {
@@ -35,6 +35,12 @@ const get = (qs: string) => app.inject({ method: 'GET', url: `/api/batches/searc
 const codes = async (qs: string): Promise<number[]> => ((await get(qs)).json().rows as { batchCode: number }[]).map((r) => r.batchCode);
 
 describe('batch search', () => {
+  it('passes on how far the archiving in DocuWare has got', async () => {
+    store.batches[0]!.archive = { archived: 1, total: 2, failed: 1, error: 'DocuWare refused it' };
+    const rows = (await get('accountId=1')).json().rows as { batchCode: number; archive: unknown }[];
+    expect(rows.find((r) => r.batchCode === 100)!.archive).toEqual({ archived: 1, total: 2, failed: 1, error: 'DocuWare refused it' });
+    expect(rows.find((r) => r.batchCode === 101)!.archive).toBeNull();
+  });
   it('needs an account', async () => {
     const r = await get('code=100');
     expect(r.statusCode).toBe(422);

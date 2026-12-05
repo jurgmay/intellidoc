@@ -4,13 +4,13 @@ import { MantineProvider } from '@mantine/core';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { theme } from '../theme';
-import { BatchesPage } from './BatchesPage';
+import { ArchiveStatus, BatchesPage } from './BatchesPage';
 import { resetBatchSearchSession } from './batchSearchSession';
 
 const scopes = [{ id: 1, label: 'Odevo', isCustomer: true }];
 const batch = (batchCode: number, over: Record<string, unknown> = {}) => ({
   batchId: batchCode, batchCode, status: 'Printed', job: `Statements ${batchCode}`, createdAt: '2026-11-18T09:30:00', department: 'Machine enclosing', service: 'Royal Mail 2nd Class (Letter)', envelope: 'C5 window',
-  brand: null, invoicingCode: 'ODEVO', invoicingName: 'Odevo', mailpieces: 2, mailpiecesInBatch: 2, cancelled: 0, packs: 3, pages: 6, sheets: 4, priceSell: 2.5, unpriced: 0, ...over,
+  brand: null, invoicingCode: 'ODEVO', invoicingName: 'Odevo', mailpieces: 2, mailpiecesInBatch: 2, cancelled: 0, packs: 3, pages: 6, sheets: 4, priceSell: 2.5, unpriced: 0, archive: null, ...over,
 });
 const piece = (mailpieceId: number, name: string, sequenceNumber: number | null) => ({
   mailpieceId, sequenceNumber, batchCode: 7001, batchStatus: 'Printed', job: 'job-9', releaseDate: '2026-11-18T09:30:00', addressLines: [name, '12 Mill Lane', 'Leeds'], postcode: 'LS1 4AB', isCancelled: false,
@@ -41,7 +41,35 @@ async function search() {
 }
 const piecesCalls = () => urls.filter((u) => u.startsWith('/api/recipients/search'));
 
+describe('ArchiveStatus', () => {
+  const ui = (a: Parameters<typeof ArchiveStatus>[0]['a'], status = 'Docketed') => render(<MantineProvider theme={theme}><ArchiveStatus a={a} status={status} /></MantineProvider>);
+  it('says all archived once every mailpiece is in DocuWare', () => {
+    ui({ archived: 14, total: 14, failed: 0, error: null });
+    expect(screen.getByText('All 14 archived')).toBeInTheDocument();
+  });
+  it('shows progress, and that it waits for docketing or for the next try', () => {
+    const { unmount } = ui({ archived: 0, total: 14, failed: 0, error: null }, 'Printed');
+    expect(screen.getByText('0 of 14 archived')).toBeInTheDocument(); expect(screen.getByText('After the batch is docketed')).toBeInTheDocument();
+    unmount();
+    ui({ archived: 3, total: 14, failed: 0, error: null });
+    expect(screen.getByText('Waiting to be sent')).toBeInTheDocument();
+  });
+  it('shows the failures and what went wrong', () => {
+    ui({ archived: 12, total: 14, failed: 2, error: 'DocuWare refused 1-000003.pdf (HTTP 400)' });
+    expect(screen.getByText('12 of 14 archived')).toBeInTheDocument();
+    expect(screen.getByText(/2 failed, trying again: DocuWare refused 1-000003.pdf/)).toBeInTheDocument();
+  });
+});
+
 describe('BatchesPage', () => {
+  it('shows the DocuWare progress of a batch of a customer that archives, and nothing for one that does not', async () => {
+    respond = (url) => url.startsWith('/api/recipients/scopes') ? { status: 200, json: { rows: scopes } }
+      : { status: 200, json: { scope: { id: 1, label: 'Odevo' }, rows: [batch(7001, { status: 'Docketed', archive: { archived: 1, total: 2, failed: 0, error: null } }), batch(7002)], truncated: false } };
+    show(); await search();
+    expect(within(screen.getByRole('button', { name: 'Show the mailpieces in batch 7001' })).getByText('1 of 2 archived')).toBeInTheDocument();
+    expect(within(screen.getByRole('button', { name: 'Show the mailpieces in batch 7002' })).queryByText('DocuWare')).toBeNull();
+  });
+
   it('requires an account before searching', async () => {
     show();
     await userEvent.click(screen.getByRole('button', { name: 'Search' }));
