@@ -43,7 +43,7 @@ The watcher runs the queue every minute (when `COMPOSE_OUT_DIR` is set, because 
 
 `npm run archive:run -- <printDir>` (or `archive:run:env`) runs the queue once by hand, as the watcher would, and says what it did. It stores real documents.
 
-To see which mailpieces failed and why, in SSMS:
+The **Batches page** shows the progress of each batch of a customer that archives, in a DocuWare column: *All 14 archived*, or *3 of 14 archived* with *Waiting to be sent* (or *After the batch is docketed*), and in red how many failed and what went wrong with the latest one. For each mailpiece, in SSMS:
 
 ```sql
 SELECT b.batch_code, m.sequence_number, a.attempts, a.last_attempt_at, a.last_error
@@ -55,5 +55,4 @@ WHERE a.archived_at IS NULL ORDER BY b.batch_code, m.sequence_number;
 
 ## Still to do
 
-* Showing whether a batch is archived (and what failed) on the Batches page, instead of the query above.
 * Country is sent as the code in the database (`GB`); say if DocuWare should have the country name, or nothing for the UK.

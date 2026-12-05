@@ -12,6 +12,18 @@ import { EMPTY_BATCH_FORM, getBatchSearchSession, saveBatchSearchSession, type B
 const PAGE = 50;
 const money = (n: number): string => `£${n.toFixed(2)}`;
 
+/** How far a batch's mailpieces have got into DocuWare. */
+export function ArchiveStatus({ a, status }: { a: NonNullable<BatchRow['archive']>; status: string }) {
+  if (a.total > 0 && a.archived === a.total) return <Text size="sm" c="teal">All {a.total} archived</Text>;
+  return (
+    <>
+      <Text size="sm">{a.archived} of {a.total} archived</Text>
+      {a.failed > 0 ? <Text size="xs" c="red" title={a.error ?? undefined}>{a.failed} failed, trying again{a.error ? `: ${a.error}` : ''}</Text>
+        : <Text size="xs" c="dimmed">{status === 'Docketed' ? 'Waiting to be sent' : 'After the batch is docketed'}</Text>}
+    </>
+  );
+}
+
 /** Finds batches. Click a batch to show its mailpieces, and a mailpiece to show its letters. A search covers one account and the accounts below it. */
 export function BatchesPage() {
   const [scopes, setScopes] = useState<SearchScope[] | null>(null);
@@ -86,6 +98,7 @@ export function BatchesPage() {
           <Field label="Pages">{b.pages}<Text size="xs" c="dimmed">{b.sheets} sheets</Text></Field>
           <Field label="Service">{b.service}<Text size="xs" c="dimmed">{b.envelope}</Text></Field>
           <Field label="Enclosing">{b.department}</Field>
+          {b.archive && <Field label="DocuWare"><ArchiveStatus a={b.archive} status={b.status} /></Field>}
           <Field label="Invoiced to">{b.invoicingName}{b.brand && <Text size="xs" c="dimmed">{b.brand}</Text>}</Field>
         </Group>
         <Field label="Price">{money(b.priceSell)}{b.unpriced > 0 && <Text size="xs" c="orange">{b.unpriced} not priced</Text>}</Field>

@@ -16,6 +16,18 @@ export interface BatchQuery {
   limit: number;
 }
 
+/** How far the archiving of a batch's mailpieces in DocuWare has got. */
+export interface BatchArchive {
+  /** Mailpieces in the batch (not cancelled) that DocuWare has accepted. */
+  archived: number;
+  /** All the mailpieces in the batch (not cancelled). */
+  total: number;
+  /** Mailpieces that have been tried and failed, and are waiting for another try. */
+  failed: number;
+  /** What went wrong with the most recent failure. */
+  error: string | null;
+}
+
 /** One batch: what is common to every mailpiece in it. */
 export interface BatchRow {
   batchId: number;
@@ -43,6 +55,8 @@ export interface BatchRow {
   /** What the customer pays for the priced mailpieces in scope; `unpriced` of them have no price yet. */
   priceSell: number;
   unpriced: number;
+  /** null when the customer does not archive mailpieces in DocuWare, or the batch was cancelled. */
+  archive: BatchArchive | null;
 }
 
 export interface BatchResult { scope: { id: number; label: string }; rows: BatchRow[]; truncated: boolean }

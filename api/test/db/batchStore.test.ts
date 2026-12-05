@@ -76,4 +76,17 @@ describe.skipIf(!cs)('MssqlBatchStore', { timeout: 120_000 }, () => {
     const page = await mailpieces.search({ ...base, limit: 1, offset: 1 });
     expect(page.rows[0]!.mailpieceId).toBe(all.rows[1]!.mailpieceId);
   });
+  it('shows how far archiving in DocuWare has got, only for a customer that archives', async () => {
+    const run = (text: string) => pool.request().query(text);
+    const row = async () => (await store.search(q())).rows[0]!;
+    expect((await row()).archive).toBeNull();
+    await run(`UPDATE intellidoc.account SET is_archive_mailpieces = 1 WHERE account_id = ${customer}`);
+    const total = (await row()).mailpiecesInBatch;
+    expect((await row()).archive).toEqual({ archived: 0, total, failed: 0, error: null });
+    const ids = (await run(`SELECT mailpiece_id AS n FROM intellidoc.mailpiece ORDER BY mailpiece_id`)).recordset.map((r) => Number(r.n));
+    await run(`INSERT INTO intellidoc.mailpiece_archive (mailpiece_id, docuware_document_id, archived_at, attempts) VALUES (${ids[0]}, N'1001', SYSUTCDATETIME(), 1)`);
+    await run(`INSERT INTO intellidoc.mailpiece_archive (mailpiece_id, attempts, last_attempt_at, last_error) VALUES (${ids[1]}, 2, SYSUTCDATETIME(), N'DocuWare refused it')`);
+    expect((await row()).archive).toEqual({ archived: 1, total, failed: 1, error: 'DocuWare refused it' });
+    await run(`DELETE FROM intellidoc.mailpiece_archive; UPDATE intellidoc.account SET is_archive_mailpieces = 0 WHERE account_id = ${customer}`);
+  });
 });
