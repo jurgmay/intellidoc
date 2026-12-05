@@ -89,6 +89,14 @@ describe('Customers list', () => {
     expect(pill.closest('.mantine-Badge-root')?.getAttribute('style')).toMatch(/cyan/);
     expect(screen.getAllByText('Archiving')).toHaveLength(1);
   });
+  it('shows the pills in alphabetical order', async () => {
+    respond = (url) => (url.startsWith('/api/customers?') ? { status: 200, json: { rows: [{ ...row, isArchiveMailpieces: true, isUseMrdf: true, isSso: true, isTesting: true, isDeleted: true }] } } : { status: 204 });
+    wrap('/customers');
+    await screen.findByText('Archiving');
+    const names = ['Address matching', 'Archiving', 'Deleted', 'MRDF', 'SSO', 'Testing'];
+    const shown = Array.from(document.querySelectorAll('.mantine-Badge-label')).map((e) => e.textContent).filter((t) => names.includes(t ?? ''));
+    expect(shown).toEqual(names);
+  });
   it('lists customers with their counts and searches as you type', async () => {
     wrap('/customers');
     expect(await screen.findByText('Acme Energy Ltd')).toBeInTheDocument();
