@@ -15,10 +15,19 @@ export class ReferenceError_ extends Error {}
 
 type Input = [name: string, type: sql.ISqlType | (() => sql.ISqlType), value: unknown];
 
+/** SQL Server's driver answers a string longer than its declared length with an obscure protocol error; say which value it is instead. */
+export function checkLength([name, type, value]: Input): void {
+  const t = (typeof type === 'function' ? type() : type) as { length?: number };
+  if (typeof value === 'string' && typeof t.length === 'number' && t.length > 0 && value.length > t.length) {
+    throw new Error(`The value for "${name}" is ${value.length} characters long, but the database holds at most ${t.length}: "${value.slice(0, 40)}${value.length > 40 ? '…' : ''}"`);
+  }
+}
+
 class Db {
   constructor(private readonly tx: sql.Transaction) {}
   async rows<T>(text: string, inputs: Input[] = []): Promise<T[]> {
     const r = new sql.Request(this.tx);
+    inputs.forEach(checkLength);
     for (const [n, t, v] of inputs) r.input(n, t, v);
     return (await r.query(text)).recordset as T[];
   }
