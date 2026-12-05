@@ -46,6 +46,8 @@ Copy `.env.test.example` to `.env.test` and put the test database's connection s
 wins over the file. `npm test` skips the database tests when the variable is absent, so it still runs everywhere; `npm run test:db`
 stops with "`.env.test`: not found" if the file is missing, rather than skipping silently.
 
+While fixing a failing test, `npm run test:db:fast` stops at the first failure, prints its error straight away and lists each test as it finishes. Add a file name to run only that file, e.g. `npm run test:db:fast -- test/db/historyPurge.test.ts`, and `-t "part of the test name"` to run one test.
+
 ## Folder watcher (service)
 
 Watches a folder for `<name>.xml` + `<name>.pdf` pairs and runs the ingest into SQL Server.

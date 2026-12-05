@@ -8,6 +8,7 @@
     "typecheck": "tsc --noEmit",
     "dry-run": "tsx src/cli.ts",
     "test:db": "node --env-file=.env.test node_modules/vitest/vitest.mjs run test/db",
+    "test:db:fast": "node --env-file=.env.test node_modules/vitest/vitest.mjs run test/db --bail=1 --reporter=verbose",
     "watch": "tsx src/watch.ts",
     "db:init": "tsx src/initDevDb.ts",
     "watch:env": "tsx --env-file=.env src/watch.ts",
