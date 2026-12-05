@@ -4,7 +4,8 @@ import { MantineProvider } from '@mantine/core';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { theme } from '../theme';
-import { ArchiveStatus, BatchesPage } from './BatchesPage';
+import { act } from '@testing-library/react';
+import { ArchiveStatus, BatchesPage, MAX_REFRESHES, REFRESH_MS, waitingForDocuware } from './BatchesPage';
 import { resetBatchSearchSession } from './batchSearchSession';
 
 const scopes = [{ id: 1, label: 'Odevo', isCustomer: true }];
@@ -206,5 +207,46 @@ describe('BatchesPage', () => {
     expect(screen.queryByText('Batch 7001')).not.toBeInTheDocument();
     cleanup(); show();
     expect(screen.queryByText('Batch 7001')).not.toBeInTheDocument();
+  });
+});
+
+describe('BatchesPage keeps DocuWare progress up to date', () => {
+  const searches = () => urls.filter((u) => u.startsWith('/api/batches/search'));
+  const progress = (archived: number, status = 'Docketed') => (url: string) => url.startsWith('/api/recipients/scopes') ? { status: 200, json: { rows: scopes } }
+    : { status: 200, json: { scope: { id: 1, label: 'Odevo' }, rows: [batch(7001, { status, archive: { archived, total: 2, failed: 0, error: null } })], truncated: false } };
+  afterEach(() => vi.useRealTimers());
+
+  it('asks again while a docketed batch is still being sent, shows the new progress, and stops once all are archived', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    respond = progress(0);
+    show(); await search();
+    expect(screen.getByText('0 of 2 archived')).toBeInTheDocument();
+    expect(searches()).toHaveLength(1);
+    respond = progress(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(REFRESH_MS); });
+    expect(await screen.findByText('1 of 2 archived')).toBeInTheDocument();
+    expect(searches()).toHaveLength(2);
+    respond = progress(2);
+    await act(async () => { await vi.advanceTimersByTimeAsync(REFRESH_MS); });
+    expect(await screen.findByText('All 2 archived')).toBeInTheDocument();
+    expect(searches()).toHaveLength(3);
+    await act(async () => { await vi.advanceTimersByTimeAsync(REFRESH_MS * 3); });
+    expect(searches()).toHaveLength(3);
+  });
+
+  it('does not ask again when nothing is waiting for DocuWare', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    show(); await search();
+    await act(async () => { await vi.advanceTimersByTimeAsync(REFRESH_MS * 3); });
+    expect(searches()).toHaveLength(1);
+  });
+
+  it('waits only for docketed batches of customers that archive, with something left to send', () => {
+    const b = (status: string, archive: { archived: number; total: number; failed: number; error: string | null } | null) => ({ status, archive }) as Parameters<typeof waitingForDocuware>[0][number];
+    expect(waitingForDocuware([b('Docketed', { archived: 1, total: 2, failed: 0, error: null })])).toBe(true);
+    expect(waitingForDocuware([b('Docketed', { archived: 2, total: 2, failed: 0, error: null })])).toBe(false);
+    expect(waitingForDocuware([b('Printed', { archived: 0, total: 2, failed: 0, error: null })])).toBe(false);
+    expect(waitingForDocuware([b('Docketed', null)])).toBe(false);
+    expect(MAX_REFRESHES).toBeGreaterThan(0);
   });
 });
