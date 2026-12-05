@@ -113,6 +113,12 @@ describe('pending job number', () => {
     await call('PUT', `/api/customers/${acme}`, details({ flags: flags({ isUseMrdf: true }) }));
     expect(await mrdf()).toBe(true);
   });
+  it('says in the list whether a customer archives its mailpieces', async () => {
+    const archiving = async () => (await call('GET', '/api/customers')).json().rows.find((x: { id: number }) => x.id === acme).isArchiveMailpieces;
+    expect(await archiving()).toBe(false);
+    await call('PUT', `/api/customers/${acme}`, details({ flags: flags({ isArchiveMailpieces: true }) }));
+    expect(await archiving()).toBe(true);
+  });
   it('says in the list whether a customer uses SSO, and calls the flag Uses SSO', async () => {
     const sso = async () => (await call('GET', '/api/customers')).json().rows.find((x: { id: number }) => x.id === acme).isSso;
     expect(await sso()).toBe(false);
