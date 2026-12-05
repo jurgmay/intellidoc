@@ -1,7 +1,7 @@
 import sql from 'mssql';
 import { NotFoundError } from '../errors.js';
 import type { MailpiecePrice, RecipientPack, RecipientQuery, RecipientResult, RecipientRow, RecipientStore, SearchScope } from './types.js';
-import { containsPattern, referencePattern } from './validate.js';
+import { containsPattern, fulltextQuery, referencePattern } from './validate.js';
 
 /** `pack.document_sequence` for a pack that the customer's sequence rules do not list. */
 const UNLISTED = 99;
@@ -16,6 +16,15 @@ WITH tree (account_id) AS (
 /** The SQL behind recipient search. Every search starts from one account and walks down the tree, so it can never cover the whole system. */
 export class MssqlRecipientStore implements RecipientStore {
   constructor(private readonly pool: sql.ConnectionPool) {}
+
+  private fulltext: { at: number; ready: boolean } | null = null;
+  /** Are the full-text indexes in place (db/optional/fulltext_search.sql)? Looked at again after a minute, so that creating them needs no restart. Without them the search uses LIKE. */
+  private async fulltextReady(): Promise<boolean> {
+    if (this.fulltext && Date.now() - this.fulltext.at < 60_000) return this.fulltext.ready;
+    const r = await this.pool.request().query(`SELECT COUNT(*) AS n FROM sys.fulltext_indexes WHERE object_id IN (OBJECT_ID(N'intellidoc.address_line'), OBJECT_ID(N'intellidoc.address'))`);
+    this.fulltext = { at: Date.now(), ready: Number(r.recordset[0].n) === 2 };
+    return this.fulltext.ready;
+  }
 
   async scopes(): Promise<SearchScope[]> {
     const r = await this.pool.request().query(`
@@ -37,13 +46,28 @@ export class MssqlRecipientStore implements RecipientStore {
     // The name and address are the mailpiece's (every pack in it has the same address). A reference or a date matches when one of its packs has it.
     const where: string[] = [];
     const ofPack: string[] = [];
+    const ft = await this.fulltextReady();
+    const nameFt = ft && q.name ? fulltextQuery(q.name) : null;
     if (q.name) {
-      req.input('name', sql.NVarChar(400), containsPattern(q.name));
-      where.push(`EXISTS (SELECT 1 FROM intellidoc.address_line l WHERE l.address_id = m.address_id AND l.line_no = 1 AND l.text LIKE @name ESCAPE N'\\')`);
+      if (nameFt) {
+        req.input('name', sql.NVarChar(400), nameFt);
+        where.push(`EXISTS (SELECT 1 FROM intellidoc.address_line l WHERE l.address_id = m.address_id AND l.line_no = 1 AND CONTAINS(l.text, @name))`);
+      } else {
+        req.input('name', sql.NVarChar(400), containsPattern(q.name));
+        where.push(`EXISTS (SELECT 1 FROM intellidoc.address_line l WHERE l.address_id = m.address_id AND l.line_no = 1 AND l.text LIKE @name ESCAPE N'\\')`);
+      }
     }
+    const addrFt = ft && q.address ? fulltextQuery(q.address) : null;
     if (q.address) {
-      req.input('addr', sql.NVarChar(400), containsPattern(q.address));
-      where.push(`(EXISTS (SELECT 1 FROM intellidoc.address_line l WHERE l.address_id = m.address_id AND l.line_no > 1 AND l.text LIKE @addr ESCAPE N'\\') OR ad.postcode LIKE @addr ESCAPE N'\\')`);
+      if (addrFt) {
+        req.input('addr', sql.NVarChar(400), addrFt);
+        // each full-text predicate sits in a subquery of its own, which SQL Server needs when they are combined with OR
+        where.push(`(EXISTS (SELECT 1 FROM intellidoc.address_line l WHERE l.address_id = m.address_id AND l.line_no > 1 AND CONTAINS(l.text, @addr))
+                     OR EXISTS (SELECT 1 FROM intellidoc.address a2 WHERE a2.address_id = m.address_id AND CONTAINS(a2.postcode, @addr)))`);
+      } else {
+        req.input('addr', sql.NVarChar(400), containsPattern(q.address));
+        where.push(`(EXISTS (SELECT 1 FROM intellidoc.address_line l WHERE l.address_id = m.address_id AND l.line_no > 1 AND l.text LIKE @addr ESCAPE N'\\') OR ad.postcode LIKE @addr ESCAPE N'\\')`);
+      }
     }
     if (q.reference) {
       req.input('ref', sql.NVarChar(400), referencePattern(q.reference));

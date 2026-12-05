@@ -71,8 +71,8 @@ export function AuditReportPanel({ header }: { header: React.ReactNode }) {
             <Select label="Search in" description="The account you choose and every account below it." placeholder="Choose an account" searchable data={(scopes ?? []).map((s) => ({ value: String(s.id), label: s.label }))}
               value={account} onChange={setAccount} error={errors['accountId']} disabled={!scopes} withAsterisk />
             <Group grow align="flex-start">
-              <TextInput label="Name" description="Any part of the addressee" value={form.name} onChange={set('name')} error={errors['name']} />
-              <TextInput label="Address" description="Any part of an address line or the postcode" value={form.address} onChange={set('address')} error={errors['address']} />
+              <TextInput label="Name" description="Words, or the start of words, in the addressee" value={form.name} onChange={set('name')} error={errors['name']} />
+              <TextInput label="Address" description="Words, or the start of words, in an address line or the postcode" value={form.address} onChange={set('address')} error={errors['address']} />
             </Group>
             <Group grow align="flex-start">
               <TextInput label="Job GUID" value={form.jobGuid} onChange={set('jobGuid')} error={errors['jobGuid']} />

@@ -2137,3 +2137,11 @@ BEGIN
     SELECT table_name, rows_removed FROM @done ORDER BY table_name;
 END;
 GO
+
+/* ===========================================================================
+   38. KEY FOR FULL-TEXT SEARCH ON ADDRESS LINES (migration 0026)
+   =========================================================================== */
+ALTER TABLE intellidoc.address_line ADD address_line_id BIGINT IDENTITY(1, 1) NOT NULL;
+GO
+CREATE UNIQUE INDEX ux_address_line_id ON intellidoc.address_line (address_line_id);
+GO
