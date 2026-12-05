@@ -17,6 +17,8 @@
     "db:migrate:env": "tsx --env-file=.env src/migrate.ts",
     "db:purge-recipients": "tsx src/purgeRecipients.ts",
     "db:purge-recipients:env": "tsx --env-file=.env src/purgeRecipients.ts",
+    "db:purge-history": "tsx src/purgeHistory.ts",
+    "db:purge-history:env": "tsx --env-file=.env src/purgeHistory.ts",
     "db:mark-live": "tsx src/markLive.ts",
     "dockets": "tsx src/dockets/cli.ts",
     "dockets:env": "tsx --env-file=.env src/dockets/cli.ts",

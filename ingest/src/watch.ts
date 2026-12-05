@@ -15,6 +15,7 @@ import { LogMailer, SmtpMailer, type Mailer } from './mail.js';
 import { MssqlRepository } from './mssql/repository.js';
 import { loadReferenceData } from './mssql/reference.js';
 import { purgeRecipientData } from './mssql/recipientPurge.js';
+import { purgeOldHistory } from './mssql/historyPurge.js';
 import { DocketScheduler, sqlSchedulerDeps } from './dockets/auto.js';
 import { ArchiveQueue, sqlQueueDeps } from './archive/queue.js';
 import { MrdfPoller } from './mrdf/poller.js';
@@ -118,6 +119,14 @@ if (!cfg.dryRun && !cfg.once) {
   const purgeTimer = setInterval(purgeRecipients, 24 * 3_600_000);
   abortSignalCleanup(purgeTimer);
   setTimeout(purgeRecipients, 5 * 60_000).unref();
+  // history older than the retention period, on SQL Server 2016 (later versions do it themselves and this finds nothing)
+  const purgeHistory = (): void => {
+    purgeOldHistory(pool).then((r) => { if (r.total > 0) log('info', `History: removed ${r.total} old version(s) of rows past their retention period`); })
+      .catch((e) => log('error', `History purge: ${(e as Error).message}`));
+  };
+  const historyTimer = setInterval(purgeHistory, 24 * 3_600_000);
+  abortSignalCleanup(historyTimer);
+  setTimeout(purgeHistory, 10 * 60_000).unref();
   tick();
   log('info', `XML-first import ${live.xmlFirst ? 'on' : 'OFF'}: alert after ${live.pdfWaitMinutes} min without a PDF, then every ${live.pdfReminderMinutes} min (settings are re-read every minute)`);
 }
