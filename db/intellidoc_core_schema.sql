@@ -1922,3 +1922,9 @@ CREATE TABLE intellidoc.mailpiece_archive (
     CONSTRAINT ck_mailpiece_archive_done CHECK (archived_at IS NULL OR docuware_document_id IS NOT NULL)
 );
 GO
+
+/* ===========================================================================
+   34. POSTCODE LENGTH (migration 0022)
+   =========================================================================== */
+ALTER TABLE intellidoc.address ALTER COLUMN postcode NVARCHAR(50) NOT NULL;
+GO

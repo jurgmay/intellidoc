@@ -275,7 +275,7 @@ export class MssqlRepository implements Repository, PdfTracker {
           SET @id = SCOPE_IDENTITY(); SET @created = 1;
         END ELSE UPDATE intellidoc.address SET last_used = SYSUTCDATETIME() WHERE address_id = @id;
         SELECT @id AS id, @created AS created;`, [
-        ['h', sql.Char(64), p.address.hash], ['pc', sql.NVarChar(12), p.address.postcode], ['cc', sql.NChar(2), p.address.country.toUpperCase().slice(0, 2) || null]]))!;
+        ['h', sql.Char(64), p.address.hash], ['pc', sql.NVarChar(50), p.address.postcode], ['cc', sql.NChar(2), p.address.country.toUpperCase().slice(0, 2) || null]]))!;
       if (a.created) {
         for (const [i, text] of p.address.lines.entries()) {
           await db.exec('INSERT INTO intellidoc.address_line (address_id, line_no, text) VALUES (@a, @n, @t)', [['a', sql.BigInt, a.id], ['n', sql.TinyInt, i + 1], ['t', sql.NVarChar(200), text]]);
