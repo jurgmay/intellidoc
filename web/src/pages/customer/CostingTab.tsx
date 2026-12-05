@@ -6,6 +6,7 @@ import { createModel, getCosting, setCostingMode, type CostingMode, type Costing
 import { CostingModelEditor } from './CostingModelEditor';
 import { RepriceCard } from './RepriceCard';
 import { orNull, run, type TabProps } from './shared';
+import { useIsAdmin } from '../../auth';
 
 const today = (): string => new Date().toISOString().slice(0, 10);
 function status(m: ModelSummary, inForceId: number | null): { label: string; color: string } {
@@ -42,6 +43,7 @@ function ModelTable({ models, inForceId, onOpen }: { models: ModelSummary[]; inF
 }
 
 export function CostingTab({ detail }: TabProps) {
+  const isAdmin = useIsAdmin();
   const [o, setO] = useState<CostingOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [openId, setOpenId] = useState<number | null>(null);
@@ -89,11 +91,11 @@ export function CostingTab({ detail }: TabProps) {
       <Paper withBorder>
         <Group justify="space-between" p="md" pb={0}>
           <Text fw={600}>{o.source ? `Price lists of ${o.source.name}` : 'Price lists'}</Text>
-          {own && <Button size="xs" leftSection={<IconPlus size={14} />} onClick={open}>New model</Button>}
+          {own && isAdmin && <Button size="xs" leftSection={<IconPlus size={14} />} onClick={open}>New model</Button>}
         </Group>
-        {o.source ? <ModelTable models={o.sourceModels} inForceId={o.inForceId} /> : <ModelTable models={o.models} inForceId={o.inForceId} onOpen={setOpenId} />}
+        {o.source ? <ModelTable models={o.sourceModels} inForceId={o.inForceId} /> : <ModelTable models={o.models} inForceId={o.inForceId} onOpen={isAdmin ? setOpenId : undefined} />}
       </Paper>
-      <RepriceCard customerId={detail.id} />
+      {isAdmin && <RepriceCard customerId={detail.id} />}
       <Modal opened={adding} onClose={() => setAdding(false)} title="New costing model">
         <Stack>
           {general && <Alert color="red">{general}</Alert>}

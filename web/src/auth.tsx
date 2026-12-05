@@ -5,7 +5,7 @@ import { nav, signInAgain } from './api/signIn';
 export interface Me { name: string; email: string; roles: string[]; isAdmin: boolean; hasAccess: boolean; signedInByDevelopmentBypass: boolean }
 
 /** No provider (as in most tests) means nobody is signed in and nothing is hidden. */
-const AuthContext = createContext<Me | null>(null);
+export const AuthContext = createContext<Me | null>(null);
 export const useMe = (): Me | null => useContext(AuthContext);
 /** Settings and the margin report are for administrators. With no sign-in information everything shows (the API still decides). */
 export const useIsAdmin = (): boolean => { const me = useMe(); return me ? me.isAdmin : true; };

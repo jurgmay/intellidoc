@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { theme } from '../theme';
 import { CustomerPage } from './CustomerPage';
 import { CustomersPage } from './CustomersPage';
+import { AuthContext, type Me } from '../auth';
 
 const flags = { isAddressMatching: true, isArchiveMailpieces: false, isCreateOutputFiles: false, isSso: false, isSameDayService: false, isUseMrdf: false, isTesting: false, isDeleted: false };
 const detail = () => ({
@@ -684,5 +685,35 @@ describe('Inheritance of brands, matching, pack order and e-mails', () => {
     await userEvent.click(await screen.findByRole('tab', { name: /Notifications/ }));
     expect(await screen.findByText('ops@odevo.example')).toBeInTheDocument();
     expect(screen.getByLabelText('Notification e-mail addresses')).toBeDisabled();
+  });
+});
+
+describe('A standard user', () => {
+  const staff: Me = { name: 'Jo Staff', email: 'jo@latcham.co.uk', roles: ['User'], isAdmin: false, hasAccess: true, signedInByDevelopmentBypass: false };
+  const asStaff = (path: string) => render(
+    <AuthContext.Provider value={staff}><MantineProvider theme={theme}><Notifications />
+      <MemoryRouter initialEntries={[path]}><Routes><Route path="/customers" element={<CustomersPage />} /><Route path="/customers/:id" element={<CustomerPage />} /></Routes></MemoryRouter>
+    </MantineProvider></AuthContext.Provider>,
+  );
+
+  it('has no New customer button', async () => {
+    asStaff('/customers');
+    expect(await screen.findByText('Acme Energy Ltd')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /new customer/i })).toBeNull();
+  });
+
+  it('can read a customer but every field on its tabs is disabled, with a note saying why', async () => {
+    asStaff('/customers/7');
+    expect(await screen.findByText(/only an administrator can change them/i)).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Read only' })).toBeDisabled();
+  });
+
+  it('is not shown the Re-price card or the Open button on the Costing tab', async () => {
+    respond = ((prev) => (url, method, body) => (url === '/api/customers/7/costing' ? { status: 200, json: { source: null, sourceModels: [], inForceId: 1, mode: 'own', models: [{ id: 1, name: 'Standard', validFrom: '2026-01-01', validTo: null, isActive: true, mailpieceCount: 3 }] } } : prev(url, method, body)))(respond);
+    asStaff('/customers/7');
+    await userEvent.click(await screen.findByRole('tab', { name: 'Costing' }));
+    expect(await screen.findByText('Standard')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /new model/i })).toBeNull();
   });
 });
