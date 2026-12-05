@@ -50,7 +50,7 @@ describe.skipIf(!hasDb)('archive items', { timeout: 120_000 }, () => {
     expect(r.skipped).toBeUndefined();
     expect(r.items).toHaveLength(4);
     const [ann, bea, cy, di] = r.items;
-    expect(ann!.fields).toMatchObject({ batchCode, sequenceNumber: 1, recipientName: 'Ann Lee', postcode: 'AB1 2CD', country: null, passthrough: { Ref: 'A1' }, pageCount: 4 });
+    expect(ann!.fields).toMatchObject({ batchCode, sequenceNumber: 1, recipientName: 'Ann Lee', postcode: 'AB1 2CD', country: 'GB', passthrough: { Ref: 'A1' }, pageCount: 4 });
     expect(ann!.fields.addressLines[0]).toBe('1 High Street');
     expect(ann!.fields.addressLines.length).toBeLessThanOrEqual(6);
     expect(ann!.fields.customer).not.toBe('');
