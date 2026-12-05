@@ -10,8 +10,11 @@ describe.skipIf(!hasDb)('removing history past its retention period (migration 0
   afterAll(async () => { await pool?.close(); });
   const run = (text: string) => pool.request().query(text);
   const count = async (text: string): Promise<number> => Number((await run(text)).recordset[0]['n']);
-  const builtIn = async (): Promise<boolean> => (await count(`SELECT CASE WHEN CAST(SERVERPROPERTY('ProductMajorVersion') AS INT) >= 14 AND (SELECT compatibility_level FROM sys.databases WHERE database_id = DB_ID()) >= 140
-                                                                   AND (SELECT is_temporal_history_retention_enabled FROM sys.databases WHERE database_id = DB_ID()) = 1 THEN 1 ELSE 0 END AS n`)) === 1;
+  /** Does this server delete old history itself? (SQL Server 2017 or later; the column does not exist on 2016, so the statement is only built when the version allows.) */
+  const builtIn = async (): Promise<boolean> => {
+    if (await count(`SELECT CAST(SERVERPROPERTY('ProductMajorVersion') AS INT) AS n`) < 14) return false;
+    return (await count(`DECLARE @r INT = 0; EXEC sys.sp_executesql N'SELECT @r = CASE WHEN compatibility_level >= 140 AND is_temporal_history_retention_enabled = 1 THEN 1 ELSE 0 END FROM sys.databases WHERE database_id = DB_ID()', N'@r INT OUTPUT', @r = @r OUTPUT; SELECT @r AS n`)) === 1;
+  };
 
   /** Makes two history rows for the settings table, then moves every version in the table `years` years into the past (start and end by the same amount, so versions do not overlap). */
   async function ageSettingsHistory(years: number): Promise<void> {
