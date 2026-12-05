@@ -91,7 +91,7 @@ export function BatchesPage() {
           <Group gap="xs" wrap="nowrap"><Text fw={600}>Batch {b.batchCode}</Text><Badge size="xs" variant="light" color={b.status === 'Cancelled' ? 'red' : undefined}>{b.status}</Badge></Group>
           <Text size="sm" c="dimmed">{b.job}</Text>
         </div>
-        <Group gap="xl" align="flex-start" wrap="wrap" style={{ flex: '3 1 28rem' }}>
+        <div data-testid="batch-fields" style={{ flex: '3 1 28rem', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(9.5rem, 1fr))', gap: 'var(--mantine-spacing-sm) var(--mantine-spacing-xl)', alignItems: 'start' }}>
           <Field label="Created">{ukDateTime(b.createdAt)}</Field>
           <Field label="Mailpieces">{b.mailpieces}{b.mailpiecesInBatch !== b.mailpieces && <Text size="xs" c="dimmed">of {b.mailpiecesInBatch} in the batch</Text>}{b.cancelled > 0 && <Text size="xs" c="red">{b.cancelled} cancelled</Text>}</Field>
           <Field label="Letters">{b.packs}</Field>
@@ -100,7 +100,7 @@ export function BatchesPage() {
           <Field label="Enclosing">{b.department}</Field>
           {b.archive && <Field label="DocuWare"><ArchiveStatus a={b.archive} status={b.status} /></Field>}
           <Field label="Invoiced to">{b.invoicingName}{b.brand && <Text size="xs" c="dimmed">{b.brand}</Text>}</Field>
-        </Group>
+        </div>
         <Field label="Price">{money(b.priceSell)}{b.unpriced > 0 && <Text size="xs" c="orange">{b.unpriced} not priced</Text>}</Field>
       </Group>
     );
