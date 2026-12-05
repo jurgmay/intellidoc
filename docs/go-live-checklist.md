@@ -15,7 +15,7 @@ Do steps 1 to 5 once against a second database whose name contains `tmp` (e.g. `
 - [ ] Your development Settings are exported (`npm run settings:export`, which writes `db/local_settings.sql`). It is a record of what to enter in step 5, not something that can be applied to the live database.
 
 ## 1. Create the empty database
-- [ ] Find the collation of the database you tested in: `SELECT DATABASEPROPERTYEX(N'<dev database>', 'Collation');`
+- [ ] Find the collation of the database you tested in: `SELECT DATABASEPROPERTYEX(N'<dev database>', 'Collation');` (yours is `Latin1_General_CI_AS`, which is a good choice: case-insensitive, so searches and customer names ignore case, and it is the usual UK default). Also check the live server's own collation: `SELECT SERVERPROPERTY('Collation');`. If it differs, that is fine for IntelliDoc, but tell me before building, because temporary tables use the server's collation and I would want to test a mismatch.
 - [ ] Run `db/ops/create_database.sql` as an administrator:
   `sqlcmd -S HOST -i db\ops\create_database.sql -v DB_NAME="intellidoc" COLLATION="<that collation>"`
 - [ ] The result shows recovery model FULL and the compatibility level for your SQL Server version.
@@ -33,7 +33,7 @@ Do steps 1 to 5 once against a second database whose name contains `tmp` (e.g. `
 
 ## 4. Check what came across
 - [ ] Customers, accounts, brands, stock and envelopes look right on screen (spot-check a few customers you know well against FileMaker).
-- [ ] Postal providers, services and prices, papers and insert sizes are present (add any that are missing on the Postal and Settings screens).
+- [ ] Postal providers, services and prices, papers and insert sizes are present. They come from the FileMaker import, so anything missing means it is missing from the export: fix it in FileMaker and re-run the import, or add it on the Postal and Settings screens.
 - [ ] `npm run db:backup-status` runs (it says "not live" for now).
 
 ## 5. Settings
