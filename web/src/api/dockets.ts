@@ -1,7 +1,7 @@
 import { api } from './client';
 
 export interface DocketBatch {
-  batchId: number; batchCode: number; status: string; customer: string; job: string; service: string; mailingDate: string; mailpieces: number; docketedAt: string | null;
+  batchId: number; /** The batch's own postal service. */ postalServiceId: number; batchCode: number; status: string; customer: string; job: string; service: string; mailingDate: string; mailpieces: number; docketedAt: string | null;
   canDocket: boolean; reason: string | null; warning: string | null;
   /** Mailpieces left off its docket and not docketed yet. A docketed batch with some can be scanned again to docket them. */
   heldSequences: number[];
@@ -10,20 +10,31 @@ export interface DocketLookup { batches: DocketBatch[]; unknown: number[] }
 export interface MadeDataFile { kind: 'SignedForData' | 'TrackedData' | 'RecordedData'; batchCode: number; fileName: string; mailpieces: number }
 /** The signed for, tracked and recorded data files of some batches: what was made, and what stopped others (words for the user). */
 export interface DataFilesOutcome { files: MadeDataFile[]; problems: string[] }
+/** What a mailpiece's postage can be changed to: providers, their services, and the weight bands of each in force today. */
+export interface PostageBand { rateId: number; minG: number; maxG: number }
+export interface PostageService { id: number; name: string; format: string; bands: PostageBand[] }
+export interface PostageProvider { id: number; name: string; services: PostageService[] }
+/** Mailpieces (by sequence number in the batch) to move to one weight band of a service. */
+export interface PostageChange { sequences: number[]; rateId: number }
+export const getPostageOptions = () => api<{ providers: PostageProvider[] }>('/api/dockets/postage-options');
+
 export interface DocketOutcome {
   docketed: number[]; refused: { code: number; reason: string }[];
   /** Batches docketed with mailpieces left off the docket. */
   held: { code: number; mailpieces: number }[];
   /** Batches whose left-off mailpieces were docketed now. */
   released: { code: number; mailpieces: number; postingDate: string | null; withBatch: boolean }[];
+  /** Batches whose mailpieces had their postage changed first, with anything to look at. */
+  changed?: { code: number; mailpieces: number; warnings: string[] }[];
   dataFiles?: DataFilesOutcome;
 }
 
 /** The batches waiting to be docketed (not docketed or cancelled, job's PDF received), oldest mailing date first. */
 export const listPendingBatches = () => api<{ batches: DocketBatch[] }>('/api/dockets/pending');
 export const lookupBatches = (codes: number[]) => api<DocketLookup>(`/api/dockets/batches?codes=${codes.join(',')}`);
-/** `hold` names, for a batch, the sequence numbers of mailpieces to leave off its docket. */
-export const confirmDocketed = (codes: number[], hold: Record<number, number[]> = {}) => api<DocketOutcome>('/api/dockets/confirm', { method: 'POST', body: Object.keys(hold).length ? { codes, hold } : { codes } });
+/** `hold` names, for a batch, the sequence numbers of mailpieces to leave off its docket; `changes` the mailpieces whose postage is changed first. */
+export const confirmDocketed = (codes: number[], hold: Record<number, number[]> = {}, changes: Record<number, PostageChange[]> = {}) =>
+  api<DocketOutcome>('/api/dockets/confirm', { method: 'POST', body: { codes, ...(Object.keys(hold).length ? { hold } : {}), ...(Object.keys(changes).length ? { changes } : {}) } });
 
 export interface MadeDocketEmail { sent: boolean; to: string[]; cc: string[]; error: string | null }
 export interface MadeDocketGroup {

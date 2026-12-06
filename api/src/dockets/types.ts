@@ -5,6 +5,8 @@ export const MAX_PENDING = 500;
 /** One batch as the scan screen shows it. */
 export interface DocketBatch {
   batchId: number;
+  /** The batch's own postal service (the one its mailpieces are posted under unless their postage is changed). */
+  postalServiceId: number;
   batchCode: number;
   status: string;
   /** The account that holds the batch's settings: the customer. */
@@ -32,12 +34,21 @@ export interface DocketLookup { batches: DocketBatch[]; /** Codes no batch has. 
 export interface MadeDataFile { kind: 'SignedForData' | 'TrackedData' | 'RecordedData'; batchCode: number; fileName: string; mailpieces: number }
 /** The data files of a set of batches: what was made, and what stopped others being made (words for the user). Never stops a batch being docketed. */
 export interface DataFilesOutcome { files: MadeDataFile[]; problems: string[] }
+/** The weight bands, services and providers a mailpiece's postage can be changed to. */
+export interface PostageBand { rateId: number; minG: number; maxG: number }
+export interface PostageService { id: number; name: string; format: string; bands: PostageBand[] }
+export interface PostageProvider { id: number; name: string; services: PostageService[] }
+/** Mailpieces (by sequence number in the batch) to move to one weight band of a service. */
+export interface PostageChange { sequences: number[]; rateId: number }
+
 export interface DocketOutcome {
   docketed: number[]; refused: { code: number; reason: string }[];
   /** Batches docketed with mailpieces left off the docket: how many for each. */
   held: { code: number; mailpieces: number }[];
   /** Batches whose left-off mailpieces were docketed now (scanning a docketed batch again): the mailpieces and the UK day of the docket they are on. */
   released: { code: number; mailpieces: number; postingDate: string | null; withBatch: boolean }[];
+  /** Batches whose mailpieces had their postage changed before docketing (set by the route when it has a maker): how many, and anything to look at. */
+  changed?: { code: number; mailpieces: number; warnings: string[] }[];
   /** Added by the route when a maker is available: the data files of the batches just docketed. */
   dataFiles?: DataFilesOutcome;
 }
@@ -120,4 +131,8 @@ export interface DocketMaker {
   docketSpoils(batchCode: number, by: string): Promise<SpoilsDocketResult>;
   /** The batch has been scanned again: docket the mailpieces left off its docket (they go on the docket of today) and make their data files. Same result shape as docketSpoils; `docketed` has the one held run. */
   docketHeld(batchCode: number, by: string): Promise<SpoilsDocketResult>;
+  /** The providers, services and weight bands in force today, to choose a new postage from. */
+  postageOptions(): Promise<PostageProvider[]>;
+  /** Changes the postage of mailpieces of a batch not docketed yet and prices them again. `problem` says why nothing was changed (words for the operator). */
+  changePostage(batchCode: number, changes: PostageChange[], by: string): Promise<{ problem?: string; changed?: number; warnings?: string[] }>;
 }

@@ -1,4 +1,4 @@
-import type { DataFilesOutcome, DocketFileInfo, DocketMaker, MakeDocketsOutcome, SpoilsDocketResult } from './types.js';
+import type { DataFilesOutcome, DocketFileInfo, DocketMaker, MakeDocketsOutcome, PostageChange, PostageProvider, SpoilsDocketResult } from './types.js';
 
 /** In-memory dockets for the stub server and the tests. */
 export class MemoryDocketMaker implements DocketMaker {
@@ -30,6 +30,16 @@ export class MemoryDocketMaker implements DocketMaker {
   async docketSpoils(batchCode: number, by: string): Promise<SpoilsDocketResult> {
     this.spoilsCalls.push([batchCode, by]);
     return { batchCode, ...(this.spoilsOutcome.get(batchCode) ?? { problem: `Batch ${batchCode} has no spoils run.`, docketed: [], postingDate: null, withBatch: false, dataFiles: { files: [], problems: [] } }) };
+  }
+  postage: PostageProvider[] = [];
+  /** What changePostage was asked: [code, changes, who]. */
+  changeCalls: [number, PostageChange[], string][] = [];
+  /** What changePostage gives back, by batch code; a code not here is changed. */
+  changeOutcome = new Map<number, { problem?: string; changed?: number; warnings?: string[] }>();
+  async postageOptions(): Promise<PostageProvider[]> { return this.postage; }
+  async changePostage(batchCode: number, changes: PostageChange[], by: string): Promise<{ problem?: string; changed?: number; warnings?: string[] }> {
+    this.changeCalls.push([batchCode, changes, by]);
+    return this.changeOutcome.get(batchCode) ?? { changed: changes.reduce((n, c) => n + c.sequences.length, 0), warnings: [] };
   }
   /** The codes docketHeld was asked for: [code, who]. */
   heldCalls: [number, string][] = [];

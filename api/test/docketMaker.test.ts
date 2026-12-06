@@ -183,3 +183,48 @@ describe('mailpieces left off a docket', () => {
   });
 });
 
+describe('changing postage when batches are docketed', () => {
+  const confirm = (payload: object) => app.inject({ method: 'POST', url: '/api/dockets/confirm', payload });
+  let store: MemoryDocketStore;
+  beforeEach(async () => {
+    store = new MemoryDocketStore();
+    store.batches = [
+      { batchId: 1, batchCode: 7250, status: 'Enclosed', customer: 'Acme', job: 'J1', service: 'Royal Mail 2nd Class (Letter)', mailingDate: '2026-12-04', mailpieces: 10, docketedAt: null, jobStatus: 'Received', pdfError: null },
+      { batchId: 3, batchCode: 7252, status: 'Cancelled', customer: 'Acme', job: 'J3', service: 'Royal Mail 2nd Class (Letter)', mailingDate: '2026-12-04', mailpieces: 10, docketedAt: null, jobStatus: 'Received', pdfError: null },
+    ];
+    app = await buildApp(deps({ docketMaker: maker, dockets: store }));
+  });
+  it('offers the providers, services and bands in force', async () => {
+    maker.postage = [{ id: 1, name: 'Royal Mail', services: [{ id: 5, name: '1st Class', format: 'Letter', bands: [{ rateId: 51, minG: 0, maxG: 100 }, { rateId: 52, minG: 101, maxG: 250 }] }] }];
+    expect((await app.inject({ url: '/api/dockets/postage-options' })).json()).toEqual({ providers: maker.postage });
+  });
+  it('is not offered when the app has no maker', async () => {
+    const bare = await buildApp(deps({}));
+    expect((await bare.inject({ url: '/api/dockets/postage-options' })).statusCode).toBe(404);
+  });
+  it('changes the postage first, then dockets the batch, and says what was changed', async () => {
+    maker.changeOutcome.set(7250, { changed: 3, warnings: ['1 of the 3 changed mailpieces could not be priced again.'] });
+    const r = (await confirm({ codes: [7250], changes: { 7250: [{ sequences: [4, 5, 9], rateId: 52 }] } })).json();
+    expect(maker.changeCalls).toEqual([[7250, [{ sequences: [4, 5, 9], rateId: 52 }], expect.any(String)]]);
+    expect(r.docketed).toEqual([7250]);
+    expect(r.changed).toEqual([{ code: 7250, mailpieces: 3, warnings: ['1 of the 3 changed mailpieces could not be priced again.'] }]);
+  });
+  it('leaves the batch undocketed when the change cannot be made', async () => {
+    maker.changeOutcome.set(7250, { problem: 'Mailpiece 99 does not exist.' });
+    const r = (await confirm({ codes: [7250], changes: { 7250: [{ sequences: [99], rateId: 52 }] } })).json();
+    expect(r.docketed).toEqual([]);
+    expect(r.refused).toEqual([{ code: 7250, reason: 'Mailpiece 99 does not exist.' }]);
+    expect(store.batches[0]!.status).toBe('Enclosed');
+  });
+  it('does not change the postage of a batch that cannot be docketed', async () => {
+    const r = (await confirm({ codes: [7252], changes: { 7252: [{ sequences: [1], rateId: 52 }] } })).json();
+    expect(maker.changeCalls).toEqual([]);
+    expect(r.refused[0].reason).toBe('The batch was cancelled.');
+  });
+  it('rejects changes that are not well formed', async () => {
+    for (const changes of [{ 7250: [{ sequences: [], rateId: 1 }] }, { 7250: [{ sequences: [1] }] }, { 7250: [{ sequences: ['a'], rateId: 1 }] }, { 9999: [{ sequences: [1], rateId: 1 }] }, [1]]) {
+      expect((await confirm({ codes: [7250], changes })).statusCode).toBe(422);
+    }
+  });
+});
+

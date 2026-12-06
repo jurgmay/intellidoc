@@ -55,10 +55,10 @@ export async function loadDocketRows(pool: sql.ConnectionPool, postingDate: stri
     FROM (SELECT DISTINCT batch_id FROM dm) AS d
     INNER JOIN intellidoc.batch AS b ON b.batch_id = d.batch_id AND b.current_status <> N'Cancelled'
     INNER JOIN intellidoc.account AS c ON c.account_id = b.invoicing_account_id
-    INNER JOIN intellidoc.postal_service AS ps ON ps.postal_service_id = b.postal_service_id
-    INNER JOIN intellidoc.postal_provider AS pp ON pp.postal_provider_id = ps.postal_provider_id
     INNER JOIN dm ON dm.batch_id = b.batch_id
     INNER JOIN intellidoc.mailpiece AS m ON m.mailpiece_id = dm.mailpiece_id
+    INNER JOIN intellidoc.postal_service AS ps ON ps.postal_service_id = COALESCE(m.postal_service_id, b.postal_service_id)   -- a mailpiece whose postage was changed goes under its own service
+    INNER JOIN intellidoc.postal_provider AS pp ON pp.postal_provider_id = ps.postal_provider_id
     INNER JOIN intellidoc.address AS a ON a.address_id = m.address_id
     INNER JOIN intellidoc.postal_format AS pf ON pf.postal_format_id = COALESCE(m.postal_format_id, b.postal_format_id)
     LEFT JOIN intellidoc.postal_rate AS r ON r.postal_rate_id = m.postal_rate_id

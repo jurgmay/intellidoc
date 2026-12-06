@@ -72,7 +72,7 @@ export async function loadArchiveItems(pool: sql.ConnectionPool, batchCode: numb
     INNER JOIN intellidoc.account AS o ON o.account_id = v.owner_account_id
     INNER JOIN intellidoc.pack AS p ON p.mailpiece_id = m.mailpiece_id AND p.batch_file_id IS NOT NULL
     INNER JOIN intellidoc.batch_file AS f ON f.batch_file_id = p.batch_file_id
-    LEFT JOIN intellidoc.postal_service AS sv ON sv.postal_service_id = bt.postal_service_id
+    LEFT JOIN intellidoc.postal_service AS sv ON sv.postal_service_id = COALESCE(m.postal_service_id, bt.postal_service_id)
     LEFT JOIN intellidoc.postal_format AS pf ON pf.postal_format_id = COALESCE(m.postal_format_id, bt.postal_format_id)
     LEFT JOIN intellidoc.postal_rate AS r ON r.postal_rate_id = m.postal_rate_id
     WHERE m.batch_id = @b AND m.is_cancelled = 0 AND m.sequence_number IS NOT NULL

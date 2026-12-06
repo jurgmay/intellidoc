@@ -2,7 +2,7 @@ import { docketVerdict, formatSequences } from './rules.js';
 import { MAX_PENDING } from './types.js';
 import type { DocketBatch, DocketLookup, DocketOutcome, DocketStore, SpoilsInfo, SpoilsLookup } from './types.js';
 
-export interface MemoryDocketBatch { batchId: number; batchCode: number; status: string; customer: string; job: string; service: string; mailingDate: string; mailpieces: number; docketedAt: string | null; jobStatus: string; /** Sequence numbers left off its docket and not docketed yet. */ held?: number[]; pdfError: string | null }
+export interface MemoryDocketBatch { batchId: number; /** Defaults to 1. */ postalServiceId?: number; batchCode: number; status: string; customer: string; job: string; service: string; mailingDate: string; mailpieces: number; docketedAt: string | null; jobStatus: string; /** Sequence numbers left off its docket and not docketed yet. */ held?: number[]; pdfError: string | null }
 
 /** In-memory docketing for the stub server and the tests; the same rules as the SQL. */
 export class MemoryDocketStore implements DocketStore {
@@ -14,8 +14,8 @@ export class MemoryDocketStore implements DocketStore {
   events: [number, string][] = [];
 
   private view(b: MemoryDocketBatch): DocketBatch {
-    const { jobStatus, pdfError, held, ...rest } = b;
-    return { ...rest, heldSequences: held ?? [], ...docketVerdict({ status: b.status, jobStatus, pdfError, docketedAt: b.docketedAt, mailingDate: b.mailingDate, today: this.today, heldSequences: held ?? [] }) };
+    const { jobStatus, pdfError, held, postalServiceId, ...rest } = b;
+    return { ...rest, postalServiceId: postalServiceId ?? 1, heldSequences: held ?? [], ...docketVerdict({ status: b.status, jobStatus, pdfError, docketedAt: b.docketedAt, mailingDate: b.mailingDate, today: this.today, heldSequences: held ?? [] }) };
   }
   async pending(): Promise<DocketBatch[]> {
     return this.batches.filter((b) => (b.status !== 'Docketed' && b.status !== 'Cancelled' && b.jobStatus === 'Received') || (b.status === 'Docketed' && (b.held?.length ?? 0) > 0)).map((b) => this.view(b))

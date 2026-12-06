@@ -14,8 +14,8 @@ interface Row {
 
 export interface PriceJobResult { priced: number; noModel: number; unknownColours: number }
 
-/** Which mailpieces to price: either a job's, or a customer's (and everything below it) between two production days. */
-export type PriceFilter = { jobId: number } | { accountId: number; from: string | null; to: string | null; onlyUnpriced: boolean };
+/** Which mailpieces to price: a job's, some by id, or a customer's (and everything below it) between two production days. */
+export type PriceFilter = { jobId: number } | { mailpieceIds: readonly number[] } | { accountId: number; from: string | null; to: string | null; onlyUnpriced: boolean };
 
 /**
  * Prices every mailpiece of a job and stores the totals and the lines on the mailpiece. The costing model is the one in force on the
@@ -36,6 +36,7 @@ export async function priceMailpieces(pool: sql.ConnectionPool, filter: PriceFil
   const req = pool.request();
   let tree = ''; let where: string;
   if ('jobId' in filter) { req.input('j', sql.BigInt, filter.jobId); where = 'm.job_id = @j'; }
+  else if ('mailpieceIds' in filter) { req.input('ids', sql.NVarChar(sql.MAX), JSON.stringify(filter.mailpieceIds)); where = 'm.mailpiece_id IN (SELECT CAST(j.value AS BIGINT) FROM OPENJSON(@ids) AS j)'; }
   else {
     req.input('a', sql.Int, filter.accountId);
     tree = `WITH tree (account_id) AS (SELECT account_id FROM intellidoc.account WHERE account_id = @a
