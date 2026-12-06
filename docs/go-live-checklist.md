@@ -61,7 +61,7 @@ Do steps 1 to 5 once against a second database whose name contains `tmp` (e.g. `
 - [ ] A log-on account for the two Windows services that can read and write the IntelliDoc folders on `\\workflow-1` (the parallel-run folders as well) and read the program folder.
 - [ ] A backup folder or share the SQL Server service account can write to, and confirmation that the mail relay accepts mail from the server.
 
-- [ ] `api/.env` and `ingest/.env`: `INTELLIDOC_DB`, `INTELLIDOC_SECRET_KEY` (16+ characters; keep a copy apart from the database backups), `WATCH_DIR`, `COMPOSE_OUT_DIR`, `MRDF_OUT_DIR`, `GS_PATH`, the mail server, and the Entra values (`docs/auth.md`: `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`, `AUTH_PUBLIC_URL`, `SESSION_SECRET`). Leave `AUTH_MODE` out: it is for development only.
+- [ ] `api/.env` and `ingest/.env`: `INTELLIDOC_DB` and `INTELLIDOC_SECRET_KEY` (16+ characters; keep a copy apart from the database backups; the same in both files) and, in `api/.env` only, the Entra values (`docs/auth.md`: `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`, `AUTH_PUBLIC_URL`, `SESSION_SECRET`). Leave `AUTH_MODE` out: it is for development only.
 - [ ] The Entra values from IT are in `api/.env`, and the API starts. Sign in as yourself and check you have the `Admin` role.
 - [ ] In `deploy`: `node service.mjs print`, then `npm run install-services` (`docs/deployment.md`). If the folders are on another machine, set the service log-on account.
 
