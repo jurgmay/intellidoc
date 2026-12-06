@@ -55,6 +55,14 @@ Do steps 1 to 5 once against a second database whose name contains `tmp` (e.g. `
 - [ ] `api/.env` and `ingest/.env`: `INTELLIDOC_DB`, `INTELLIDOC_SECRET_KEY` (16+ characters; keep a copy apart from the database backups; the same in both files) and, in `api/.env`, the Entra values (`docs/auth.md`: `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`, `AUTH_PUBLIC_URL`, `SESSION_SECRET`). Leave `AUTH_MODE` out: it is for development only.
 - [ ] Entra: the app registration has the app roles `User` and `Admin`, and the right people are assigned (`docs/auth.md`).
 - [ ] https in front of the API (IIS or nginx) forwarding to `127.0.0.1:3001`.
+**Needs IT** (the person who administers Entra, DNS and the servers). Ask for these together; the steps are in `docs/auth.md`:
+- [ ] The web address people will type (https, with a certificate), and IIS or nginx forwarding it to `127.0.0.1:3001`. The site and `/api` share the one address, and the address is needed before the Entra registration can be finished.
+- [ ] The Entra app registration called `IntelliDoc`: redirect URIs `https://<address>/api/auth/callback` and `https://<address>/signed-out`, a client secret (note its expiry date in a calendar), the app roles `User` and `Admin`, *Assignment required* set to Yes, and people or groups assigned (you as `Admin`). IT sends back the tenant ID, the client ID and the secret by a secure route, never by ordinary e-mail.
+- [ ] A log-on account for the two Windows services that can read and write the IntelliDoc folders on `\\workflow-1` (the parallel-run folders as well) and read the program folder.
+- [ ] A backup folder or share the SQL Server service account can write to, and confirmation that the mail relay accepts mail from the server.
+
+- [ ] `api/.env` and `ingest/.env`: `INTELLIDOC_DB`, `INTELLIDOC_SECRET_KEY` (16+ characters; keep a copy apart from the database backups), `WATCH_DIR`, `COMPOSE_OUT_DIR`, `MRDF_OUT_DIR`, `GS_PATH`, the mail server, and the Entra values (`docs/auth.md`: `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`, `AUTH_PUBLIC_URL`, `SESSION_SECRET`). Leave `AUTH_MODE` out: it is for development only.
+- [ ] The Entra values from IT are in `api/.env`, and the API starts. Sign in as yourself and check you have the `Admin` role.
 - [ ] In `deploy`: `node service.mjs print`, then `npm run install-services` (`docs/deployment.md`). If the folders are on another machine, set the service log-on account.
 
 ## 9. Backups and monitoring
@@ -67,10 +75,25 @@ Do steps 1 to 5 once against a second database whose name contains `tmp` (e.g. `
 - [ ] **Activity** shows the watcher running with nothing wrong, and the API log in `deploy\services\daemon` has no errors.
 - [ ] Do not push test files through the live database: it cannot be reset once marked live, and test jobs would stay in the records. Do that in the rehearsal (below).
 
+## Parallel running (FileMaker and IntelliDoc side by side)
+Switch (the workflow software) routes a copy of each XML and PDF to IntelliDoc's input folder; FileMaker keeps its own. IntelliDoc's output goes to its own set of folders, and nothing from it is mailed. Until cutover, in **Settings**:
+- [ ] Folders: IntelliDoc's own input, output, hold, print-files, processed and signed-for folders (for example under `\\workflow-1\workflow-1\IntelliDoc-Parallel\`), not the ones FileMaker uses.
+- [ ] Dockets: `dockets_folder` is a new folder, not the real `HYBRID MAIL` one. Automatic dockets stay off.
+- [ ] Bluecrest: the `bluecrest_*` settings point at a test folder or are empty, so no duplicate enclosing files reach the real machine.
+- [ ] DocuWare: `docuware_enabled` is off (otherwise every parallel batch is archived into the real cabinet a second time).
+- [ ] HPOD: no live username or password entered.
+- [ ] E-mail: `email_enabled` off, no recipients.
+- [ ] Next batch code 82776 to begin with. The Settings screen refuses a next batch code lower than one already used, so do not park IntelliDoc in a high range.
+- [ ] Check the Switch hand-off: both the XML and its PDF are copied, a file only appears once it has been fully written, and the file names are the ones FileMaker sees.
+- [ ] Compare IntelliDoc's output with FileMaker's for the same files (page counts, barcodes and marks, batches, envelopes, prices, dockets).
+
 ## Cutover
+- [ ] Switch the Settings above to the live values: the real folders, dockets, Bluecrest, DocuWare, HPOD (with its credentials) and e-mail.
+- [ ] Set the next batch code to FileMaker's next number at that moment (or higher). The screen tells you the lowest allowed number if IntelliDoc has gone ahead.
 - [ ] Agree a time after which no new files go to FileMaker. Finish or abandon anything in progress there.
 - [ ] Re-export and re-run steps 3 and 4 if customers, stock or prices changed since the first load (the import is safe to repeat).
 - [ ] Point the customer systems' XML and PDF drop at the In folder (Settings, IntelliDoc folders), process the first live file with someone watching **Activity**, and check the output before releasing it.
+- [ ] Stop Switch copying to FileMaker, make IntelliDoc's input folder the only destination, process the first live file with someone watching **Activity**, and check the output before releasing it.
 - [ ] Keep FileMaker read-only for lookups for as long as you need the old history.
 
 ## After cutover
