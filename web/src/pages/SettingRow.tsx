@@ -8,6 +8,9 @@ interface Props { setting: SettingView; value: SettingValue; changed: boolean; e
 /** Fixed control widths (px): small for numbers, medium for short text and choices, wide for addresses and passwords (the left column is at most 400 px). Folders fill the row. */
 const W = { small: 110, withUnit: 190, medium: 240, wide: 400 };
 
+/** The label and any error may use the full 400 px column even when the field itself is narrower. */
+const FULL = { label: { width: 'max-content', maxWidth: 400 }, error: { width: 'max-content', maxWidth: 400 } } as const;
+
 export function SettingRow({ setting: s, value, changed, error, onChange, onRemoveSecret }: Props) {
   const [picking, setPicking] = useState(false);
   const label = (
@@ -24,16 +27,16 @@ export function SettingRow({ setting: s, value, changed, error, onChange, onRemo
     case 'number':
     case 'integer':
       control = s.allowed ? (
-        <Select w={W.small} maw="100%" label={label} data={s.allowed.map((n) => ({ value: String(n), label: `${n}${s.unit ?? ''}` }))} value={String(value)} onChange={(v) => v !== null && onChange(Number(v))}
+        <Select w={W.small} maw="100%" styles={FULL} label={label} data={s.allowed.map((n) => ({ value: String(n), label: `${n}${s.unit ?? ''}` }))} value={String(value)} onChange={(v) => v !== null && onChange(Number(v))}
           allowDeselect={false} error={error} />
       ) : (
-        <NumberInput w={s.unit ? W.withUnit : W.small} maw="100%" label={label} value={value as number} onChange={(v) => onChange(v as number)} min={s.min} max={s.max} step={s.step ?? 1}
+        <NumberInput w={s.unit ? W.withUnit : W.small} maw="100%" styles={FULL} label={label} value={value as number} onChange={(v) => onChange(v as number)} min={s.min} max={s.max} step={s.step ?? 1}
           decimalScale={s.type === 'integer' ? 0 : 3} rightSection={<Text size="xs" c="dimmed" pr="xs">{s.unit}</Text>} rightSectionWidth={s.unit ? 80 : undefined}
           error={error} allowNegative={false} />
       );
       break;
     case 'select':
-      control = <Select w={W.medium} maw="100%" label={label} data={s.options ?? []} value={value as string} onChange={(v) => v && onChange(v)} allowDeselect={false} error={error} />;
+      control = <Select w={W.medium} maw="100%" styles={FULL} label={label} data={s.options ?? []} value={value as string} onChange={(v) => v && onChange(v)} allowDeselect={false} error={error} />;
       break;
     case 'text':
       if (s.folder) {
@@ -48,23 +51,23 @@ export function SettingRow({ setting: s, value, changed, error, onChange, onRemo
         );
         break;
       }
-      control = <TextInput w={W.medium} maw="100%" label={label} value={value as string} onChange={(e) => onChange(e.currentTarget.value)} error={error} autoComplete="off" />;
+      control = <TextInput w={W.medium} maw="100%" styles={FULL} label={label} value={value as string} onChange={(e) => onChange(e.currentTarget.value)} error={error} autoComplete="off" />;
       break;
     case 'email':
     case 'url':
-      control = <TextInput w={W.wide} maw="100%" label={label} value={value as string} onChange={(e) => onChange(e.currentTarget.value)} error={error} autoComplete="off" />;
+      control = <TextInput w={W.wide} maw="100%" styles={FULL} label={label} value={value as string} onChange={(e) => onChange(e.currentTarget.value)} error={error} autoComplete="off" />;
       break;
     case 'secret':
       control = (
         <Stack gap={6}>
-          <PasswordInput w={W.wide} maw="100%" label={label} value={value as string} onChange={(e) => onChange(e.currentTarget.value)} error={error} autoComplete="new-password"
+          <PasswordInput w={W.wide} maw="100%" styles={FULL} label={label} value={value as string} onChange={(e) => onChange(e.currentTarget.value)} error={error} autoComplete="new-password"
             placeholder={s.isSet ? 'A password is saved. Type a new one to replace it.' : undefined} />
           {s.isSet && onRemoveSecret && <Button variant="subtle" color="red" size="compact-sm" w="fit-content" onClick={onRemoveSecret}>Remove saved password</Button>}
         </Stack>
       );
       break;
     case 'emails':
-      control = <TextInput w={W.wide} maw="100%" label={label} value={value as string} onChange={(e) => onChange(e.currentTarget.value)} placeholder="name@latcham.co.uk, name2@latcham.co.uk" error={error} />;
+      control = <TextInput w={W.wide} maw="100%" styles={FULL} label={label} value={value as string} onChange={(e) => onChange(e.currentTarget.value)} placeholder="name@latcham.co.uk, name2@latcham.co.uk" error={error} />;
       break;
   }
   return (
