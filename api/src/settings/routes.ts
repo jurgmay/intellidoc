@@ -4,6 +4,7 @@ import type { Change, SettingsStore } from './store.js';
 import { SecretKeyMissing } from './secret.js';
 import { hpodConfigFromValues } from '../hpod/service.js';
 import { realConnectivity, smtpFromValues, testEmailRecipients, type Connectivity } from './connectivity.js';
+import { listFolders } from './folders.js';
 import { marksFromValues, pageSizeFromValues, windowFromValues, type MarksPreviewer } from './preview.js';
 
 /** Who is making the change. There is no sign-in yet, so this is 'system'; Microsoft sign-in will replace this one function. */
@@ -40,6 +41,8 @@ async function overlayValues(store: SettingsStore, input: unknown): Promise<{ va
 
 export function settingsRoutes(app: FastifyInstance, store: SettingsStore, preview: MarksPreviewer, connectivity: Connectivity = realConnectivity): void {
   app.get('/api/settings', async () => payload(store));
+  /** The folder picker: the folders inside `path` on the API server (administrators only, like all of /api/settings). */
+  app.get('/api/settings/browse-folders', async (req) => listFolders(String((req.query as { path?: string }).path ?? '')));
 
   app.put('/api/settings', async (req, reply) => {
     const body = req.body as { values?: Record<string, unknown> } | null;

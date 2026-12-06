@@ -5,6 +5,8 @@ export type SettingValue = number | boolean | string;
 export interface SettingView {
   key: string; group: string; label: string; type: 'number' | 'integer' | 'boolean' | 'select' | 'emails' | 'text' | 'email' | 'url' | 'secret';
   unit?: string; min?: number; max?: number; step?: number; allowed?: number[];
+  /** A folder path: show a Browse button. */
+  folder?: boolean;
   description: string; usedBy: string; appliesTo: string;
   value: SettingValue; options?: string[];
   /** A secret (password) is never sent: its value is empty and this says whether one is saved. */
@@ -38,3 +40,7 @@ export interface TestResult { ok: boolean; message: string }
 export const testEmail = (values: Record<string, SettingValue>): Promise<TestResult> => api('/api/settings/test-email', { method: 'POST', body: { values } });
 /** Checks that the H-POD API endpoint given answers. */
 export const testHpod = (values: Record<string, SettingValue>): Promise<TestResult> => api('/api/settings/test-hpod', { method: 'POST', body: { values } });
+
+export interface FolderListing { path: string; parent: string | null; windows: boolean; folders: { name: string; path: string }[] }
+/** The folders inside `path` on the IntelliDoc server ('' = the drives). */
+export const browseFolders = (path: string): Promise<FolderListing> => api(`/api/settings/browse-folders?path=${encodeURIComponent(path)}`);

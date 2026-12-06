@@ -1,9 +1,12 @@
 import { Badge, Button, Grid, Group, NumberInput, PasswordInput, Select, Stack, Switch, Text, TextInput } from '@mantine/core';
+import { useState } from 'react';
 import type { SettingValue, SettingView } from '../api/settings';
+import { FolderPickerModal } from './FolderPickerModal';
 
 interface Props { setting: SettingView; value: SettingValue; changed: boolean; error?: string; onChange: (v: SettingValue) => void; /** For a secret that is saved: removes it. */ onRemoveSecret?: () => void }
 
 export function SettingRow({ setting: s, value, changed, error, onChange, onRemoveSecret }: Props) {
+  const [picking, setPicking] = useState(false);
   const label = (
     <Group gap="xs">
       <span>{s.label}</span>
@@ -30,6 +33,20 @@ export function SettingRow({ setting: s, value, changed, error, onChange, onRemo
       control = <Select label={label} data={s.options ?? []} value={value as string} onChange={(v) => v && onChange(v)} allowDeselect={false} error={error} />;
       break;
     case 'text':
+      if (s.folder) {
+        control = (
+          <>
+            <Group gap="xs" align="flex-end" wrap="nowrap">
+              <TextInput label={label} value={value as string} onChange={(e) => onChange(e.currentTarget.value)} error={error} autoComplete="off" style={{ flex: 1 }} />
+              <Button variant="default" onClick={() => setPicking(true)} aria-label={`Browse for ${s.label}`}>Browse…</Button>
+            </Group>
+            <FolderPickerModal opened={picking} onClose={() => setPicking(false)} title={s.label} start={value as string} onPick={(p) => { onChange(p); setPicking(false); }} />
+          </>
+        );
+        break;
+      }
+      control = <TextInput label={label} value={value as string} onChange={(e) => onChange(e.currentTarget.value)} error={error} autoComplete="off" />;
+      break;
     case 'email':
     case 'url':
       control = <TextInput label={label} value={value as string} onChange={(e) => onChange(e.currentTarget.value)} error={error} autoComplete="off" />;
