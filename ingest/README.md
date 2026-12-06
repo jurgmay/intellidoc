@@ -69,11 +69,11 @@ The data must not be held up by a missing PDF, so an XML is imported as soon as 
 1. The XML is imported and the job is saved with status **Awaiting PDF** (page ranges are checked against each other; run sheets can be made).
 2. When `<same name>.pdf` turns up, its page count is checked against the pack page ranges. If they agree the job becomes **Received**;
    if not it becomes **PDF Rejected**, the PDF goes to `failed/` and an e-mail is sent. The PDF is filed in `processed/` next to the XML.
-3. If the PDF has not arrived after `PDF_WAIT_MINUTES` (30) an e-mail goes to `ALERT_TO`, then a reminder every `PDF_REMINDER_MINUTES` until it arrives.
+3. If the PDF has not arrived after `PDF_WAIT_MINUTES` (30) an e-mail goes to the alert recipients (Settings), then a reminder every `PDF_REMINDER_MINUTES` until it arrives.
    When it arrives after an alert, a "PDF received" e-mail says so.
 
 A PDF that arrives before its XML waits in the inbox and is handled together with the XML as before. If the alert e-mail cannot be sent
-it is tried again at the next check (once a minute). Without `SMTP_HOST` the alerts are only written to the log (with a warning at start-up).
+it is tried again at the next check (once a minute). While e-mail is switched off or has no server in Settings (Email settings), the alerts are only written to the log (with a warning at start-up).
 Switching "Import an XML without waiting for its PDF" off in Settings restores the old behaviour (wait for both files). Existing databases need the new `intellidoc.job` columns: `initDevDb.ts --reset`.
 
 ### Settings (environment variables)
@@ -86,10 +86,10 @@ Switching "Import an XML without waiting for its PDF" off in Settings restores t
 | `PDF_ENGINE` | `auto` (qpdf if installed, else built-in pdf-lib), `qpdf`, `pdflib` |
 | `CHECK_POSTCODES` | `1` warns when a pack's postcode is not on its first PDF page (needs qpdf + pdftotext) |
 | `LOG_FILE` | also append the log to this file |
-| `XML_FIRST` / `PDF_WAIT_MINUTES` / `PDF_REMINDER_MINUTES` / `ALERT_TO` | only a fallback now: these are set on the web app's **Settings** screen (stored in `intellidoc.settings`) and re-read every minute. The `.env` values are used only until the first successful read |
+| `XML_FIRST` / `PDF_WAIT_MINUTES` / `PDF_REMINDER_MINUTES` | only a fallback now: these are set on the web app's **Settings** screen (stored in `intellidoc.settings`) and re-read every minute. The `.env` values are used only until the first successful read |
 | `MRDF_OUT_DIR` | optional. The Bluecrest inserter's input folder: the MRDF file (`<batchCode>.txt`) of each batch of a customer that uses MRDF is written here when print files are made (see `docs/pdf-composition.md`). Without it the MRDF page codes are printed but no file is written |
 | `COMPOSE_OUT_DIR` / `GS_PATH` | optional. The folder print PDFs are written to when "Make print files automatically" is on in Settings (see `docs/pdf-composition.md`), and the Ghostscript executable if it is not `gs` (`gswin64c` on Windows). Without `COMPOSE_OUT_DIR` the watcher never makes print files |
-| `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` / `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` | mail server (port 587 + `SMTP_SECURE=0` = STARTTLS; 465 + `1` = TLS). `SMTP_FROM` defaults to `SMTP_USER` |
+| `INTELLIDOC_SECRET_KEY` | the passphrase the Settings passwords were encrypted with (the same as in the API's `.env`). The watcher needs it to read the saved SMTP password. The mail server, from address, password and the *Send e-mail* switch are on the Settings screen (Email settings), not here; the old `SMTP_*` and `ALERT_TO` lines are no longer read (the watcher warns if `SMTP_HOST` is still there) |
 
 Flags: `--dry-run` (read and validate against the database, save nothing, leave files in the inbox) and
 `--once` (handle what is in the inbox, then exit).
@@ -184,7 +184,7 @@ An existing database needs the new sequence/column: re-run `initDevDb.ts --reset
 
 `src/dockets/` makes the mailing summaries and international dockets (Excel) for a posting date from the batches docketed that day, and e-mails one message for each postal provider and service. What they contain, the zone and weight band rules and the schedule are in `docs/docketing.md`.
 
-- **The watcher** does it once on each working day when Settings (Postal docketing) says so: *Make the postal dockets automatically* and the hour. It needs the postal dockets folder and, for the e-mail, the docket recipients and `SMTP_HOST`.
+- **The watcher** does it once on each working day when Settings (Postal docketing) says so: *Make the postal dockets automatically* and the hour. It needs the postal dockets folder and, for the e-mail, the docket recipients and the mail server in Settings (Email settings).
 - **By hand:** `npm run dockets -- --date 2026-12-04` (today, UK time, without `--date`) makes the files in the postal dockets folder; add `--email` to send them; `--folder <path>` saves somewhere else. `dockets:env` reads the `.env` file. Nothing about the batches changes, so it can be repeated; the files are replaced.
 - **Data files (plan 3.4):** `src/dockets/datafile.ts` writes a CSV for each batch of a signed for, tracked or recorded service into the folder for its kind (Settings, Postal docketing) and records it in `docket_file`. The API makes them as batches are docketed; `npm run dockets` makes the data files of the day again after the dockets.
 - The tests are `test/dockets.test.ts`, `test/dockets.make.test.ts` and `test/dockets.datafile.test.ts` (no database needed) and `test/db/dockets.test.ts` (scratch database).

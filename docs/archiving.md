@@ -23,7 +23,7 @@ Archiving is done in DocuWare, not by IntelliDoc, so IntelliDoc only has to hand
 
 **Settings** (Settings page, *DocuWare archive*; migrations 0019 and 0020): *Archive in DocuWare* (off to start with), the organisation address (`https://yourcompany.docuware.cloud`), the file cabinet ID, the database name of the index field for each piece of information above (filled in as the cabinet has them: `RECIPIENT_NAME`, `ADDRESS_1`, ...), and the two fixed texts. A field whose name is empty is not sent, and neither is an empty value.
 
-**The sign-in is not a setting.** The service user's name and password are read from the watcher's environment (`DOCUWARE_USERNAME`, `DOCUWARE_PASSWORD`), like the SMTP password, because the watcher cannot read the encrypted settings. Give the service user the right to store documents in the cabinet and nothing more.
+**The sign-in is not a setting.** The service user's name and password are read from the watcher's environment (`DOCUWARE_USERNAME`, `DOCUWARE_PASSWORD`), because the watcher cannot read the encrypted settings. Give the service user the right to store documents in the cabinet and nothing more.
 
 **How values are typed**: the cabinet's own field types decide. Page Count goes in a numeric field as a number and in a text field as text; the mailing date goes in a date field as a date and in a text field as `YYYY-MM-DD`; everything else is text. Nothing is shortened: a value longer than its field is refused by DocuWare and shows as an error.
 

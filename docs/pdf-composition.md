@@ -102,7 +102,7 @@ Things to know:
   * A customer (or its owning account) marked **Testing** is sent to the alert recipients only, with `[TEST] ` before the subject, and nobody else is copied.
   * It is sent once: `intellidoc.job.run_sheets_emailed_at` records it. Making the files again does not send another. A problem (no recipients, no mail server, the mail server refusing) is logged (watcher) or shown in a notification (Jobs screen) and never stops the print files being made; nothing is recorded, so the next compose tries again.
   * The Jobs screen **Details** has **Download run sheets** (the same merged PDF) and **E-mail run sheets** / **Resend run sheets**, which send now whether or not the setting is on, and again even if it was sent before.
-  * The mail server is `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` in the watcher's `.env` and in the API's `.env`. Without `SMTP_HOST` nothing is sent and the reason is shown.
+  * The mail server is in Settings (Email settings: server, port, user, password, from address, and the *Send e-mail* master switch), read again for each e-mail. The password is encrypted with `INTELLIDOC_SECRET_KEY`, which must be in the watcher's `.env` and the API's `.env`. While e-mail is off or has no server, nothing is sent and the reason is shown.
 
 ## Settings
 

@@ -1,6 +1,5 @@
 import { join, resolve } from 'node:path';
 import type { WatcherDirs } from './folderWatcher.js';
-import { smtpFromEnv } from '../mail.js';
 
 export interface Config {
   connectionString: string;
@@ -21,13 +20,11 @@ export interface Config {
   xmlFirst: boolean;
   pdfWaitMinutes: number;
   pdfReminderMinutes: number;
-  alertTo: string[];
-  smtp?: { host: string; port: number; secure: boolean; user?: string; pass?: string; from: string };
 }
 
 export class ConfigError extends Error {}
 
-/** Environment: INTELLIDOC_DB, WATCH_DIR, POLL_SECONDS(5), STABLE_SECONDS(10), RETRY_SECONDS(60), XML_FIRST(1), PDF_WAIT_MINUTES(30), PDF_REMINDER_MINUTES(=wait), ALERT_TO (comma separated), SMTP_HOST, SMTP_PORT(587), SMTP_SECURE(0), SMTP_USER, SMTP_PASS, SMTP_FROM, COMPOSE_OUT_DIR, MRDF_OUT_DIR, GS_PATH, PDF_ENGINE(auto|qpdf|pdflib), CHECK_POSTCODES(0|1), LOG_FILE. Flags: --dry-run, --once. */
+/** Environment: INTELLIDOC_DB, WATCH_DIR, POLL_SECONDS(5), STABLE_SECONDS(10), RETRY_SECONDS(60), XML_FIRST(1), PDF_WAIT_MINUTES(30), PDF_REMINDER_MINUTES(=wait), COMPOSE_OUT_DIR, MRDF_OUT_DIR, GS_PATH, PDF_ENGINE(auto|qpdf|pdflib), CHECK_POSTCODES(0|1), LOG_FILE. Mail (server, from address, password) and the alert recipients are in Settings, not here. Flags: --dry-run, --once. */
 export function loadConfig(env: NodeJS.ProcessEnv, argv: string[]): Config {
   const need = (k: string): string => { const v = env[k]; if (!v) throw new ConfigError(`Missing setting ${k}`); return v; };
   const num = (k: string, def: number): number => {
@@ -49,7 +46,5 @@ export function loadConfig(env: NodeJS.ProcessEnv, argv: string[]): Config {
     xmlFirst: env['XML_FIRST'] !== '0',
     pdfWaitMinutes: num('PDF_WAIT_MINUTES', 30),
     pdfReminderMinutes: num('PDF_REMINDER_MINUTES', num('PDF_WAIT_MINUTES', 30)),
-    alertTo: (env['ALERT_TO'] ?? '').split(/[;,]/).map((x) => x.trim()).filter(Boolean),
-    smtp: (() => { try { return smtpFromEnv(env); } catch (e) { throw new ConfigError((e as Error).message); } })(),
   };
 }

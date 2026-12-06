@@ -74,7 +74,8 @@ async function makeGroup(pool: sql.ConnectionPool, g: DocketGroup, postingDate: 
 
 async function sendGroupEmail(pool: sql.ConnectionPool, g: DocketGroup, postingDate: string, o: MakeDocketsOptions, attachments: { filename: string; content: Uint8Array; contentType: string }[], ids: number[]): Promise<MadeEmail> {
   const fail = (error: string, extra: Partial<MadeEmail> = {}): MadeEmail => ({ sent: false, to: [], cc: [], error, ...extra });
-  if (o.mailer.configured === false) return fail('No mail server is set up on this server (SMTP_HOST in its .env file), so nothing can be e-mailed.');
+  const unavailable = o.mailer.unavailable ? await o.mailer.unavailable() : o.mailer.configured === false ? 'No mail server is set up (Settings, Email settings), so nothing can be e-mailed.' : null;
+  if (unavailable) return fail(unavailable);
   const { to, cc } = docketRecipients(o.recipients);
   if (to.length === 0) return fail('No docket e-mail recipients are set (Settings, Postal docketing).');
   const mail = buildDocketEmail(g, postingDate, attachments.map((a) => a.filename));

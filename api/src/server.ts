@@ -1,3 +1,4 @@
+import { legacySmtpEnvWarning } from '../../ingest/src/mail.js';
 import { join } from 'node:path';
 import { authFromEnv } from './auth/config.js';
 import { MssqlUserDirectory } from './auth/userStore.js';
@@ -42,3 +43,5 @@ const port = Number(process.env['API_PORT'] ?? 3001);
 const host = process.env['API_HOST'] ?? '127.0.0.1';
 await app.listen({ port, host });
 console.log(`IntelliDoc API on http://${host}:${port}  (database: ${(await pool.request().query('SELECT DB_NAME() AS n')).recordset[0].n})`);
+const legacyMail = legacySmtpEnvWarning(process.env);
+if (legacyMail) console.warn(legacyMail);
