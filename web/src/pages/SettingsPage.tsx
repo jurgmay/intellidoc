@@ -17,6 +17,8 @@ import { AnonymousAddressees, BankHolidaysTab, InsertSizesTab, PaperTab, PostalF
 const NETWORK = /^(network|workflow|folder|bluecrest|dockets)/;
 /** The settings on the Connectivity tab: e-mail (SMTP) and the H-POD API. */
 const CONNECTIVITY = /^(email|smtp|hpod)/;
+/** The settings on the DocuWare tab: the archive switch, the organisation and cabinet, the service user and the field names. */
+const DOCUWARE = /^docuware/;
 const CONTROL_MARK = /^(page|window|markSeq|markDm|markDot|mrdfDm|mrdfOcr)/;
 
 export function SettingsPage() {
@@ -111,6 +113,7 @@ export function SettingsPage() {
           <Tabs.Tab value="marks">Control marks</Tabs.Tab>
           <Tabs.Tab value="network">Network</Tabs.Tab>
           <Tabs.Tab value="connectivity">Connectivity</Tabs.Tab>
+          <Tabs.Tab value="docuware">DocuWare</Tabs.Tab>
           <Tabs.Tab value="postal">Postal rates</Tabs.Tab>
           <Tabs.Tab value="formats">Postal formats</Tabs.Tab>
           <Tabs.Tab value="papers">Paper</Tabs.Tab>
@@ -120,7 +123,7 @@ export function SettingsPage() {
         </Tabs.List>
         <Tabs.Panel value="general" pt="lg">
           <Stack gap="xl">
-            {groups((s) => !CONTROL_MARK.test(s.key) && !NETWORK.test(s.key) && !CONNECTIVITY.test(s.key))}
+            {groups((s) => !CONTROL_MARK.test(s.key) && !NETWORK.test(s.key) && !CONNECTIVITY.test(s.key) && !DOCUWARE.test(s.key))}
             <BatchCodeCard info={data.batchCode} onChanged={(b) => { setData({ ...data, batchCode: b }); setLogVersion((v) => v + 1); }} />
             <AnonymousAddressees />
           </Stack>
@@ -136,19 +139,24 @@ export function SettingsPage() {
         </Tabs.Panel>
         <Tabs.Panel value="network" pt="lg">
           <Stack gap="xl">
-            <Text size="sm" c="dimmed" maw={760}>Folders and the sign-in the app uses on the network. These are stored here for now; nothing reads them yet.</Text>
+            <Text size="sm" c="dimmed" maw={760}>Folders and the sign-in the app uses on the network. Each setting says where it is used and when a change takes effect.</Text>
             {groups((s) => NETWORK.test(s.key))}
           </Stack>
         </Tabs.Panel>
         <Tabs.Panel value="connectivity" pt="lg">
           <Stack gap="xl">
             <Text size="sm" c="dimmed" maw={760}>
-              The test buttons use the values on screen, saved or not. These settings are not used by the rest of the app yet.
+              The test buttons use the values on screen, saved or not.
             </Text>
             {groups((s) => CONNECTIVITY.test(s.key), {
               'Email settings': <TestButton label="Send a test e-mail to the system administrator" hint="Goes to the Alert e-mail recipients on the General tab." run={() => testEmail(onScreen(/^(email|smtp)/))} />,
               'H-POD API settings': <TestButton label="Test the connection" run={() => testHpod(onScreen(/^hpod/))} />,
             })}
+          </Stack>
+        </Tabs.Panel>
+        <Tabs.Panel value="docuware" pt="lg">
+          <Stack gap="xl">
+            {groups((s) => DOCUWARE.test(s.key))}
           </Stack>
         </Tabs.Panel>
         <Tabs.Panel value="postal" pt="lg">{seen.has('postal') && <PostalRatesTab />}</Tabs.Panel>
