@@ -10,6 +10,8 @@ export interface MadeDataFile { kind: 'SignedForData' | 'TrackedData' | 'Recorde
 export interface DataFilesOutcome { files: MadeDataFile[]; problems: string[] }
 export interface DocketOutcome { docketed: number[]; refused: { code: number; reason: string }[]; dataFiles?: DataFilesOutcome }
 
+/** The batches waiting to be docketed (not docketed or cancelled, job's PDF received), oldest mailing date first. */
+export const listPendingBatches = () => api<{ batches: DocketBatch[] }>('/api/dockets/pending');
 export const lookupBatches = (codes: number[]) => api<DocketLookup>(`/api/dockets/batches?codes=${codes.join(',')}`);
 export const confirmDocketed = (codes: number[]) => api<DocketOutcome>('/api/dockets/confirm', { method: 'POST', body: { codes } });
 

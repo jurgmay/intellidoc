@@ -1,4 +1,5 @@
 import { docketVerdict } from './rules.js';
+import { MAX_PENDING } from './types.js';
 import type { DocketBatch, DocketLookup, DocketOutcome, DocketStore, SpoilsInfo, SpoilsLookup } from './types.js';
 
 export interface MemoryDocketBatch { batchId: number; batchCode: number; status: string; customer: string; job: string; service: string; mailingDate: string; mailpieces: number; docketedAt: string | null; jobStatus: string; pdfError: string | null }
@@ -15,6 +16,10 @@ export class MemoryDocketStore implements DocketStore {
   private view(b: MemoryDocketBatch): DocketBatch {
     const { jobStatus, pdfError, ...rest } = b;
     return { ...rest, ...docketVerdict({ status: b.status, jobStatus, pdfError, docketedAt: b.docketedAt, mailingDate: b.mailingDate, today: this.today }) };
+  }
+  async pending(): Promise<DocketBatch[]> {
+    return this.batches.filter((b) => b.status !== 'Docketed' && b.status !== 'Cancelled' && b.jobStatus === 'Received').map((b) => this.view(b))
+      .sort((x, y) => x.mailingDate.localeCompare(y.mailingDate) || x.batchCode - y.batchCode).slice(0, MAX_PENDING);
   }
   async lookup(codes: number[]): Promise<DocketLookup> {
     const batches: DocketBatch[] = []; const unknown: number[] = [];

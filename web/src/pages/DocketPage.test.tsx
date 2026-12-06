@@ -13,13 +13,15 @@ const batch = (batchCode: number, over: Record<string, unknown> = {}) => ({
 let calls: { url: string; method: string; body?: { codes: number[] } }[];
 let batches: Record<number, ReturnType<typeof batch>>;
 let confirmResult: DocketOutcome;
+let pending: ReturnType<typeof batch>[];
 
 beforeEach(() => {
-  calls = [];
+  calls = []; pending = [];
   batches = { 7001: batch(7001), 7002: batch(7002, { status: 'Created', warning: 'It has not been recorded as enclosed (status Created).' }), 7003: batch(7003, { status: 'Docketed', canDocket: false, reason: 'Already docketed on 03/12/2026.' }) };
   confirmResult = { docketed: [7001, 7002], refused: [] };
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: { method?: string; body?: string }) => {
     calls.push({ url, method: init?.method ?? 'GET', body: init?.body ? JSON.parse(init.body) : undefined });
+    if (url === '/api/dockets/pending') return new Response(JSON.stringify({ batches: pending }), { status: 200 });
     if (url.startsWith('/api/dockets/batches')) {
       const code = Number(new URL(url, 'http://x').searchParams.get('codes'));
       const b = batches[code];
@@ -116,5 +118,58 @@ describe('DocketPage', () => {
     expect(screen.queryByText('Statements 7001')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Clear list' }));
     expect(screen.getByText('No batches in the list')).toBeInTheDocument();
+  });
+
+  describe('batches waiting to be docketed', () => {
+    beforeEach(() => { pending = [batch(7001), batch(7002, { status: 'Created', warning: 'It has not been recorded as enclosed (status Created).' })]; });
+
+    it('lists them', async () => {
+      page();
+      expect(await screen.findByText('2 batches waiting to be docketed')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Open batch 7002' })).toBeInTheDocument();
+    });
+
+    it('opens a dialog for a scanned batch on the list, and a second scan of the same code adds it to the list', async () => {
+      page();
+      await screen.findByText('2 batches waiting to be docketed');
+      await scan('7001');
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByText('Batch 7001')).toBeInTheDocument();
+      expect(calls.some((c) => c.url.startsWith('/api/dockets/batches'))).toBe(false);   // the list was checked, not the server
+      await userEvent.type(within(dialog).getByLabelText('Scan the batch code again to confirm'), '7001{Enter}');
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(screen.getByText('1 batch in the list, 1 can be docketed')).toBeInTheDocument();
+      expect(screen.getByText('In list')).toBeInTheDocument();
+    });
+
+    it('stays open when a different code is scanned, and says which batch to scan', async () => {
+      page();
+      await screen.findByText('2 batches waiting to be docketed');
+      await scan('7001');
+      const dialog = await screen.findByRole('dialog');
+      await userEvent.type(within(dialog).getByLabelText('Scan the batch code again to confirm'), '7002{Enter}');
+      expect(await within(dialog).findByText(/not batch 7001/)).toBeInTheDocument();
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      expect(screen.getByText('No batches in the list')).toBeInTheDocument();
+    });
+
+    it('adds nothing when the dialog is cancelled', async () => {
+      page();
+      await screen.findByText('2 batches waiting to be docketed');
+      await userEvent.click(await screen.findByRole('button', { name: 'Open batch 7002' }));
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByText(/not been recorded as enclosed/)).toBeInTheDocument();
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(screen.getByText('No batches in the list')).toBeInTheDocument();
+    });
+
+    it('still looks up a code that is not on the list', async () => {
+      page();
+      await screen.findByText('2 batches waiting to be docketed');
+      await scan('7003');
+      expect(await screen.findByText('Already docketed on 03/12/2026.')).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
   });
 });

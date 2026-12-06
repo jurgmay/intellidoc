@@ -1,14 +1,15 @@
 import sql from 'mssql';
 import { transactionAs } from '../db/transaction.js';
 import { docketVerdict } from './rules.js';
+import { MAX_PENDING } from './types.js';
 import type { DocketBatch, DocketLookup, DocketOutcome, DocketStore, SpoilsInfo, SpoilsLookup } from './types.js';
 
 const LONDON = `AT TIME ZONE N'UTC' AT TIME ZONE N'GMT Standard Time'`;
 type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /** The batch rows for these codes (whole numbers, checked by the caller, so they go into the statement as they are). `lock` takes an update lock for confirm. */
-const select = (codes: number[], lock: boolean): string => `
-  SELECT b.batch_id, b.batch_code, b.current_status, a.name AS customer, j.base_name AS job, j.status AS job_status, j.pdf_error,
+const selectWhere = (where: string, lock: boolean, top = ''): string => `
+  SELECT ${top} b.batch_id, b.batch_code, b.current_status, a.name AS customer, j.base_name AS job, j.status AS job_status, j.pdf_error,
          pp.name + N' ' + ps.name + N' (' + pf.name + N')' AS service, CONVERT(CHAR(10), b.mailing_date, 23) AS mailing_date,
          (SELECT COUNT(*) FROM intellidoc.mailpiece m WHERE m.batch_id = b.batch_id AND m.is_cancelled = 0) AS mailpieces,
          (SELECT CONVERT(NVARCHAR(19), CAST(MAX(e.occurred_at) ${LONDON} AS DATETIME2(0)), 126) FROM intellidoc.batch_event e WHERE e.batch_id = b.batch_id AND e.event_type = N'Docketed') AS docketed_at,
@@ -19,7 +20,8 @@ const select = (codes: number[], lock: boolean): string => `
   JOIN intellidoc.postal_service ps ON ps.postal_service_id = b.postal_service_id
   JOIN intellidoc.postal_provider pp ON pp.postal_provider_id = ps.postal_provider_id
   JOIN intellidoc.postal_format pf ON pf.postal_format_id = b.postal_format_id
-  WHERE b.batch_code IN (${codes.map((c) => Math.trunc(c)).join(', ')})`;
+  WHERE ${where}`;
+const select = (codes: number[], lock: boolean): string => selectWhere(`b.batch_code IN (${codes.map((c) => Math.trunc(c)).join(', ')})`, lock);
 
 const toView = (r: R): DocketBatch => ({
   batchId: Number(r['batch_id']), batchCode: Number(r['batch_code']), status: r['current_status'], customer: r['customer'], job: r['job'], service: r['service'],
@@ -30,6 +32,11 @@ const toView = (r: R): DocketBatch => ({
 /** The SQL behind the docketing scan screen. */
 export class MssqlDocketStore implements DocketStore {
   constructor(private readonly pool: sql.ConnectionPool) {}
+
+  async pending(): Promise<DocketBatch[]> {
+    const rows = (await this.pool.request().query(`${selectWhere(`b.current_status NOT IN (N'Docketed', N'Cancelled') AND j.status = N'Received'`, false, `TOP (${MAX_PENDING})`)} ORDER BY b.mailing_date, b.batch_code`)).recordset as R[];
+    return rows.map(toView);
+  }
 
   async lookup(codes: number[]): Promise<DocketLookup> {
     const found = new Map<number, DocketBatch>(((await this.pool.request().query(select(codes, false))).recordset as R[]).map((r) => [Number(r['batch_code']), toView(r)]));
