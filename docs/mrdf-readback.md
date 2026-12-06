@@ -51,7 +51,7 @@ One mechanism covers all of it: **scanning a spoils run's barcode sets `spoils_r
 
 Needs `npm run db:migrate` (0018). DB tests: `npm run test:db` (`test/db/spoilsDocketing.test.ts`).
 
-## The Spoils panel (Docketing page)
+## The Spoils page (its own menu item, after Docketing; it used to be a panel on the Docketing page)
 
 * `GET /api/dockets/spoils?codes=` shows, for each batch, whether the inserter is running it (Lock file), the Good/Bad counts of its Output file, the number of spoilt mailpieces in its Select file and its spoils runs (with their sequence numbers and whether they have been scanned).
 * `POST /api/dockets/spoils/docket {codes}` is the scan of the reprints: for each batch it calls `docketSpoilsRuns` then makes the data files of the days the runs land on (`makeDataFilesForSpoilsRuns`). A problem with one batch (or with the data files) is reported for that batch and never stops the others or un-dockets the run.

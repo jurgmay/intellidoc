@@ -1,6 +1,6 @@
 import { Fragment } from 'react';
 import { Anchor, AppShell, Divider, Group, Image, NavLink, Text } from '@mantine/core';
-import { IconActivity, IconChartBar, IconFiles, IconPackage, IconPlugConnected, IconSearch, IconSettings, IconTruckDelivery, IconUsers } from '@tabler/icons-react';
+import { IconActivity, IconChartBar, IconFiles, IconPackage, IconPlugConnected, IconRepeat, IconSearch, IconSettings, IconTruckDelivery, IconUsers } from '@tabler/icons-react';
 import { signOut, useIsAdmin, useMe } from './auth';
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { ActivityPage } from './pages/ActivityPage';
@@ -12,6 +12,7 @@ import { ReportsPage } from './pages/ReportsPage';
 import { RecipientSearchPage } from './pages/RecipientSearchPage';
 import { BatchesPage } from './pages/BatchesPage';
 import { DocketPage } from './pages/DocketPage';
+import { SpoilsPage } from './pages/SpoilsPage';
 import { SettingsPage } from './pages/SettingsPage';
 
 /** `separatorBefore` draws a line above the item, to group the menu. */
@@ -22,6 +23,7 @@ const NAV: { to: string; label: string; icon: typeof IconActivity; separatorBefo
   { to: '/batches', label: 'Batches', icon: IconPackage },
   { to: '/mailpieces', label: 'Mailpieces', icon: IconSearch },
   { to: '/docketing', label: 'Docketing', icon: IconTruckDelivery, separatorBefore: true },
+  { to: '/spoils', label: 'Spoils', icon: IconRepeat },
   { to: '/reports', label: 'Reports', icon: IconChartBar },
   { to: '/hpod', label: 'H-POD', icon: IconPlugConnected, separatorBefore: true },
   { to: '/settings', label: 'Settings', icon: IconSettings },
@@ -62,6 +64,7 @@ export function App() {
           <Route path="/jobs" element={<JobsPage />} />
           <Route path="/batches" element={<BatchesPage />} />
           <Route path="/docketing" element={<DocketPage />} />
+          <Route path="/spoils" element={<SpoilsPage />} />
           <Route path="/mailpieces" element={<RecipientSearchPage />} />
           <Route path="/search" element={<Navigate to="/mailpieces" replace />} />
           <Route path="/reports" element={<ReportsPage />} />

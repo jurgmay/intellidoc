@@ -47,7 +47,12 @@ describe('navigation', () => {
     // the menu in order, with a '|' where a separator sits
     const nav = document.querySelector('nav') ?? document.body;
     const items = Array.from(nav.querySelectorAll('a, [data-testid="nav-separator"]')).map((e) => (e.getAttribute('data-testid') === 'nav-separator' ? '|' : e.textContent));
-    expect(items.join(',')).toMatch(/^Activity,Customers,\|,Jobs,Batches,Mailpieces,\|,Docketing,Reports,\|,H-POD/);
+    expect(items.join(',')).toMatch(/^Activity,Customers,\|,Jobs,Batches,Mailpieces,\|,Docketing,Spoils,Reports,\|,H-POD/);
+  });
+  it('has a Spoils page of its own, next to Docketing', async () => {
+    show('/spoils');
+    expect(await screen.findByRole('heading', { name: 'Spoils' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Spoils' })).toHaveAttribute('href', '/spoils');
   });
   it('sends the old margin address to Reports', async () => {
     show('/margin');
