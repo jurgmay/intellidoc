@@ -62,7 +62,7 @@ describe('SettingsPage', () => {
   it('names the first tab General and opens on it', async () => {
     wrap();
     const tabs = await screen.findAllByRole('tab');
-    expect(tabs.map((t) => t.textContent)).toEqual(['General', 'Control marks', 'Network', 'Connectivity', 'Postal rates', 'Postal formats', 'Paper', 'Insert sizes', 'Bank holidays', 'Change log']);
+    expect(tabs.map((t) => t.textContent)).toEqual(['General', 'Control marks', 'Network', 'Connectivity', 'DocuWare', 'Postal rates', 'Postal formats', 'Paper', 'Insert sizes', 'Bank holidays', 'Change log']);
     expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
   });
   it('shows the anonymous addressees on the General tab, not on a tab of their own', async () => {
@@ -333,5 +333,19 @@ describe('folder picker', () => {
     await userEvent.clear(screen.getByLabelText('Folder')); await userEvent.type(screen.getByLabelText('Folder'), 'X:\\nope');
     await userEvent.click(screen.getByRole('button', { name: 'Go' }));
     expect(await screen.findByText(/not a folder that the IntelliDoc server can see/)).toBeInTheDocument();
+  });
+});
+
+describe('DocuWare tab', () => {
+  it('has the DocuWare archive group on its own tab, not on General', async () => {
+    const dw = { key: 'docuwareUrl', group: 'DocuWare archive', label: 'Organisation address', type: 'url', description: 'The DocuWare address.', usedBy: 'Watcher.', appliesTo: 'Within a minute.', value: '' };
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ...payload, groups: [...payload.groups, 'DocuWare archive'], settings: [...payload.settings, dw] }), { status: 200 })));
+    wrap();
+    await screen.findByText('Make print files automatically');
+    expect(within(screen.getByRole('tabpanel')).queryByText('Organisation address')).toBeNull();
+    await userEvent.click(screen.getByRole('tab', { name: 'DocuWare' }));
+    const panel = within(screen.getByRole('tabpanel'));
+    expect(panel.getByRole('heading', { name: 'DocuWare archive' })).toBeInTheDocument();
+    expect(panel.getByLabelText(/Organisation address/)).toBeInTheDocument();
   });
 });
