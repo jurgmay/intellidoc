@@ -194,6 +194,22 @@ describe('who may do what', () => {
     expect((await app.inject({ method: 'GET', url: '/api/settings' })).statusCode).toBe(200);
     expect((await app.inject({ method: 'GET', url: '/api/auth/login' })).headers.location).toBe('/');
   });
+
+  it('in development a write from any loopback address is accepted; another site is still refused, and says which address to use', async () => {
+    const app = await build(authFromEnv({ AUTH_MODE: 'off' }));
+    for (const origin of ['http://localhost:3001', 'http://127.0.0.1:3001', 'http://localhost:5173']) {
+      expect((await app.inject({ method: 'PUT', url: '/api/settings', headers: { origin }, payload: { values: {} } })).statusCode, origin).not.toBe(403);
+    }
+    const evil = await app.inject({ method: 'PUT', url: '/api/settings', headers: { origin: 'https://evil.example' }, payload: { values: {} } });
+    expect(evil.statusCode).toBe(403); expect(evil.json().error).toMatch(/evil\.example.*http:\/\/localhost:5173.*AUTH_PUBLIC_URL/);
+  });
+
+  it('with sign-in on, a different address for the same site is refused with a message naming both', async () => {
+    const app = await build({ entra: entra(), secret: SECRET, publicUrl: PUBLIC, now: () => Date.now() });
+    const { cookie } = await signIn(app);
+    const r = await app.inject({ method: 'PUT', url: '/api/settings', headers: { cookie, origin: 'http://localhost:3001' }, payload: { values: {} } });
+    expect(r.statusCode).toBe(403); expect(r.json().error).toContain(`from ${PUBLIC}`);
+  });
 });
 
 describe('pieces', () => {

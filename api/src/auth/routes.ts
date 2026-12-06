@@ -57,7 +57,9 @@ export function authRoutes(app: FastifyInstance, a: AuthDeps): void {
     if (!user) return reply.code(401).send({ error: 'Sign in to continue.' });
     // a write from another site is refused even if the browser sent the cookie
     const origin = req.headers.origin;
-    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && origin && origin !== a.publicUrl) return reply.code(403).send({ error: 'That request came from another site.' });
+    // (in development with sign-in off, any loopback address is the same machine, so http://localhost:3001 and http://127.0.0.1:3001 are both fine)
+    const fromHere = origin === a.publicUrl || (a.devUser !== undefined && !!origin && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin));
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && origin && !fromHere) return reply.code(403).send({ error: `That request came from another site (${origin}), not from ${a.publicUrl}. Open IntelliDoc at exactly ${a.publicUrl}, or change AUTH_PUBLIC_URL in the API's .env to the address you use, and restart the API.` });
     if (!hasRole(user, ROLE_USER)) return reply.code(403).send({ error: 'Your account has not been given access to IntelliDoc. Ask an administrator to assign you a role.' });
     if (needsAdmin(req.method, path) && !hasRole(user, ROLE_ADMIN)) return reply.code(403).send({ error: 'Only an administrator can do that.' });
     req.user = user;

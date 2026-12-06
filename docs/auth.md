@@ -39,7 +39,7 @@ The API will not start if any of these is missing. `AUTH_PUBLIC_URL` must be htt
 
 ## Behind a proxy
 
-Serve the site and `/api` from the same address, over https, for example IIS or nginx forwarding to `127.0.0.1:3001`. Entra sends the browser to `AUTH_PUBLIC_URL`, not to the API's own address. Writes (anything but GET) that carry an `Origin` different from `AUTH_PUBLIC_URL` are refused, as a second defence on top of `SameSite=Lax` cookies. Sign-out is a POST.
+Serve the site and `/api` from the same address, over https, for example IIS or nginx forwarding to `127.0.0.1:3001`. Entra sends the browser to `AUTH_PUBLIC_URL`, not to the API's own address. Writes (anything but GET) that carry an `Origin` different from `AUTH_PUBLIC_URL` are refused, as a second defence on top of `SameSite=Lax` cookies. So people must open IntelliDoc at exactly that address (not `http://server:3001`, a short host name or an IP address instead): saving then fails with "That request came from another site", which now names both addresses. With `AUTH_MODE=off` (development) any `localhost` or `127.0.0.1` address is accepted. Sign-out is a POST.
 
 ## Development
 
