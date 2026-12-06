@@ -7,12 +7,12 @@ function idOf(raw: string): number { const n = Number(raw); if (!Number.isIntege
 
 export function jobRoutes(app: FastifyInstance, { store, composer }: JobDeps): void {
   const running = new Set<number>(); // a job is composed by one request at a time
-  app.get('/api/jobs', async (req) => ({ rows: await store.list(parseJobQuery(req.query as Record<string, string | undefined>)), canCompose: composer.unavailable() === null, composeUnavailable: composer.unavailable() }));
+  app.get('/api/jobs', async (req) => { const composeUnavailable = await composer.unavailable(); return { rows: await store.list(parseJobQuery(req.query as Record<string, string | undefined>)), canCompose: composeUnavailable === null, composeUnavailable }; });
   app.get<{ Params: { id: string } }>('/api/jobs/:id', async (req) => store.get(idOf(req.params.id)));
   app.post<{ Params: { id: string } }>('/api/jobs/:id/compose', async (req) => {
     const id = idOf(req.params.id);
     const { onlyNew } = parseCompose(req.body);
-    const why = composer.unavailable();
+    const why = await composer.unavailable();
     if (why) throw new ConflictError(why);
     const job = await store.get(id);
     if (job.status !== 'Received') throw new ConflictError(`Job ${id} is "${job.status}". Only a Received job (its PDF checked) can have print files made.`);

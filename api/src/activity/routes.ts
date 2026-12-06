@@ -15,7 +15,7 @@ export function activityRoutes(app: FastifyInstance, { store, inbox, jobs, setti
     const stem = (name: string): string => name.replace(/\.[^.]+$/, '').toLowerCase();
     const jobIds = new Set(jobRows.map((j) => j.id)), jobStems = new Set(jobRows.map((j) => j.baseName.toLowerCase()));
     const recent = [...pool.slice(0, shown), ...pool.slice(shown).filter((r) => r.state === 'Done' && (r.jobId !== null ? jobIds.has(r.jobId) : jobStems.has(stem(r.label))))];
-    return { inbox: files, inboxUnavailable: inbox.unavailable(), running, recent, jobs: jobRows, autoCompose: setting.autoCompose === true };
+    return { inbox: files, inboxUnavailable: await inbox.unavailable(), running, recent, jobs: jobRows, autoCompose: setting.autoCompose === true };
   });
 
   const failedRow = async (raw: string) => {
@@ -29,7 +29,7 @@ export function activityRoutes(app: FastifyInstance, { store, inbox, jobs, setti
   app.post<{ Params: { id: string } }>('/api/activity/:id/retry', async (req) => {
     const row = await failedRow(req.params.id);
     if (row.kind === 'Print files') throw new ConflictError('Print files are retried by making them again for the job.');
-    const why = inbox.unavailable();
+    const why = await inbox.unavailable();
     if (why) throw new ConflictError(why);
     const restored = await inbox.restoreFailed(row.label, row.kind === 'Import');
     await store.dismiss(row.id);

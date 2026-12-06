@@ -2,26 +2,30 @@ import { access, readdir, rename, stat } from 'node:fs/promises';
 import { join, parse, resolve } from 'node:path';
 import { ConflictError } from '../errors.js';
 import type { InboxItem, InboxReader } from './types.js';
+import type { RuntimeProvider } from '../settings/runtime.js';
 
-/** Lists WATCH_DIR\inbox: the same folder the watcher reads, in the order it will take them (smallest XML first, then PDFs alone). */
+/** Lists the In folder (Settings): the same folder the watcher reads, in the order it will take them (smallest XML first, then PDFs alone). */
 export class FsInboxReader implements InboxReader {
-  private readonly dir: string | null;
-  private readonly failedDir: string | null;
-  constructor(env: Record<string, string | undefined> = process.env) {
-    this.dir = env['WATCH_DIR'] ? join(resolve(env['WATCH_DIR']), 'inbox') : null;
-    this.failedDir = env['WATCH_DIR'] ? join(resolve(env['WATCH_DIR']), 'failed') : null;
+  /** `runtime` (the Settings screen) decides the folders; without it the old WATCH_DIR in `env` does (tests). */
+  constructor(private readonly env: Record<string, string | undefined> = process.env, private readonly runtime?: RuntimeProvider) {}
+  private async dirs(): Promise<{ dir: string; failedDir: string } | { why: string }> {
+    if (this.runtime) { const v = await this.runtime(); return v.folders ? { dir: v.folders.inbox, failedDir: v.folders.failed } : { why: v.why! }; }
+    const w = this.env['WATCH_DIR'];
+    return w ? { dir: join(resolve(w), 'inbox'), failedDir: join(resolve(w), 'failed') } : { why: 'WATCH_DIR is not set on the API server, so it cannot show what is in the inbox. Set it in the API\'s .env and restart.' };
   }
-  unavailable(): string | null { return this.dir ? null : 'WATCH_DIR is not set on the API server, so it cannot show what is in the inbox. Set it in the API\'s .env and restart.'; }
+  async unavailable(): Promise<string | null> { const d = await this.dirs(); return 'why' in d ? d.why : null; }
   async list(): Promise<InboxItem[]> {
-    if (!this.dir) return [];
+    const d = await this.dirs();
+    if ('why' in d) return [];
+    const dir = d.dir;
     let names: string[];
-    try { names = await readdir(this.dir); } catch { return []; }
+    try { names = await readdir(dir); } catch { return []; }
     const stems = new Map<string, InboxItem>();
     for (const name of names) {
       const { name: stem, ext } = parse(name);
       const kind = ext.toLowerCase() === '.xml' ? 'xml' : ext.toLowerCase() === '.pdf' ? 'pdf' : null;
       if (!kind) continue;
-      let st; try { st = await stat(join(this.dir, name)); } catch { continue; }
+      let st; try { st = await stat(join(dir, name)); } catch { continue; }
       if (!st.isFile()) continue;
       const key = stem.toLowerCase();
       const item = stems.get(key) ?? { stem, xmlName: null, xmlBytes: null, pdfName: null, pdfBytes: null, modifiedAt: new Date(0).toISOString() };
@@ -32,18 +36,20 @@ export class FsInboxReader implements InboxReader {
     return [...stems.values()].sort(inboxOrder);
   }
   async restoreFailed(name: string, withPartner: boolean): Promise<string[]> {
-    if (!this.dir || !this.failedDir) throw new ConflictError('WATCH_DIR is not set on the API server, so it cannot reach the failed folder.');
+    const d = await this.dirs();
+    if ('why' in d) throw new ConflictError(this.runtime ? d.why : 'WATCH_DIR is not set on the API server, so it cannot reach the failed folder.');
+    const { dir, failedDir } = d;
     let names: string[];
-    try { names = await readdir(this.failedDir); } catch { names = []; }
+    try { names = await readdir(failedDir); } catch { names = []; }
     const prefix = failedPrefix(names, name);
     if (prefix === null) throw new ConflictError(`${name} is not in the failed folder. It may already have been moved.`);
     const wanted = [name];
     if (withPartner) { const partner = `${parse(name).name}.pdf`; if (names.some((n) => n.toLowerCase() === `${prefix}${partner}`.toLowerCase())) wanted.push(partner); }
-    for (const w of wanted) if (await exists(join(this.dir, w))) throw new ConflictError(`${w} is already in the inbox.`);
+    for (const w of wanted) if (await exists(join(dir, w))) throw new ConflictError(`${w} is already in the inbox.`);
     const put: string[] = [];
     for (const w of wanted) {
       const from = names.find((n) => n.toLowerCase() === `${prefix}${w}`.toLowerCase())!;
-      await rename(join(this.failedDir, from), join(this.dir, w));
+      await rename(join(failedDir, from), join(dir, w));
       put.push(w);
     }
     return put;

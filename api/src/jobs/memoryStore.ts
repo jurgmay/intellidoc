@@ -23,7 +23,7 @@ export class MemoryJobComposer implements JobComposer {
   pdf: { fileName: string; bytes: Uint8Array } | null = null;
   /** Called while composing; lets a test hold the job open. */
   gate: Promise<void> | null = null;
-  unavailable(): string | null { return this.reason; }
+  async unavailable(): Promise<string | null> { return this.reason; }
   async compose(jobId: number, onlyNew: boolean): Promise<ComposeOutcome> {
     this.calls.push({ jobId, onlyNew });
     if (this.gate) await this.gate;

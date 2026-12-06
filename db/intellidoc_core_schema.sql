@@ -2145,3 +2145,12 @@ ALTER TABLE intellidoc.address_line ADD address_line_id BIGINT IDENTITY(1, 1) NO
 GO
 CREATE UNIQUE INDEX ux_address_line_id ON intellidoc.address_line (address_line_id);
 GO
+
+/* ===========================================================================
+   39. SETTINGS THAT WERE IN .env (migration 0027)
+   =========================================================================== */
+ALTER TABLE intellidoc.settings ADD check_postcodes    BIT           NOT NULL CONSTRAINT df_settings_check_postcodes DEFAULT (0);
+ALTER TABLE intellidoc.settings ADD ghostscript_path   NVARCHAR(500) NOT NULL CONSTRAINT df_settings_gs_path DEFAULT (N'');
+ALTER TABLE intellidoc.settings ADD docuware_username  NVARCHAR(500) NOT NULL CONSTRAINT df_settings_dw_user DEFAULT (N'');
+ALTER TABLE intellidoc.settings ADD docuware_password  NVARCHAR(1000) NOT NULL CONSTRAINT df_settings_dw_pass DEFAULT (N'');
+GO

@@ -119,6 +119,6 @@ describe('DocuwareClient', () => {
     await expect(new DocuwareClient(cfg, down).token()).rejects.toMatchObject({ kind: 'network' });
     expect(() => new DocuwareClient({ ...cfg, url: '' }, down)).toThrow(/organisation address/);
     expect(() => new DocuwareClient({ ...cfg, cabinetId: ' ' }, down)).toThrow(/cabinet ID/);
-    expect(() => new DocuwareClient({ ...cfg, password: '' }, down)).toThrow(/DOCUWARE_PASSWORD/);
+    expect(() => new DocuwareClient({ ...cfg, password: '' }, down)).toThrow(/service user name and password/);
   });
 });

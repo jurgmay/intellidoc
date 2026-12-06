@@ -5,7 +5,6 @@ import { describe, expect, it } from 'vitest';
 import type sql from 'mssql';
 import { AutoComposer } from '../src/compose/auto.js';
 import { findSourcePdf, PdfNotFiledError } from '../src/compose/job.js';
-import { loadConfig } from '../src/watcher/config.js';
 
 const make = (o: { enabled?: boolean; jobs?: number[]; compose?: (id: number, wait: boolean) => Promise<{ batchCode: number; files: string[] }[]> }) => {
   const clock = { t: 0 };
@@ -83,10 +82,3 @@ describe('findSourcePdf', () => {
   });
 });
 
-describe('watcher config', () => {
-  it('reads COMPOSE_OUT_DIR, and leaves it unset otherwise', () => {
-    const base = { INTELLIDOC_DB: 'x', WATCH_DIR: '/w' };
-    expect(loadConfig(base, []).composeOutDir).toBeUndefined();
-    expect(loadConfig({ ...base, COMPOSE_OUT_DIR: '/out' }, []).composeOutDir).toMatch(/out$/);
-  });
-});

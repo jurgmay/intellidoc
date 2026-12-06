@@ -7,7 +7,7 @@
 | SQL Server database `intellidoc` | Full nightly, log every 15 to 30 minutes | Needs the FULL recovery model (`ALTER DATABASE intellidoc SET RECOVERY FULL;`). |
 | `ingest/.env` and `api/.env` | After any change | They hold the database login and mail settings. |
 | `INTELLIDOC_SECRET_KEY` | Once, kept apart from the database backups | Saved passwords in Settings are encrypted with it. Without it they cannot be read after a restore. |
-| `WATCH_DIR`, `COMPOSE_OUT_DIR`, `MRDF_OUT_DIR` and the processed folders | With the server's normal file backup | Source XML and PDFs and the produced files. |
+| The In, Out, Hold and Processed files folders and the Bluecrest Input folder (Settings, IntelliDoc folders) | With the server's normal file backup | Source XML and PDFs and the produced files. |
 
 ## Taking backups
 

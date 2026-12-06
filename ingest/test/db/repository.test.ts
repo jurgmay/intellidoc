@@ -8,6 +8,8 @@ import { priceJob } from '../../src/mssql/pricing.js';
 import { Repricer } from '../../src/mssql/reprice.js';
 import { ingest } from '../../src/ingest.js';
 import { loadAlertSettings, parseRecipients } from '../../src/mssql/alertSettings.js';
+import { loadRuntimeSettings, loadDocuwareLogin } from '../../src/mssql/runtime.js';
+import { SecretBox } from '../../src/secret.js';
 import { loadRunSheetInputs } from '../../src/runsheet/query.js';
 import { loadJobEmailSummary } from '../../src/runsheet/email.js';
 import { buildXml, FakePdf, type PackSpec } from '../helpers.js';
@@ -529,6 +531,16 @@ describe.skipIf(!hasDb)('MssqlRepository', { timeout: 120_000 }, () => {
     expect(await loadAlertSettings(pool)).toMatchObject({ pdfWaitMinutes: 5, alertTo: ['a@x.com', 'b@x.com'] });
     await pool.request().query('UPDATE intellidoc.settings SET pdf_wait_minutes = 30, alert_recipients = N\'\' WHERE settings_id = 1');
     expect(parseRecipients('a@x.com; b@x.com  c@x.com')).toEqual(['a@x.com', 'b@x.com', 'c@x.com']);
+  });
+
+  it('reads the folders, Ghostscript, postcode check and DocuWare login from intellidoc.settings', async () => {
+    expect(await loadRuntimeSettings(pool)).toEqual({ folderIn: '', folderOut: '', folderHold: '', folderProcessed: '', bluecrestNetworkPath: '', bluecrestInputFolder: '', ghostscriptPath: '', checkPostcodes: false });
+    const box = new SecretBox('a test passphrase of enough length');
+    await pool.request()
+      .query(`UPDATE intellidoc.settings SET folder_in = N' D:\\In ', ghostscript_path = N'gs.exe', check_postcodes = 1, docuware_username = N'svc', docuware_password = N'${box.encrypt('pw')}' WHERE settings_id = 1`);
+    expect(await loadRuntimeSettings(pool)).toMatchObject({ folderIn: 'D:\\In', ghostscriptPath: 'gs.exe', checkPostcodes: true });
+    expect(await loadDocuwareLogin(pool, box, {})).toEqual({ username: 'svc', password: 'pw' });
+    await pool.request().query(`UPDATE intellidoc.settings SET folder_in = N'', ghostscript_path = N'', check_postcodes = 0, docuware_username = N'', docuware_password = N'' WHERE settings_id = 1`);
   });
 
   it('stores address lines without the postcode line and keeps >6 lines', async () => {

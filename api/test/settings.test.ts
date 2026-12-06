@@ -362,17 +362,18 @@ describe('DocuWare archive settings', () => {
   it('has the switch, the address, the cabinet, one field name for each piece of information archived and the two fixed texts', () => {
     const g = SETTINGS.filter((s) => s.group === 'DocuWare archive');
     expect(g.slice(0, 3).map((s) => [s.key, s.column, s.type])).toEqual([['docuwareEnabled', 'docuware_enabled', 'boolean'], ['docuwareUrl', 'docuware_url', 'url'], ['docuwareCabinetId', 'docuware_cabinet_id', 'text']]);
-    expect(g.slice(3, 3 + 19).map((s) => s.column)).toEqual(['docuware_field_document_type', 'docuware_field_document_status', 'docuware_field_recipient_name', 'docuware_field_address1', 'docuware_field_address2', 'docuware_field_address3', 'docuware_field_address4', 'docuware_field_address5', 'docuware_field_address6', 'docuware_field_country', 'docuware_field_postcode', 'docuware_field_mailpiece_id', 'docuware_field_page_count', 'docuware_field_postal_service', 'docuware_field_postal_format', 'docuware_field_weight_band', 'docuware_field_customer', 'docuware_field_mailing_date', 'docuware_field_metadata']);
-    expect(g.slice(22).map((s) => [s.key, s.column, s.type])).toEqual([['docuwareDocumentTypeValue', 'docuware_document_type_value', 'text'], ['docuwareDocumentStatusValue', 'docuware_document_status_value', 'text']]);
-    expect(g.slice(3).every((s) => s.type === 'text')).toBe(true);
+    expect(g.slice(3, 5).map((s) => [s.key, s.column, s.type])).toEqual([['docuwareUsername', 'docuware_username', 'text'], ['docuwarePassword', 'docuware_password', 'secret']]);
+    expect(g.slice(5, 5 + 19).map((s) => s.column)).toEqual(['docuware_field_document_type', 'docuware_field_document_status', 'docuware_field_recipient_name', 'docuware_field_address1', 'docuware_field_address2', 'docuware_field_address3', 'docuware_field_address4', 'docuware_field_address5', 'docuware_field_address6', 'docuware_field_country', 'docuware_field_postcode', 'docuware_field_mailpiece_id', 'docuware_field_page_count', 'docuware_field_postal_service', 'docuware_field_postal_format', 'docuware_field_weight_band', 'docuware_field_customer', 'docuware_field_mailing_date', 'docuware_field_metadata']);
+    expect(g.slice(24).map((s) => [s.key, s.column, s.type])).toEqual([['docuwareDocumentTypeValue', 'docuware_document_type_value', 'text'], ['docuwareDocumentStatusValue', 'docuware_document_status_value', 'text']]);
+    expect(g.slice(5).every((s) => s.type === 'text')).toBe(true);
   });
-  it('are in the migration and in the baseline, and never hold the sign-in', () => {
+  it('are in the migrations and in the baseline; the sign-in is the only secret', () => {
     const cols = SETTINGS.filter((s) => s.group === 'DocuWare archive').map((s) => s.column);
     const read = (f: string): string => readFileSync(new URL(`../../db/${f}`, import.meta.url), 'utf8');
-    const migrations = read('migrations/0019_docuware_settings.sql') + read('migrations/0020_docuware_cabinet_fields.sql');
+    const migrations = read('migrations/0019_docuware_settings.sql') + read('migrations/0020_docuware_cabinet_fields.sql') + read('migrations/0027_settings_from_env.sql');
     for (const [name, text] of [['the migrations', migrations], ['the baseline', read('intellidoc_core_schema.sql')]] as const) {
       for (const c of cols) expect(text, `${name} lack ${c}`).toContain(`ADD ${c} `);
     }
-    expect(SETTINGS.some((s) => s.group === 'DocuWare archive' && (s.type === 'secret' || /password|username/i.test(s.key)))).toBe(false);
+    expect(SETTINGS.filter((s) => s.group === 'DocuWare archive' && s.type === 'secret').map((s) => s.key)).toEqual(['docuwarePassword']);
   });
 });

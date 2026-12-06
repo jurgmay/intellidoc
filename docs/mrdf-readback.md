@@ -36,7 +36,7 @@ When a Select file lists spoilt mailpieces, a spoils run is made for the batch (
 * **A spoils run sheet**: the batch's run sheet counted for the spoilt mailpieces only, headed "SPOILS - REPRINT RUN n", with the sequence numbers in the Comments row (`255, 304`; three or more in a row become a range, `10-12`).
 * No new MRDF file is written; the reprints are not run through the inserter again.
 * The run is recorded in `spoils_run`, `spoils_run_file` and `spoils_run_mailpiece`. A mailpiece is in one run only, so reading the Select file again never reprints it twice. The batch itself is not changed.
-* The watcher makes the run by itself when "Make print files automatically" is on and `COMPOSE_OUT_DIR` is set. Otherwise: `npm run spoils -- <batch code> <outDir> [pdfDir] [--sequences 255,304]` (with `--sequences` it reprints those mailpieces instead, by hand).
+* The watcher makes the run by itself when "Make print files automatically" is on and the Out folder is set in Settings. Otherwise: `npm run spoils -- <batch code> <outDir> [pdfDir] [--sequences 255,304]` (with `--sequences` it reprints those mailpieces instead, by hand).
 
 ## Docketing spoils (migration 0018)
 

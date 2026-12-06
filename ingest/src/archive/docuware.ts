@@ -9,6 +9,8 @@
  * NOTE: written from DocuWare's published documentation and not yet run against a live cabinet; npm run archive:docuware-test is how that is checked.
  */
 import type sql from 'mssql';
+import { secretBoxFromEnv, type SecretBox } from '../secret.js';
+import { loadDocuwareLogin } from '../mssql/runtime.js';
 import { mailpieceRef, type ArchiveFields } from './items.js';
 
 export interface DocuwareConfig { url: string; cabinetId: string; username: string; password: string }
@@ -40,7 +42,7 @@ export class DocuwareClient {
   constructor(private readonly cfg: DocuwareConfig, private readonly fetchFn: typeof fetch = fetch, private readonly now: () => number = Date.now) {
     if (!cfg.url.trim()) throw new DocuwareError('The DocuWare organisation address is not set (Settings, DocuWare archive).', 'config');
     if (!cfg.cabinetId.trim()) throw new DocuwareError('The DocuWare file cabinet ID is not set (Settings, DocuWare archive).', 'config');
-    if (!cfg.username || !cfg.password) throw new DocuwareError('DOCUWARE_USERNAME and DOCUWARE_PASSWORD are not set in the environment.', 'config');
+    if (!cfg.username || !cfg.password) throw new DocuwareError('The DocuWare service user name and password are not set (Settings, DocuWare archive).', 'config');
     this.org = organisationUrl(cfg.url);
   }
 
@@ -72,7 +74,7 @@ export class DocuwareClient {
     const j = (await r.json().catch(() => ({}))) as { access_token?: string; expires_in?: number; error?: string; error_description?: string };
     if (!r.ok || !j.access_token) {
       const why = j.error_description ?? j.error ?? `HTTP ${r.status}`;
-      throw new DocuwareError(`DocuWare refused the sign-in: ${why}. Check DOCUWARE_USERNAME and DOCUWARE_PASSWORD.`, 'auth', r.status);
+      throw new DocuwareError(`DocuWare refused the sign-in: ${why}. Check the service user name and password in Settings, DocuWare archive.`, 'auth', r.status);
     }
     this.cached = { token: j.access_token, expires: this.now() + (j.expires_in ?? 3600) * 1000 };
     return j.access_token;
@@ -180,7 +182,9 @@ export function buildIndexValues(f: ArchiveFields, mapping: DocuwareMapping, cab
   return { values, problems };
 }
 
-export interface DocuwareSettings { enabled: boolean; url: string; cabinetId: string; mapping: DocuwareMapping; fixed: FixedValues }
+export interface DocuwareSettings { enabled: boolean; url: string; cabinetId: string; mapping: DocuwareMapping; fixed: FixedValues;
+  /** The service user, from Settings (password decrypted). When absent the DOCUWARE_USERNAME / DOCUWARE_PASSWORD environment values are used. */
+  username?: string; password?: string }
 
 const SETTING_COLUMNS: Record<MappedKey, string> = {
   documentType: 'docuware_field_document_type', documentStatus: 'docuware_field_document_status', recipientName: 'docuware_field_recipient_name', address1: 'docuware_field_address1',
@@ -189,18 +193,19 @@ const SETTING_COLUMNS: Record<MappedKey, string> = {
   postalService: 'docuware_field_postal_service', postalFormat: 'docuware_field_postal_format', weightBand: 'docuware_field_weight_band', customer: 'docuware_field_customer',
   mailingDate: 'docuware_field_mailing_date', metadata: 'docuware_field_metadata' };
 
-export async function loadDocuwareSettings(pool: sql.ConnectionPool): Promise<DocuwareSettings> {
+export async function loadDocuwareSettings(pool: sql.ConnectionPool, secrets: SecretBox | null = secretBoxFromEnv(), env: NodeJS.ProcessEnv = process.env): Promise<DocuwareSettings> {
   const r = (await pool.request().query<Record<string, string | boolean>>(
     `SELECT docuware_enabled, docuware_url, docuware_cabinet_id, docuware_document_type_value, docuware_document_status_value, ${Object.values(SETTING_COLUMNS).join(', ')}
      FROM intellidoc.settings WHERE settings_id = 1`)).recordset[0];
   if (!r) throw new Error('intellidoc.settings has no row');
   const s = (c: string): string => String(r[c] ?? '').trim();
   const mapping = Object.fromEntries(MAPPED_KEYS.map((k) => [k, s(SETTING_COLUMNS[k])])) as DocuwareMapping;
+  const login = await loadDocuwareLogin(pool, secrets, env);
   return { enabled: Boolean(r['docuware_enabled']), url: s('docuware_url'), cabinetId: s('docuware_cabinet_id'), mapping,
-    fixed: { documentType: s('docuware_document_type_value'), documentStatus: s('docuware_document_status_value') } };
+    fixed: { documentType: s('docuware_document_type_value'), documentStatus: s('docuware_document_status_value') }, username: login.username, password: login.password };
 }
 
 /** The client for the settings and the sign-in in the environment. */
 export function docuwareClientFor(s: DocuwareSettings, env: NodeJS.ProcessEnv = process.env, fetchFn: typeof fetch = fetch): DocuwareClient {
-  return new DocuwareClient({ url: s.url, cabinetId: s.cabinetId, username: env['DOCUWARE_USERNAME'] ?? '', password: env['DOCUWARE_PASSWORD'] ?? '' }, fetchFn);
+  return new DocuwareClient({ url: s.url, cabinetId: s.cabinetId, username: s.username || env['DOCUWARE_USERNAME'] || '', password: s.password || env['DOCUWARE_PASSWORD'] || '' }, fetchFn);
 }

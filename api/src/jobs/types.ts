@@ -35,7 +35,7 @@ export interface ComposeOutcome {
 /** Makes the print files of a job. The real one reads the PDF the watcher kept and writes to the print folders; tests use a stand-in. */
 export interface JobComposer {
   /** Why print files cannot be made on this server (a folder is not set up), or null when they can. */
-  unavailable(): string | null;
+  unavailable(): Promise<string | null>;
   /** Throws an Error whose message is fit to show the user (PDF missing, job not ready, ...). */
   compose(jobId: number, onlyNew: boolean): Promise<ComposeOutcome>;
   /** E-mails the job's run sheets now (the Resend button). Does not throw for a problem the user can fix: see `error`. */
