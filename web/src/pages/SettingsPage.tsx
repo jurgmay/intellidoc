@@ -102,7 +102,7 @@ export function SettingsPage() {
   );
 
   return (
-    <Stack gap="lg" maw={1100}>
+    <Stack gap="lg">
       <div>
         <Title order={2} c="brand.6">Settings</Title>
         <Text c="dimmed" size="sm">What each setting does and where the app uses it. Changes are recorded in the change log.</Text>
@@ -131,7 +131,7 @@ export function SettingsPage() {
         <Tabs.Panel value="marks" pt="lg">
           <Stack gap="xl">
             <Group justify="space-between" align="center">
-              <Text size="sm" c="dimmed" maw={640}>Positions are in millimetres from the top left of the page. Use the preview to see where everything falls.</Text>
+              <Text size="sm" c="dimmed">Positions are in millimetres from the top left of the page. Use the preview to see where everything falls.</Text>
               <Button variant="light" leftSection={<IconEye size={16} />} onClick={() => setPreviewing(true)}>Preview positions</Button>
             </Group>
             {groups((s) => CONTROL_MARK.test(s.key))}
@@ -139,13 +139,13 @@ export function SettingsPage() {
         </Tabs.Panel>
         <Tabs.Panel value="network" pt="lg">
           <Stack gap="xl">
-            <Text size="sm" c="dimmed" maw={760}>Folders and the sign-in the app uses on the network. Each setting says where it is used and when a change takes effect.</Text>
+            <Text size="sm" c="dimmed">Folders and the sign-in the app uses on the network. Each setting says where it is used and when a change takes effect.</Text>
             {groups((s) => NETWORK.test(s.key))}
           </Stack>
         </Tabs.Panel>
         <Tabs.Panel value="connectivity" pt="lg">
           <Stack gap="xl">
-            <Text size="sm" c="dimmed" maw={760}>
+            <Text size="sm" c="dimmed">
               The test buttons use the values on screen, saved or not.
             </Text>
             {groups((s) => CONNECTIVITY.test(s.key), {
