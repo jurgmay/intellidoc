@@ -46,10 +46,10 @@ export function ReportsPage() {
   }
 
   const kindSelect = <Select label="Report" allowDeselect={false} data={kinds} value={kind} onChange={(v) => { setKind((v as Kind) ?? 'usage'); setShown(null); setErrors({}); }} w={220} />;
-  if (kind === 'audit') return <Stack><Title order={2}>Reports</Title><AuditReportPanel header={kindSelect} /></Stack>;
+  if (kind === 'audit') return <Stack><Title order={2} c="brand.6">Reports</Title><AuditReportPanel header={kindSelect} /></Stack>;
   return (
     <Stack>
-      <Title order={2}>Reports</Title>
+      <Title order={2} c="brand.6">Reports</Title>
       <Paper withBorder p="md">
         <form onSubmit={show}>
           <Group align="flex-end">

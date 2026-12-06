@@ -52,7 +52,7 @@ export function CustomerPage() {
       <div>
         <Anchor component={Link} to="/customers" size="sm"><Group gap={4}><IconArrowLeft size={14} />All customers</Group></Anchor>
         <Group mt="xs" gap="sm">
-          <Title order={2}>{detail.name}</Title>
+          <Title order={2} c="brand.6">{detail.name}</Title>
           <Badge variant="outline">{detail.code}</Badge>
           {detail.flags.isDeleted && <Badge color="gray">Deleted</Badge>}
         </Group>

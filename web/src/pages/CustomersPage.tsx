@@ -74,7 +74,7 @@ export function CustomersPage() {
     <Stack gap="lg">
       <Group justify="space-between" align="flex-end">
         <div>
-          <Title order={2}>Customers</Title>
+          <Title order={2} c="brand.6">Customers</Title>
           <Text c="dimmed" size="sm">Everything that decides how a customer&apos;s files are imported: accounts, brands, envelopes, address matching, batching and notifications.</Text>
         </div>
         {isAdmin && <Button leftSection={<IconPlus size={16} />} onClick={() => { setAdding(true); setCode(''); setName(''); setErrors({}); }}>New customer</Button>}

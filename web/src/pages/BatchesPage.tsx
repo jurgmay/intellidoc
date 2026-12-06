@@ -132,7 +132,7 @@ export function BatchesPage() {
 
   return (
     <Stack>
-      <Title order={2}>Batches</Title>
+      <Title order={2} c="brand.6">Batches</Title>
       <Paper withBorder p="md">
         <form onSubmit={submit}>
           <Stack>

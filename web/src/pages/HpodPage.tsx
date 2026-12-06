@@ -26,7 +26,7 @@ export function HpodPage() {
 
   return (
     <Stack>
-      <Title order={2}>H-POD</Title>
+      <Title order={2} c="brand.6">H-POD</Title>
       <Text size="sm" c="dimmed">Tries the H-POD print API (v3). The sign-in details are the ones on Settings &gt; Connectivity; the password and token stay on the server.</Text>
       <Paper withBorder p="sm" aria-label="H-POD session">
         {!status ? <Text size="sm">Loading...</Text> : !status.configured ? (

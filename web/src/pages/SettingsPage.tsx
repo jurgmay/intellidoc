@@ -104,7 +104,7 @@ export function SettingsPage() {
   return (
     <Stack gap="lg" maw={1100}>
       <div>
-        <Title order={2}>Settings</Title>
+        <Title order={2} c="brand.6">Settings</Title>
         <Text c="dimmed" size="sm">What each setting does and where the app uses it. Changes are recorded in the change log.</Text>
       </div>
       <Tabs value={tab} onChange={(v) => { if (v) { setTab(v); setSeen((x) => new Set(x).add(v)); } }}>
