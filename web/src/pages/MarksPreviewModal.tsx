@@ -4,6 +4,14 @@ import { IconAlertCircle, IconZoomIn, IconZoomOut } from '@tabler/icons-react';
 import { getMarksPreview, type MarksPreviewPage, type SettingValue } from '../api/settings';
 
 const MIN_ZOOM = 1, MAX_ZOOM = 6, ZOOM_STEP = 1.25;
+/**
+ * The width at which the whole page fits a box of the given OUTER size (borders included). The outer size is used, not the inside, because the inside shrinks by the width of a
+ * scroll bar as soon as one appears: the fit width then changed, the picture got smaller, the scroll bar went away, the inside grew again, and the picture flickered between the two sizes.
+ */
+export function fitWidthFor(outerWidth: number, outerHeight: number, naturalWidth: number, naturalHeight: number): number {
+  const room = 4;   // the two 1px borders and a little air, so a page at 100% never needs a scroll bar
+  return Math.floor(Math.min(outerWidth - room, (outerHeight - room) * naturalWidth / naturalHeight));
+}
 const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
 
 interface Props { opened: boolean; onClose: () => void; /** The values on screen, saved or not. */ values: Record<string, SettingValue> }
@@ -22,8 +30,8 @@ export function MarksPreviewModal({ opened, onClose, values }: Props) {
 
   const measure = useCallback(() => {
     const img = imgRef.current;
-    if (!box || !img || !img.naturalWidth || !box.clientWidth || !box.clientHeight) return;
-    setFitWidth(Math.floor(Math.min(box.clientWidth - 2, (box.clientHeight - 2) * img.naturalWidth / img.naturalHeight)));
+    if (!box || !img || !img.naturalWidth || !box.offsetWidth || !box.offsetHeight) return;
+    setFitWidth(fitWidthFor(box.offsetWidth, box.offsetHeight, img.naturalWidth, img.naturalHeight));
   }, [box]);
 
   // Ctrl (or Cmd) and the mouse wheel zoom the picture instead of the browser page. Added by hand because React's wheel handler cannot prevent the default.
