@@ -71,7 +71,7 @@ export function SettingRow({ setting: s, value, changed, error, onChange, onRemo
       break;
   }
   return (
-    <Flex gap="lg" align="flex-start" direction={{ base: 'column', md: s.folder ? 'column' : 'row' }}>
+    <Flex columnGap="3rem" rowGap="lg" align="flex-start" direction={{ base: 'column', md: s.folder ? 'column' : 'row' }}>
       <Box w={{ base: '100%', md: s.folder ? '100%' : 400 }} style={{ flex: 'none' }}>
         {control}
         {s.type === 'boolean' && error && <Text size="xs" c="red">{error}</Text>}
