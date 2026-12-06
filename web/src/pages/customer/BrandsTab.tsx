@@ -31,7 +31,7 @@ export function BrandsTab({ detail, reload }: TabProps) {
         {mode === 'INHERIT' && detail.brands.length > 0 && <Alert color="yellow" variant="light" mt="sm">This customer's own brands are kept but not used while it takes the parent's list.</Alert>}
       </ModeSelect>
       <Group justify="space-between">
-        <Text size="sm" c="dimmed" maw={700}>
+        <Text size="sm" c="dimmed">
           A brand is matched by name from the XML. Batches never combine across brands. Envelopes can be set for a brand, and a brand in use cannot be deleted.
         </Text>
         <Button leftSection={<IconPlus size={16} />} onClick={() => open('new')} disabled={mode === 'INHERIT'}>Add brand</Button>

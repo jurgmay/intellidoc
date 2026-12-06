@@ -113,7 +113,7 @@ export function DetailsTab({ detail, lookups, patchDetails }: TabProps) {
       {detail.parent && (
         <Paper withBorder p="lg">
           <Title order={4} mb={4} c="brand.6">Sub-account</Title>
-          <Text size="sm" c="dimmed" mb="sm" maw={700}>
+          <Text size="sm" c="dimmed" mb="sm">
             A sub-account holds no settings of its own. It takes its brands, envelopes, matching rules and notifications from {detail.parent.name}, and is invoiced with it unless you choose otherwise.
             {parentChanged ? ' Save the new parent first.' : ''}
           </Text>

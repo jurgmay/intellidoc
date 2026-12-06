@@ -60,7 +60,7 @@ export function EnvelopesTab({ detail, lookups, reload }: TabProps) {
         {mode === 'INHERIT' && detail.envelopes.length > 0 && <Alert color="yellow" variant="light" mt="sm">This customer's own envelope settings are kept but not used while it takes the parent's list.</Alert>}
       </ModeSelect>
       <Group justify="space-between" align="flex-start">
-        <Text size="sm" c="dimmed" maw={760}>
+        <Text size="sm" c="dimmed">
           Which outer envelope is used for each brand, delivery band and postal service weight band. When a mailpiece is weighed, the importer picks the setting whose weight band covers it. A setting with no brand is used for packs that have no brand.
         </Text>
         <Button leftSection={<IconPlus size={16} />} onClick={() => open('new')} disabled={mode === 'INHERIT'}>Add envelope</Button>

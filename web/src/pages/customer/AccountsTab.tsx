@@ -33,7 +33,7 @@ export function AccountsTab({ detail, reload }: TabProps) {
         <Stack>
           <div>
             <Text fw={600}>Child customers</Text>
-            <Text size="sm" c="dimmed" maw={700}>Customers placed under this one in the hierarchy. Each is a customer in its own right with its own settings; open one to edit it, or change its parent on its Details tab.</Text>
+            <Text size="sm" c="dimmed">Customers placed under this one in the hierarchy. Each is a customer in its own right with its own settings; open one to edit it, or change its parent on its Details tab.</Text>
           </div>
           <Paper withBorder>
             <Table verticalSpacing="sm">
@@ -51,7 +51,7 @@ export function AccountsTab({ detail, reload }: TabProps) {
       )}
       <Stack>
       <Group justify="space-between">
-        <Text size="sm" c="dimmed" maw={700}>
+        <Text size="sm" c="dimmed">
           Sub-accounts are the account codes that appear as the owner in this customer&apos;s XML files. Settings (brands, envelopes, matching) are read from the customer, not the sub-account.
         </Text>
         <Button leftSection={<IconPlus size={16} />} onClick={() => open('new')}>Add account</Button>

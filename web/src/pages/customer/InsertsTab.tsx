@@ -80,7 +80,7 @@ export function InsertsTab({ detail, lookups, reload }: TabProps) {
         {mode === 'INHERIT' && detail.inserts.length > 0 && <Alert color="yellow" variant="light" mt="sm">This customer's own inserts are kept but not listed as available while it takes the parent's list.</Alert>}
       </ModeSelect>
       <Group justify="space-between" align="flex-start">
-        <Text size="sm" c="dimmed" maw={760}>
+        <Text size="sm" c="dimmed">
           Leaflets, reply envelopes, brochures and other stock that goes in with the letter. An insert's weight and thickness are counted when a mailpiece is weighed. An insert can have other inserts linked to it:
           wherever it is used, its linked inserts are counted and shown with it. Margin is the sell price less the cost.
         </Text>
