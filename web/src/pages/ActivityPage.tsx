@@ -73,7 +73,7 @@ export function ActivityPage({ refreshMs }: { refreshMs?: number }) {
   const count = (s: Stage) => lines.filter((l) => l.stage === s).length;
   return (
     <Stack>
-      <Group justify="space-between"><Title order={2}>Activity</Title></Group>
+      <Group justify="space-between"><Title order={2} c="brand.6">Activity</Title></Group>
       <Text size="sm" c="dimmed">Updates every second or two while busy, and every few seconds when idle. The inbox is taken smallest XML first.</Text>
       {error && <Alert color="red" icon={<IconAlertCircle size={16} />}>{error}</Alert>}
       {data && data.autoCompose === false && (

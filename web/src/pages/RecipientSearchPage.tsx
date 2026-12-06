@@ -43,7 +43,7 @@ export function RecipientSearchPage() {
 
   return (
     <Stack>
-      <Title order={2}>Mailpieces</Title>
+      <Title order={2} c="brand.6">Mailpieces</Title>
       <Paper withBorder p="md">
         <form onSubmit={submit}>
           <Stack>

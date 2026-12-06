@@ -74,7 +74,7 @@ export function JobsPage() {
 
   return (
     <Stack>
-      <Title order={2}>Jobs</Title>
+      <Title order={2} c="brand.6">Jobs</Title>
       <Paper withBorder p="md">
         <Group align="flex-end">
           <TextInput label="Search" placeholder="Customer or file name" style={{ flex: 1 }} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
