@@ -258,10 +258,14 @@ describe('SettingsPage', () => {
       expect(screen.getByRole('button', { name: 'Zoom out' })).toBeDisabled();
       await user.click(screen.getByRole('button', { name: 'Zoom in' }));
       await user.click(screen.getByRole('button', { name: 'Zoom in' }));
-      expect(level()).toBe('156%');
-      expect(img.style.width).toBe('156.25%'); // no measured size in jsdom, so a share of the box
+      expect(level()).toBe('150%');
+      expect(img.style.width).toBe('150%'); // no measured size in jsdom, so a share of the box
       await user.click(screen.getByRole('button', { name: 'Zoom out' }));
       expect(level()).toBe('125%');
+      // the levels are 100, 125, 150, 200, 250, 300, 400 and 500, and the buttons stop at both ends
+      const seen: string[] = [];
+      while (!screen.getByRole('button', { name: 'Zoom in' }).hasAttribute('disabled')) { await user.click(screen.getByRole('button', { name: 'Zoom in' })); seen.push(level()!); }
+      expect(seen).toEqual(['150%', '200%', '250%', '300%', '400%', '500%']);
       await user.click(screen.getByRole('button', { name: 'Fit page' }));
       expect(level()).toBe('100%');
       expect(screen.getByRole('button', { name: 'Fit page' })).toBeDisabled();

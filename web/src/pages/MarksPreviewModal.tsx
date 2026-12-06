@@ -3,7 +3,9 @@ import { ActionIcon, Alert, Box, Button, Center, Group, Loader, Modal, Segmented
 import { IconAlertCircle, IconZoomIn, IconZoomOut } from '@tabler/icons-react';
 import { getMarksPreview, type MarksPreviewPage, type SettingValue } from '../api/settings';
 
-const MIN_ZOOM = 1, MAX_ZOOM = 6, ZOOM_STEP = 1.25;
+/** The magnifications, 1 = the whole page fits the box. Each click (or notch of the wheel) moves to the next one. */
+export const ZOOM_LEVELS = [1, 1.25, 1.5, 2, 2.5, 3, 4, 5] as const;
+const MIN_ZOOM = ZOOM_LEVELS[0], MAX_ZOOM = ZOOM_LEVELS[ZOOM_LEVELS.length - 1]!;
 /**
  * The width at which the whole page fits a box of the given OUTER size (borders included). The outer size is used, not the inside, because the inside shrinks by the width of a
  * scroll bar as soon as one appears: the fit width then changed, the picture got smaller, the scroll bar went away, the inside grew again, and the picture flickered between the two sizes.
@@ -12,7 +14,9 @@ export function fitWidthFor(outerWidth: number, outerHeight: number, naturalWidt
   const room = 4;   // the two 1px borders and a little air, so a page at 100% never needs a scroll bar
   return Math.floor(Math.min(outerWidth - room, (outerHeight - room) * naturalWidth / naturalHeight));
 }
-const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
+/** The next level above `z` (or `z` at the top), and the next level below it (or `z` at the bottom). */
+export const zoomUp = (z: number): number => ZOOM_LEVELS.find((l) => l > z + 1e-9) ?? MAX_ZOOM;
+export const zoomDown = (z: number): number => [...ZOOM_LEVELS].reverse().find((l) => l < z - 1e-9) ?? MIN_ZOOM;
 
 interface Props { opened: boolean; onClose: () => void; /** The values on screen, saved or not. */ values: Record<string, SettingValue> }
 
@@ -40,7 +44,7 @@ export function MarksPreviewModal({ opened, onClose, values }: Props) {
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
-      setZoom((z) => clampZoom(e.deltaY < 0 ? z * ZOOM_STEP : z / ZOOM_STEP));
+      setZoom((z) => (e.deltaY < 0 ? zoomUp(z) : zoomDown(z)));
     };
     box.addEventListener('wheel', onWheel, { passive: false });
     // The page is fitted to the box again when the window changes size.
@@ -76,9 +80,9 @@ export function MarksPreviewModal({ opened, onClose, values }: Props) {
         {url && (
           <>
             <Group gap="xs" justify="flex-end">
-              <Tooltip label="Zoom out"><ActionIcon variant="default" aria-label="Zoom out" disabled={zoom <= MIN_ZOOM} onClick={() => setZoom((z) => clampZoom(z / ZOOM_STEP))}><IconZoomOut size={18} /></ActionIcon></Tooltip>
+              <Tooltip label="Zoom out"><ActionIcon variant="default" aria-label="Zoom out" disabled={zoom <= MIN_ZOOM} onClick={() => setZoom(zoomDown)}><IconZoomOut size={18} /></ActionIcon></Tooltip>
               <Text size="sm" w={48} ta="center" aria-label="Zoom level">{Math.round(zoom * 100)}%</Text>
-              <Tooltip label="Zoom in"><ActionIcon variant="default" aria-label="Zoom in" disabled={zoom >= MAX_ZOOM} onClick={() => setZoom((z) => clampZoom(z * ZOOM_STEP))}><IconZoomIn size={18} /></ActionIcon></Tooltip>
+              <Tooltip label="Zoom in"><ActionIcon variant="default" aria-label="Zoom in" disabled={zoom >= MAX_ZOOM} onClick={() => setZoom(zoomUp)}><IconZoomIn size={18} /></ActionIcon></Tooltip>
               <Button variant="default" size="compact-sm" disabled={zoom === 1} onClick={() => setZoom(1)}>Fit page</Button>
             </Group>
             <Box ref={setBox} mih={200} style={{ flex: 1, minHeight: 0, overflow: 'auto', border: '1px solid var(--mantine-color-gray-4)', background: 'var(--mantine-color-gray-0)' }}>
