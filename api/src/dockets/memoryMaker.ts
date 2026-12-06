@@ -31,6 +31,14 @@ export class MemoryDocketMaker implements DocketMaker {
     this.spoilsCalls.push([batchCode, by]);
     return { batchCode, ...(this.spoilsOutcome.get(batchCode) ?? { problem: `Batch ${batchCode} has no spoils run.`, docketed: [], postingDate: null, withBatch: false, dataFiles: { files: [], problems: [] } }) };
   }
+  /** The codes docketHeld was asked for: [code, who]. */
+  heldCalls: [number, string][] = [];
+  /** What docketHeld gives back, by batch code; a code not here has nothing left off. */
+  heldOutcome = new Map<number, Omit<SpoilsDocketResult, 'batchCode'>>();
+  async docketHeld(batchCode: number, by: string): Promise<SpoilsDocketResult> {
+    this.heldCalls.push([batchCode, by]);
+    return { batchCode, ...(this.heldOutcome.get(batchCode) ?? { problem: `Batch ${batchCode} has no mailpieces left off its docket.`, docketed: [], postingDate: null, withBatch: false, dataFiles: { files: [], problems: [] } }) };
+  }
   async files(postingDate: string): Promise<DocketFileInfo[]> {
     return this.stored.filter((f) => f.postingDate === postingDate).map(({ postingDate: _d, ...f }) => f);
   }

@@ -2154,3 +2154,13 @@ ALTER TABLE intellidoc.settings ADD ghostscript_path   NVARCHAR(500) NOT NULL CO
 ALTER TABLE intellidoc.settings ADD docuware_username  NVARCHAR(500) NOT NULL CONSTRAINT df_settings_dw_user DEFAULT (N'');
 ALTER TABLE intellidoc.settings ADD docuware_password  NVARCHAR(1000) NOT NULL CONSTRAINT df_settings_dw_pass DEFAULT (N'');
 GO
+
+/* ===========================================================================
+   40. MAILPIECES LEFT OFF A DOCKET (migration 0028)
+   =========================================================================== */
+ALTER TABLE intellidoc.spoils_run ADD kind NVARCHAR(10) NOT NULL CONSTRAINT df_spoils_run_kind DEFAULT (N'Reprint');
+GO
+ALTER TABLE intellidoc.spoils_run ADD CONSTRAINT ck_spoils_run_kind CHECK (kind IN (N'Reprint', N'Held'));
+ALTER TABLE intellidoc.spoils_run DROP CONSTRAINT uq_spoils_run;
+ALTER TABLE intellidoc.spoils_run ADD CONSTRAINT uq_spoils_run UNIQUE (batch_id, kind, run_number);
+GO

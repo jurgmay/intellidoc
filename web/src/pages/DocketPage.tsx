@@ -3,15 +3,21 @@ import { Alert, Badge, Button, Group, Loader, Paper, ScrollArea, Stack, Table, T
 import { IconAlertCircle, IconCheck, IconRefresh, IconTrash } from '@tabler/icons-react';
 import { confirmDocketed, listPendingBatches, lookupBatches, type DocketBatch, type DocketOutcome } from '../api/dockets';
 import { ukDate } from '../dates';
+import { formatSequences } from '../sequences';
 import { DocketScanModal } from './DocketScanModal';
 import { MakeDocketsPanel } from './MakeDocketsPanel';
 
 /** What each kind of data file is called on the screen. */
 const DATA_LABEL = { SignedForData: 'Signed for', TrackedData: 'Tracked', RecordedData: 'Recorded' } as const;
 
+/** A batch in the list to be docketed, with the mailpieces (by sequence number) to leave off its docket. */
+type Queued = DocketBatch & { hold: number[] };
+/** A docketed batch with mailpieces left off its docket: confirming it dockets those, not the batch. */
+const isRelease = (b: DocketBatch): boolean => b.status === 'Docketed' && b.heldSequences.length > 0;
+
 /** Docketing: scan the batch code from each run sheet (or type it), check the list, and confirm. Confirming marks every batch that can be docketed as Docketed. */
 export function DocketPage() {
-  const [rows, setRows] = useState<DocketBatch[]>([]);
+  const [rows, setRows] = useState<Queued[]>([]);
   const [code, setCode] = useState('');
   const [note, setNote] = useState<{ kind: 'error' | 'info'; text: string } | null>(null);
   const [outcome, setOutcome] = useState<DocketOutcome | null>(null);
@@ -41,19 +47,19 @@ export function DocketPage() {
     setBusy(true);
     try {
       const r = await lookupBatches([n]);
-      if (r.batches[0]) { setRows((cur) => [r.batches[0]!, ...cur]); setNote(null); } else setNote({ kind: 'error', text: `No batch has the code ${n}.` });
+      if (r.batches[0]) { setRows((cur) => [{ ...r.batches[0]!, hold: [] }, ...cur]); setNote(null); } else setNote({ kind: 'error', text: `No batch has the code ${n}.` });
     } catch (e) { setNote({ kind: 'error', text: (e as Error).message }); }
     setBusy(false); input.current?.focus();
   }
   async function confirm() {
     setBusy(true); setNote(null);
     try {
-      const r = await confirmDocketed(ready.map((x) => x.batchCode));
+      const r = await confirmDocketed(ready.map((x) => x.batchCode), Object.fromEntries(ready.filter((x) => x.hold.length).map((x) => [x.batchCode, x.hold])));
       setOutcome(r);
       const refused = new Map(r.refused.map((x) => [x.code, x.reason]));
       // what was docketed leaves the list; anything refused stays, with the reason it was given
       void loadPending();
-      setRows((cur) => cur.filter((x) => !r.docketed.includes(x.batchCode)).map((x) => (refused.has(x.batchCode) ? { ...x, canDocket: false, reason: refused.get(x.batchCode)!, warning: null } : x)));
+      setRows((cur) => cur.filter((x) => !r.docketed.includes(x.batchCode) && !r.released.some((y) => y.code === x.batchCode)).map((x) => (refused.has(x.batchCode) ? { ...x, canDocket: false, reason: refused.get(x.batchCode)!, warning: null } : x)));
     } catch (e) { setNote({ kind: 'error', text: (e as Error).message }); }
     setBusy(false); input.current?.focus();
   }
@@ -71,8 +77,10 @@ export function DocketPage() {
       </Paper>
       {note && <Alert color={note.kind === 'error' ? 'red' : 'blue'} icon={<IconAlertCircle size={16} />}>{note.text}</Alert>}
       {outcome && (
-        <Alert color={outcome.refused.length || outcome.dataFiles?.problems.length ? 'yellow' : 'green'} icon={<IconCheck size={16} />} title={`Docketed ${outcome.docketed.length} ${outcome.docketed.length === 1 ? 'batch' : 'batches'}`}>
+        <Alert color={outcome.refused.length || outcome.dataFiles?.problems.length ? 'yellow' : 'green'} icon={<IconCheck size={16} />} title={`Docketed ${outcome.docketed.length} ${outcome.docketed.length === 1 ? 'batch' : 'batches'}${outcome.released.length ? `, and the mailpieces left off ${outcome.released.length} ${outcome.released.length === 1 ? 'batch' : 'batches'}` : ''}`}>
           {outcome.docketed.length > 0 && <Text size="sm">{outcome.docketed.join(', ')}</Text>}
+          {outcome.held.map((x) => <Text size="sm" key={`h${x.code}`}>{`Batch ${x.code}: ${x.mailpieces} ${x.mailpieces === 1 ? 'mailpiece was' : 'mailpieces were'} left off its docket. Scan the batch again to docket ${x.mailpieces === 1 ? 'it' : 'them'}.`}</Text>)}
+          {outcome.released.map((x) => <Text size="sm" key={`r${x.code}`}>{`Batch ${x.code}: ${x.mailpieces} ${x.mailpieces === 1 ? 'mailpiece' : 'mailpieces'} left off earlier ${x.mailpieces === 1 ? 'is' : 'are'} now docketed${x.postingDate ? ` on ${ukDate(x.postingDate)}` : ''}.`}</Text>)}
           {outcome.refused.map((x) => <Text size="sm" key={x.code}>Batch {x.code} was not docketed: {x.reason}</Text>)}
           {outcome.dataFiles && outcome.dataFiles.files.length > 0 && <Text size="sm">{`Data files made: ${outcome.dataFiles.files.map((f) => `${DATA_LABEL[f.kind]} ${f.fileName}`).join('; ')}.`}</Text>}
           {outcome.dataFiles?.problems.map((p) => <Text size="sm" key={p}>{p} The batches are docketed; make the dockets for the day again from the panel below once it is put right.</Text>)}
@@ -88,13 +96,14 @@ export function DocketPage() {
         </Group>
         {rows.length > 0 && (
           <Table withTableBorder striped verticalSpacing="xs">
-            <Table.Thead><Table.Tr><Table.Th>Batch</Table.Th><Table.Th>Customer</Table.Th><Table.Th>Job</Table.Th><Table.Th>Service</Table.Th><Table.Th>Mailing date</Table.Th><Table.Th ta="right">Mailpieces</Table.Th><Table.Th>Status</Table.Th><Table.Th>Check</Table.Th><Table.Th /></Table.Tr></Table.Thead>
+            <Table.Thead><Table.Tr><Table.Th>Batch</Table.Th><Table.Th>Customer</Table.Th><Table.Th>Job</Table.Th><Table.Th>Service</Table.Th><Table.Th>Mailing date</Table.Th><Table.Th ta="right">Mailpieces</Table.Th><Table.Th>Status</Table.Th><Table.Th>Left off</Table.Th><Table.Th>Check</Table.Th><Table.Th /></Table.Tr></Table.Thead>
             <Table.Tbody>
               {rows.map((r) => (
                 <Table.Tr key={r.batchCode}>
                   <Table.Td>{r.batchCode}</Table.Td><Table.Td>{r.customer}</Table.Td><Table.Td>{r.job}</Table.Td><Table.Td>{r.service}</Table.Td><Table.Td>{ukDate(r.mailingDate)}</Table.Td>
                   <Table.Td ta="right">{r.mailpieces}</Table.Td>
                   <Table.Td><Badge variant="light" color={r.status === 'Docketed' ? 'green' : r.status === 'Cancelled' ? 'gray' : 'blue'}>{r.status}</Badge></Table.Td>
+                  <Table.Td>{isRelease(r) ? <Text size="sm">{`Docketing ${formatSequences(r.heldSequences)}`}</Text> : r.hold.length ? <Text size="sm">{formatSequences(r.hold)}</Text> : ''}</Table.Td>
                   <Table.Td>{r.canDocket ? (r.warning ? <Text size="sm" c="orange.8">{r.warning}</Text> : <Text size="sm" c="green.8">Ready</Text>) : <Text size="sm" c="red.8">{r.reason}</Text>}</Table.Td>
                   <Table.Td><Button size="xs" variant="subtle" color="red" aria-label={`Remove batch ${r.batchCode}`} leftSection={<IconTrash size={14} />} onClick={() => setRows((cur) => cur.filter((x) => x.batchCode !== r.batchCode))}>Remove</Button></Table.Td>
                 </Table.Tr>
@@ -131,7 +140,7 @@ export function DocketPage() {
         )}
       </Paper>
       {dialog && <DocketScanModal key={dialog.batchCode} batch={dialog} onCancel={closeDialog}
-        onConfirm={(b) => { setRows((cur) => (cur.some((r) => r.batchCode === b.batchCode) ? cur : [b, ...cur])); setNote(null); setOutcome(null); closeDialog(); }} />}
+        onConfirm={(b, hold) => { setRows((cur) => (cur.some((r) => r.batchCode === b.batchCode) ? cur : [{ ...b, hold }, ...cur])); setNote(null); setOutcome(null); closeDialog(); }} />}
       <MakeDocketsPanel />
     </Stack>
   );

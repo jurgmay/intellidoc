@@ -76,7 +76,7 @@ export async function makeSpoilsRun(o: SpoilsRunOptions): Promise<SpoilsRunResul
   const ids = new Set(wanted.map((w) => w.mailpieceId));
   const mailpieces = batch.mailpieces.filter((m) => ids.has(m.mailpieceId));
 
-  const runNumber = Number((await o.pool.request().query<{ n: number }>(`SELECT COALESCE(MAX(run_number), 0) + 1 AS n FROM intellidoc.spoils_run WHERE batch_id = ${batchId}`)).recordset[0]!.n);
+  const runNumber = Number((await o.pool.request().query<{ n: number }>(`SELECT COALESCE(MAX(run_number), 0) + 1 AS n FROM intellidoc.spoils_run WHERE batch_id = ${batchId} AND kind = N'Reprint'`)).recordset[0]!.n);
   // The run sheet is the batch's, counted for the spoilt mailpieces only
   const input = (await loadRunSheetInputs(o.pool, jobId)).find((r) => Number(r.batchCode) === o.batchCode)!;
   const sub = (await o.pool.request().query<{ page_count: number; padding: number; max_weight_g: number | null }>(`
