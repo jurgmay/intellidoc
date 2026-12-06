@@ -9,7 +9,7 @@ type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-expli
 
 /** The batch rows for these codes (whole numbers, checked by the caller, so they go into the statement as they are). `lock` takes an update lock for confirm. */
 const selectWhere = (where: string, lock: boolean, top = ''): string => `
-  SELECT ${top} b.batch_id, b.batch_code, b.current_status, a.name AS customer, j.base_name AS job, j.status AS job_status, j.pdf_error,
+  SELECT ${top} b.batch_id, b.postal_service_id, b.batch_code, b.current_status, a.name AS customer, j.base_name AS job, j.status AS job_status, j.pdf_error,
          pp.name + N' ' + ps.name + N' (' + pf.name + N')' AS service, CONVERT(CHAR(10), b.mailing_date, 23) AS mailing_date,
          (SELECT COUNT(*) FROM intellidoc.mailpiece m WHERE m.batch_id = b.batch_id AND m.is_cancelled = 0) AS mailpieces,
          (SELECT CONVERT(NVARCHAR(19), CAST(MAX(e.occurred_at) ${LONDON} AS DATETIME2(0)), 126) FROM intellidoc.batch_event e WHERE e.batch_id = b.batch_id AND e.event_type = N'Docketed') AS docketed_at,
@@ -28,7 +28,7 @@ const select = (codes: number[], lock: boolean): string => selectWhere(`b.batch_
 const heldOf = (r: R): number[] => String(r['held_seqs'] ?? '').split(',').filter(Boolean).map(Number);
 const toView = (r: R): DocketBatch => ({
   heldSequences: heldOf(r),
-  batchId: Number(r['batch_id']), batchCode: Number(r['batch_code']), status: r['current_status'], customer: r['customer'], job: r['job'], service: r['service'],
+  batchId: Number(r['batch_id']), postalServiceId: Number(r['postal_service_id']), batchCode: Number(r['batch_code']), status: r['current_status'], customer: r['customer'], job: r['job'], service: r['service'],
   mailingDate: r['mailing_date'], mailpieces: Number(r['mailpieces']), docketedAt: r['docketed_at'] ?? null,
   ...docketVerdict({ status: r['current_status'], jobStatus: r['job_status'], pdfError: r['pdf_error'] ?? null, docketedAt: r['docketed_at'] ?? null, mailingDate: r['mailing_date'], today: r['today'], heldSequences: heldOf(r) }),
 });

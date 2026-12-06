@@ -5,9 +5,10 @@ import { secretBoxFromEnv } from '../settings/secret.js';
 import { makeDataFilesForCodes, makeDataFilesForDay, makeDataFilesForSpoilsRuns } from '../../../ingest/src/dockets/datafile.js';
 import { listDocketFiles } from '../../../ingest/src/dockets/files.js';
 import { makeDockets } from '../../../ingest/src/dockets/make.js';
+import { changePostage, loadPostageOptions } from '../../../ingest/src/dockets/postage.js';
 import { docketSpoilsRuns } from '../../../ingest/src/spoils/docket.js';
 import { loadDocketSettings, type DocketSettings } from '../../../ingest/src/dockets/settings.js';
-import type { DataFilesOutcome, DocketFileInfo, DocketMaker, MakeDocketsOutcome, SpoilsDocketResult } from './types.js';
+import type { DataFilesOutcome, DocketFileInfo, DocketMaker, MakeDocketsOutcome, PostageChange, PostageProvider, SpoilsDocketResult } from './types.js';
 
 const foldersOf = (s: DocketSettings) => ({ signedFor: s.signedForFolder, tracked: s.trackedFolder, recorded: s.recordedFolder });
 
@@ -55,6 +56,10 @@ export class IngestDocketMaker implements DocketMaker {
     const dataFiles = await makeDataFilesForSpoilsRuns(pool, r.docketed.map((d) => d.spoilsRunId), { folders: foldersOf(await loadDocketSettings(pool)), by })
       .catch((e: Error): DataFilesOutcome => ({ files: [], problems: [`The data files could not be made: ${e.message}`] }));
     return { batchCode, problem: null, docketed: r.docketed.map(({ runNumber, mailpieces }) => ({ runNumber, mailpieces })), postingDate: r.postingDate ?? null, withBatch: r.withBatch ?? false, dataFiles };
+  }
+  async postageOptions(): Promise<PostageProvider[]> { return loadPostageOptions(await this.db()); }
+  async changePostage(batchCode: number, changes: PostageChange[], by: string): Promise<{ problem?: string; changed?: number; warnings?: string[] }> {
+    return changePostage(await this.db(), { batchCode, changes, by });
   }
   async files(postingDate: string): Promise<DocketFileInfo[]> {
     return (await listDocketFiles(await this.db(), postingDate)).map(({ postingDate: _d, ...f }) => f);

@@ -2164,3 +2164,9 @@ ALTER TABLE intellidoc.spoils_run ADD CONSTRAINT ck_spoils_run_kind CHECK (kind 
 ALTER TABLE intellidoc.spoils_run DROP CONSTRAINT uq_spoils_run;
 ALTER TABLE intellidoc.spoils_run ADD CONSTRAINT uq_spoils_run UNIQUE (batch_id, kind, run_number);
 GO
+
+/* ===========================================================================
+   41. POSTAGE CHANGED FOR CHOSEN MAILPIECES (migration 0029)
+   =========================================================================== */
+ALTER TABLE intellidoc.mailpiece ADD postal_service_id INT NULL CONSTRAINT fk_mp_postal_service REFERENCES intellidoc.postal_service (postal_service_id);
+GO

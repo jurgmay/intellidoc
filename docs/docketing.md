@@ -104,3 +104,14 @@ FileMaker looked in the dockets folder for the file made on the mailpiece's post
 ## Spoils and the docket
 
 Spoilt mailpieces are deducted from the batch's docket and data files, and added back on the day their spoils run is scanned. See "Docketing spoils" in `mrdf-readback.md`.
+
+## Changing the postage when docketing
+
+The scan dialog (see the docketing page) lets the operator move chosen mailpieces to another provider, service or weight band before the batch is docketed.
+
+- **Choosing.** Type the mailpiece sequence numbers (ranges allowed), pick a provider, a service and a weight band, then *Add change*. Several changes can be added; a mailpiece can be in only one. Only bands in force today are offered (`GET /api/dockets/postage-options`). The editor is not shown when releasing held mailpieces.
+- **Storing.** The mailpiece's `postal_rate_id` (the weight band) and `postal_format_id` are updated, and `mailpiece.postal_service_id` (migration 0029) is set to the new service, or back to NULL when it is the batch's own service. NULL means "the batch's service", so existing data is unchanged.
+- **Re-pricing.** Only the changed mailpieces are re-priced, and a line is written to the audit log (entity `batch`).
+- **Order.** Changes are made before the batch is docketed, so the docket and data files use the new postage. If a change is refused (cancelled or docketed batch, overlapping or unknown sequences, a band not in force) nothing is changed and the batch is not docketed. A batch that has already been docketed cannot have its postage changed.
+- **Dockets and data files.** Mailpieces are grouped by `COALESCE(mailpiece.postal_service_id, batch.postal_service_id)`, so a changed mailpiece appears under its new provider and service. A batch split across services gets one data file per service, named `<batch> - <customer> - <service>`.
+- **API.** `POST /api/dockets/confirm` accepts `changes` (`{ "<batchCode>": [{ "sequences": [3, 4], "rateId": 12 }] }`) and returns `changed` in the outcome.

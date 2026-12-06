@@ -1,5 +1,5 @@
 import { ValidationError } from '../errors.js';
-import { MAX_DOCKET_CODES } from './types.js';
+import { MAX_DOCKET_CODES, type PostageChange } from './types.js';
 
 /** Batch codes from a list in a query string ("7001,7002") or a JSON body: whole numbers, no repeats, at most MAX_DOCKET_CODES. */
 export function parseCodes(raw: unknown, field: string): number[] {
@@ -54,5 +54,29 @@ export function parseHold(raw: unknown, codes: readonly number[]): Record<number
     if (seqs.length) out[Number(k)] = seqs;
   }
   if (total > MAX_HELD) throw new ValidationError({ hold: `At most ${MAX_HELD} mailpieces can be left off at a time.` });
+  return out;
+}
+
+/** The `changes` of a confirm: for batches being docketed, which mailpieces (by sequence number) move to which weight band (a postal rate). */
+export function parseChanges(raw: unknown, codes: readonly number[]): Record<number, PostageChange[]> {
+  if (raw === undefined || raw === null) return {};
+  if (typeof raw !== 'object' || Array.isArray(raw)) throw new ValidationError({ changes: 'changes must list the postage changes for each batch code.' });
+  const whole = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 2_000_000_000;
+  const out: Record<number, PostageChange[]> = {}; let total = 0;
+  for (const [k, list] of Object.entries(raw as Record<string, unknown>)) {
+    if (!/^\d{1,15}$/.test(k) || !codes.includes(Number(k))) throw new ValidationError({ changes: `"${k}" is not one of the batches being docketed.` });
+    if (!Array.isArray(list)) throw new ValidationError({ changes: `The changes for batch ${k} must be a list.` });
+    const changes: PostageChange[] = [];
+    for (const item of list) {
+      const c = (item ?? {}) as Record<string, unknown>;
+      if (!whole(c['rateId'])) throw new ValidationError({ changes: `A change for batch ${k} has no weight band.` });
+      if (!Array.isArray(c['sequences']) || c['sequences'].length === 0 || !c['sequences'].every(whole)) throw new ValidationError({ changes: `A change for batch ${k} must name mailpieces by sequence number (whole numbers from 1).` });
+      const sequences = [...new Set(c['sequences'] as number[])];
+      total += sequences.length;
+      changes.push({ sequences, rateId: c['rateId'] });
+    }
+    if (changes.length) out[Number(k)] = changes;
+  }
+  if (total > MAX_HELD) throw new ValidationError({ changes: `At most ${MAX_HELD} mailpieces can be changed at a time.` });
   return out;
 }

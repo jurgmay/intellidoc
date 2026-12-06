@@ -7,20 +7,22 @@ import { DocketPage } from './DocketPage';
 import type { DocketOutcome } from '../api/dockets';
 
 const batch = (batchCode: number, over: Record<string, unknown> = {}) => ({
-  batchId: batchCode, batchCode, status: 'Enclosed', customer: 'Odevo', job: `Statements ${batchCode}`, service: 'Royal Mail 2nd Class (Letter)', mailingDate: '2026-12-04', mailpieces: 12, docketedAt: null,
+  batchId: batchCode, postalServiceId: 5, batchCode, status: 'Enclosed', customer: 'Odevo', job: `Statements ${batchCode}`, service: 'Royal Mail 2nd Class (Letter)', mailingDate: '2026-12-04', mailpieces: 12, docketedAt: null,
   canDocket: true, reason: null, warning: null, heldSequences: [] as number[], ...over,
 });
 let calls: { url: string; method: string; body?: { codes: number[]; hold?: Record<string, number[]> } }[];
 let batches: Record<number, ReturnType<typeof batch>>;
 let confirmResult: DocketOutcome;
 let pending: ReturnType<typeof batch>[];
+let postageOptions: unknown[] | null;
 
 beforeEach(() => {
-  calls = []; pending = [];
+  calls = []; pending = []; postageOptions = null;
   batches = { 7001: batch(7001), 7002: batch(7002, { status: 'Created', warning: 'It has not been recorded as enclosed (status Created).' }), 7003: batch(7003, { status: 'Docketed', canDocket: false, reason: 'Already docketed on 03/12/2026.' }) };
   confirmResult = { docketed: [7001, 7002], refused: [], held: [], released: [] };
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: { method?: string; body?: string }) => {
     calls.push({ url, method: init?.method ?? 'GET', body: init?.body ? JSON.parse(init.body) : undefined });
+    if (url === '/api/dockets/postage-options') return postageOptions ? new Response(JSON.stringify({ providers: postageOptions }), { status: 200 }) : new Response('{}', { status: 404 });
     if (url === '/api/dockets/pending') return new Response(JSON.stringify({ batches: pending }), { status: 200 });
     if (url.startsWith('/api/dockets/batches')) {
       const code = Number(new URL(url, 'http://x').searchParams.get('codes'));
@@ -209,6 +211,65 @@ describe('DocketPage', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Docket 1 batch' }));
       expect(await screen.findByText(/4 mailpieces left off earlier are now docketed on 06\/12\/2026/)).toBeInTheDocument();
       expect(screen.getByText('No batches in the list')).toBeInTheDocument();
+    });
+
+    describe('changing postage', () => {
+      beforeEach(() => {
+        postageOptions = [
+          { id: 1, name: 'Royal Mail', services: [{ id: 5, name: '2nd Class', format: 'Letter', bands: [{ rateId: 51, minG: 0, maxG: 100 }] }, { id: 6, name: '1st Class', format: 'Letter', bands: [{ rateId: 61, minG: 0, maxG: 100 }, { rateId: 62, minG: 101, maxG: 250 }] }] },
+          { id: 2, name: 'DPD', services: [{ id: 9, name: 'Next Day', format: 'Parcel', bands: [{ rateId: 91, minG: 0, maxG: 2000 }] }] },
+        ];
+      });
+      const choose = async (dialog: HTMLElement, label: string, option: string) => {
+        await userEvent.click(within(dialog).getByRole('combobox', { name: label }));
+        await userEvent.click(await screen.findByRole('option', { name: option, hidden: true }));
+      };
+
+      it('sets up a change of provider, service and weight band for chosen mailpieces and sends it when the batch is docketed', async () => {
+        confirmResult = { docketed: [7001], refused: [], held: [], released: [], changed: [{ code: 7001, mailpieces: 3, warnings: [] }] };
+        page();
+        await screen.findByText('2 batches waiting to be docketed');
+        await scan('7001');
+        const dialog = await screen.findByRole('dialog');
+        expect(await within(dialog).findByRole('combobox', { name: 'Provider' })).toHaveValue('Royal Mail');   // starts at the batch's own service
+        expect(within(dialog).getByRole('combobox', { name: 'Service' })).toHaveValue('2nd Class (Letter)');
+        await userEvent.type(within(dialog).getByLabelText('Mailpieces'), '4, 8-9');
+        await choose(dialog, 'Service', '1st Class (Letter)');
+        await choose(dialog, 'Weight band', '101-250 g');
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Add change' }));
+        expect(within(dialog).getByText('Mailpieces 4, 8, 9: Royal Mail 1st Class, 101-250 g')).toBeInTheDocument();
+        await userEvent.type(within(dialog).getByLabelText('Scan the batch code again to confirm'), '7001{Enter}');
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        await userEvent.click(screen.getByRole('button', { name: 'Docket 1 batch' }));
+        await waitFor(() => expect(calls.some((c) => c.url === '/api/dockets/confirm')).toBe(true));
+        expect(calls.find((c) => c.url === '/api/dockets/confirm')!.body).toEqual({ codes: [7001], changes: { '7001': [{ sequences: [4, 8, 9], rateId: 62 }] } });
+        expect(await screen.findByText(/the postage of 3 mailpieces was changed/)).toBeInTheDocument();
+      });
+
+      it('will not add a change without a weight band, or for a mailpiece already in a change', async () => {
+        page();
+        await screen.findByText('2 batches waiting to be docketed');
+        await scan('7001');
+        const dialog = await screen.findByRole('dialog');
+        await within(dialog).findByRole('combobox', { name: 'Provider' });
+        await userEvent.type(within(dialog).getByLabelText('Mailpieces'), '4');
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Add change' }));
+        expect(within(dialog).getByText('Choose a provider, a service and a weight band.')).toBeInTheDocument();
+        await choose(dialog, 'Weight band', '0-100 g');
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Add change' }));
+        await userEvent.type(within(dialog).getByLabelText('Mailpieces'), '3-4');
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Add change' }));
+        expect(within(dialog).getByText('Mailpiece 4 is in a change already.')).toBeInTheDocument();
+      });
+
+      it('is not offered when the server cannot change postage', async () => {
+        postageOptions = null;
+        page();
+        await screen.findByText('2 batches waiting to be docketed');
+        await scan('7001');
+        const dialog = await screen.findByRole('dialog');
+        expect(within(dialog).queryByText('Change postage of some mailpieces')).toBeNull();
+      });
     });
 
     it('still looks up a code that is not on the list', async () => {

@@ -169,6 +169,7 @@ dockets.spoilsInfo.set(7250, { running: false, output: { good: 118, bad: 2 }, sp
 dockets.spoilsInfo.set(7251, { running: true, output: null, spoilt: null, runs: [] });
 docketMaker.spoilsOutcome.set(7250, { problem: null, docketed: [{ runNumber: 1, mailpieces: 2 }], postingDate: '2026-12-04', withBatch: true, dataFiles: { files: [], problems: [] } });
 docketMaker.heldOutcome.set(7255, { problem: null, docketed: [{ runNumber: 1, mailpieces: 4 }], postingDate: '2026-12-06', withBatch: false, dataFiles: { files: [], problems: [] } });
+docketMaker.postage = [{ id: 1, name: 'Royal Mail', services: [{ id: 1, name: '2nd Class', format: 'Letter', bands: [{ rateId: 11, minG: 0, maxG: 100 }, { rateId: 12, minG: 101, maxG: 250 }] }, { id: 2, name: '1st Class', format: 'Letter', bands: [{ rateId: 21, minG: 0, maxG: 100 }] }] }, { id: 2, name: 'Whistl', services: [{ id: 3, name: 'Standard', format: 'Letter', bands: [{ rateId: 31, minG: 0, maxG: 100 }] }] }];
 const app = await buildApp({ auth: authFromEnv({ AUTH_MODE: 'off' }), settings: store, hpod: new HpodSessions(store, { fetch: fakeHpodFetch() }), customers, costing, postal, reference: new MemoryReferenceStore(), reprice, recipients, batches, dockets, docketMaker, audit, reports, jobs: { store: jobs, composer }, activity: { store: activityStore, inbox }, webDir: fileURLToPath(new URL('../../web/dist', import.meta.url)) });
 await app.listen({ port: Number(process.env['API_PORT'] ?? 3001), host: '127.0.0.1' });
 console.log('Stub API (no database) on http://127.0.0.1:3001');

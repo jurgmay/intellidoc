@@ -29,6 +29,7 @@ const batch = (over: Partial<DataBatch> = {}): DataBatch => ({
 describe('the data file name, reference and kinds', () => {
   it('is named <batch code> - <customer>.csv, with characters Windows does not allow replaced', () => {
     expect(dataFileName(batch())).toBe('7250 - Acme Ltd.csv');
+    expect(dataFileName(batch(), true)).toBe('7250 - Acme Ltd - Signed For 1st Class.csv');
     expect(dataFileName(batch({ accountName: 'A/B: "Co" <Ltd>' }))).toBe('7250 - A-B- -Co- -Ltd-.csv');
   });
   it('refers to a mailpiece as <job number>/<batch code>/<number>, leaving the job number out when there is none', () => {
@@ -86,7 +87,7 @@ describe('the CSV', () => {
 interface RawB { batch_id: string; batch_code: number; job_number: string; account_name: string; postal_provider_id: number; postal_service_id: number; service: string; is_signed_for: boolean; is_tracked: boolean; is_recorded: boolean; posting_date: string }
 interface RawP { unit?: string; batch_id: string; mailpiece_id: string; sequence_number: number | null; weight_g: number | null; format_name: string; postcode: string; line_no: number | null; text: string | null }
 const rawBatch = (o: Partial<RawB> = {}): RawB => ({ batch_id: '1', batch_code: 7250, job_number: 'J100', account_name: 'Acme Ltd', postal_provider_id: 1, postal_service_id: 10, service: 'Signed For 1st Class', is_signed_for: true, is_tracked: false, is_recorded: false, posting_date: '2026-12-04', ...o });
-const rawPiece = (o: Partial<RawP> = {}): RawP => { const p = { batch_id: '1', mailpiece_id: '500', sequence_number: 1, weight_g: 42, format_name: 'Letter', postcode: 'LS1 1AA', line_no: 1, text: 'Mr A Smith', ...o }; return { unit: p.batch_id, ...p }; };
+const rawPiece = (o: Partial<RawP> = {}): RawP => { const p = { batch_id: '1', mailpiece_id: '500', sequence_number: 1, weight_g: 42, format_name: 'Letter', postcode: 'LS1 1AA', line_no: 1, text: 'Mr A Smith', ...o }; return { unit: `${p.batch_id}|10`, ...p }; };
 
 /** A pool answering the batch query and the mailpiece query of the data files, and recording docket_file rows and every statement. */
 function fakePool(batches: RawB[], pieces: RawP[]) {
@@ -132,6 +133,11 @@ describe('loading the batches', () => {
     const got = await loadDataBatches(pool, { day: '2026-12-04' });
     expect(got.map((b) => b.mailpieces.length)).toEqual([1, 2]);
   });
+  it('gives a batch whose postage was changed one entry for each service, with that service\'s mailpieces', async () => {
+    const { pool } = fakePool([rawBatch(), rawBatch({ postal_service_id: 11, service: 'Signed For 2nd Class' })], [rawPiece(), rawPiece({ mailpiece_id: '501', sequence_number: 2, unit: '1|11' }), rawPiece({ mailpiece_id: '502', sequence_number: 3, unit: '1|11' })]);
+    const got = await loadDataBatches(pool, { day: '2026-12-04' });
+    expect(got.map((b) => [b.serviceId === undefined ? null : b.service, b.mailpieces.map((m) => m.number)])).toEqual([['Signed For 1st Class', [1]], ['Signed For 2nd Class', [2, 3]]]);
+  });
   it('asks for the day, or for the codes, and for nothing else; and refuses a code that is not a whole number or a day that is not a date', async () => {
     const a = fakePool([], []);
     await loadDataBatches(a.pool, { day: '2026-12-04' });
@@ -166,6 +172,13 @@ describe('making the files', () => {
   });
   afterEach(async () => { await rm(root, { recursive: true, force: true }); });
   const db = () => fakePool([], []);
+
+  it('names the files of a batch posted under two services on one day after the service, so neither replaces the other', async () => {
+    const { pool } = db();
+    const r = await makeDataFiles(pool, [batch(), batch({ serviceId: 11, service: 'Signed For 2nd Class' })], { folders, by: null });
+    expect(r.files.map((f) => f.fileName)).toEqual(['7250 - Acme Ltd - Signed For 1st Class.csv', '7250 - Acme Ltd - Signed For 2nd Class.csv']);
+    expect((await readdir(folders.signedFor)).sort()).toEqual(['7250 - Acme Ltd - Signed For 1st Class.csv', '7250 - Acme Ltd - Signed For 2nd Class.csv']);
+  });
 
   it('writes each batch to the folder of its kind, records it in docket_file, and replaces the file when made again', async () => {
     const { pool, recorded } = db();
@@ -227,5 +240,9 @@ describe('merging the original and spoils parts of a batch', () => {
     expect(out).toHaveLength(3);
     expect(out[0]!.mailpieces.map((m) => m.number)).toEqual([1, 2, 3]);
     expect(out.map((x) => [x.batchCode, x.postingDate])).toEqual([[7250, '2026-12-04'], [7250, '2026-12-05'], [7251, '2026-12-04']]);
+  });
+  it('keeps the parts under different services apart', () => {
+    const out = mergeDataBatches([batch({ mailpieces: [piece(1)] }), batch({ serviceId: 11, service: 'Signed For 2nd Class', mailpieces: [piece(2)] }), batch({ mailpieces: [piece(3)] })]);
+    expect(out.map((x) => [x.serviceId, x.mailpieces.map((m) => m.number)])).toEqual([[10, [1, 3]], [11, [2]]]);
   });
 });
