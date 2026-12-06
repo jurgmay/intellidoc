@@ -112,6 +112,11 @@ describe('PostalFormatsTab', () => {
 });
 
 describe('AnonymousAddressees', () => {
+  it('has a Stored as column and an action column', async () => {
+    wrap(<AnonymousAddressees />);
+    await screen.findByText('THEOCCUPIER');
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Stored as', '']);
+  });
   it('lists the stored names and adds one by what was typed', async () => {
     wrap(<AnonymousAddressees />);
     expect(await screen.findByText('THEOCCUPIER')).toBeInTheDocument();
@@ -139,6 +144,11 @@ describe('AnonymousAddressees', () => {
 });
 
 describe('InsertSizesTab', () => {
+  it('has Size, Width, Height and an action column only', async () => {
+    wrap(<InsertSizesTab />);
+    await screen.findByText('A4');
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Size', 'Width (mm)', 'Height (mm)', '']);
+  });
   it('shows each size\'s width and height and edits them from the Edit button', async () => {
     wrap(<InsertSizesTab />);
     const a4 = (await screen.findByText('A4')).closest('tr')!;

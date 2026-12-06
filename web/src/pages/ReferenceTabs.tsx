@@ -161,8 +161,8 @@ export function AnonymousAddressees() {
         <TextInput label="New anonymous addressee" placeholder="e.g. The Homeowner" value={text} onChange={(e) => setText(e.currentTarget.value)} error={err} onKeyDown={(e) => { if (e.key === 'Enter') void add(); }} w={320} />
         <Button leftSection={<IconPlus size={14} />} onClick={add}>Add</Button>
       </Group>
-      <Table withTableBorder striped verticalSpacing="xs" layout="fixed" w={530}>
-        <Table.Thead><Table.Tr><Table.Th w={120} ta="center">Size</Table.Th><Table.Th w={120} ta="center">Width (mm)</Table.Th><Table.Th w={120} ta="center">Height (mm)</Table.Th><Table.Th w={170} /></Table.Tr></Table.Thead>
+      <Table withTableBorder striped verticalSpacing="xs" maw={520}>
+        <Table.Thead><Table.Tr><Table.Th>Stored as</Table.Th><Table.Th /></Table.Tr></Table.Thead>
         <Table.Tbody>
           {(s.data ?? []).map((n) => (
             <Table.Tr key={n}><Table.Td>{n}</Table.Td><Table.Td><Group justify="flex-end"><Button size="xs" variant="subtle" color="red" onClick={() => setDel(n)}>Remove</Button></Group></Table.Td></Table.Tr>
@@ -249,8 +249,8 @@ export function InsertSizesTab() {
         <TextInput label="New size" placeholder="e.g. A5" value={name} onChange={(e) => setName(e.currentTarget.value)} error={err} onKeyDown={(e) => { if (e.key === 'Enter') void add(); }} />
         <Button leftSection={<IconPlus size={14} />} onClick={add}>Add</Button>
       </Group>
-      <Table withTableBorder striped verticalSpacing="xs" maw={520}>
-        <Table.Thead><Table.Tr><Table.Th>Size</Table.Th><Table.Th ta="right">Width (mm)</Table.Th><Table.Th ta="right">Height (mm)</Table.Th><Table.Th>Inserts using it</Table.Th><Table.Th /></Table.Tr></Table.Thead>
+      <Table withTableBorder striped verticalSpacing="xs" layout="fixed" w={530}>
+        <Table.Thead><Table.Tr><Table.Th w={120} ta="center">Size</Table.Th><Table.Th w={120} ta="center">Width (mm)</Table.Th><Table.Th w={120} ta="center">Height (mm)</Table.Th><Table.Th w={170} /></Table.Tr></Table.Thead>
         <Table.Tbody>
           {(s.data ?? []).map((z) => (
             <Table.Tr key={z.id}><Table.Td ta="center">{z.name}</Table.Td><Table.Td ta="center">{z.widthMm ?? ''}</Table.Td><Table.Td ta="center">{z.heightMm ?? ''}</Table.Td><Table.Td><Group justify="flex-end" gap="xs"><Button size="xs" variant="subtle" onClick={() => setEdit(z)}>Edit</Button><Button size="xs" variant="subtle" color="red" onClick={() => setDel(z)}>Remove</Button></Group></Table.Td></Table.Tr>
