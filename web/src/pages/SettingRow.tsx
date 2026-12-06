@@ -5,6 +5,9 @@ import { FolderPickerModal } from './FolderPickerModal';
 
 interface Props { setting: SettingView; value: SettingValue; changed: boolean; error?: string; onChange: (v: SettingValue) => void; /** For a secret that is saved: removes it. */ onRemoveSecret?: () => void }
 
+/** Fixed control widths (px): small for numbers, medium for short text and choices, wide for addresses and passwords. Folders fill the row. */
+const W = { small: 110, withUnit: 190, medium: 240, wide: 480 };
+
 export function SettingRow({ setting: s, value, changed, error, onChange, onRemoveSecret }: Props) {
   const [picking, setPicking] = useState(false);
   const label = (
@@ -21,16 +24,16 @@ export function SettingRow({ setting: s, value, changed, error, onChange, onRemo
     case 'number':
     case 'integer':
       control = s.allowed ? (
-        <Select label={label} data={s.allowed.map((n) => ({ value: String(n), label: `${n}${s.unit ?? ''}` }))} value={String(value)} onChange={(v) => v !== null && onChange(Number(v))}
+        <Select w={W.small} maw="100%" label={label} data={s.allowed.map((n) => ({ value: String(n), label: `${n}${s.unit ?? ''}` }))} value={String(value)} onChange={(v) => v !== null && onChange(Number(v))}
           allowDeselect={false} error={error} />
       ) : (
-        <NumberInput label={label} value={value as number} onChange={(v) => onChange(v as number)} min={s.min} max={s.max} step={s.step ?? 1}
+        <NumberInput w={s.unit ? W.withUnit : W.small} maw="100%" label={label} value={value as number} onChange={(v) => onChange(v as number)} min={s.min} max={s.max} step={s.step ?? 1}
           decimalScale={s.type === 'integer' ? 0 : 3} rightSection={<Text size="xs" c="dimmed" pr="xs">{s.unit}</Text>} rightSectionWidth={s.unit ? 80 : undefined}
           error={error} allowNegative={false} />
       );
       break;
     case 'select':
-      control = <Select label={label} data={s.options ?? []} value={value as string} onChange={(v) => v && onChange(v)} allowDeselect={false} error={error} />;
+      control = <Select w={W.medium} maw="100%" label={label} data={s.options ?? []} value={value as string} onChange={(v) => v && onChange(v)} allowDeselect={false} error={error} />;
       break;
     case 'text':
       if (s.folder) {
@@ -45,32 +48,32 @@ export function SettingRow({ setting: s, value, changed, error, onChange, onRemo
         );
         break;
       }
-      control = <TextInput label={label} value={value as string} onChange={(e) => onChange(e.currentTarget.value)} error={error} autoComplete="off" />;
+      control = <TextInput w={W.medium} maw="100%" label={label} value={value as string} onChange={(e) => onChange(e.currentTarget.value)} error={error} autoComplete="off" />;
       break;
     case 'email':
     case 'url':
-      control = <TextInput label={label} value={value as string} onChange={(e) => onChange(e.currentTarget.value)} error={error} autoComplete="off" />;
+      control = <TextInput w={W.wide} maw="100%" label={label} value={value as string} onChange={(e) => onChange(e.currentTarget.value)} error={error} autoComplete="off" />;
       break;
     case 'secret':
       control = (
         <Stack gap={6}>
-          <PasswordInput label={label} value={value as string} onChange={(e) => onChange(e.currentTarget.value)} error={error} autoComplete="new-password"
+          <PasswordInput w={W.wide} maw="100%" label={label} value={value as string} onChange={(e) => onChange(e.currentTarget.value)} error={error} autoComplete="new-password"
             placeholder={s.isSet ? 'A password is saved. Type a new one to replace it.' : undefined} />
           {s.isSet && onRemoveSecret && <Button variant="subtle" color="red" size="compact-sm" w="fit-content" onClick={onRemoveSecret}>Remove saved password</Button>}
         </Stack>
       );
       break;
     case 'emails':
-      control = <TextInput label={label} value={value as string} onChange={(e) => onChange(e.currentTarget.value)} placeholder="name@latcham.co.uk, name2@latcham.co.uk" error={error} />;
+      control = <TextInput w={W.wide} maw="100%" label={label} value={value as string} onChange={(e) => onChange(e.currentTarget.value)} placeholder="name@latcham.co.uk, name2@latcham.co.uk" error={error} />;
       break;
   }
   return (
     <Grid gap="xl" align="flex-start">
-      <Grid.Col span={{ base: 12, md: 5 }}>
+      <Grid.Col span={{ base: 12, md: s.folder ? 12 : 5 }}>
         {control}
         {s.type === 'boolean' && error && <Text size="xs" c="red">{error}</Text>}
       </Grid.Col>
-      <Grid.Col span={{ base: 12, md: 7 }}>
+      <Grid.Col span={{ base: 12, md: s.folder ? 12 : 7 }}>
         <Stack gap={4}>
           <Text size="sm">{s.description}</Text>
           <Text size="xs" c="dimmed"><b>Used by:</b> {s.usedBy}</Text>
