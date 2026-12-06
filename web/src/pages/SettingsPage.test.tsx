@@ -291,3 +291,47 @@ describe('SettingsPage', () => {
     });
   });
 });
+
+describe('folder picker', () => {
+  it('browses the server folders and puts the chosen one in the box', async () => {
+    const listings: Record<string, unknown> = {
+      'D:\\In': { path: 'D:\\In', parent: 'D:\\', windows: true, folders: [{ name: 'Customers', path: 'D:\\In\\Customers' }] },
+      'D:\\In\\Customers': { path: 'D:\\In\\Customers', parent: 'D:\\In', windows: true, folders: [] },
+    };
+    const folderSetting = { key: 'folderIn', group: 'Workflow server', label: "'In' folder", type: 'text', folder: true, description: 'Where files arrive.', usedBy: 'Watcher.', appliesTo: 'Restart.', value: 'D:\\In' };
+    const withFolder = { ...payload, settings: [...payload.settings, folderSetting] };
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.startsWith('/api/settings/browse-folders')) {
+        const p = decodeURIComponent(url.split('path=')[1] ?? '');
+        return listings[p] ? new Response(JSON.stringify(listings[p]), { status: 200 }) : new Response(JSON.stringify({ error: `${p} is not a folder that the IntelliDoc server can see.` }), { status: 409 });
+      }
+      return new Response(JSON.stringify(withFolder), { status: 200 });
+    }));
+    wrap();
+    await screen.findByText('Make print files automatically');
+    await userEvent.click(screen.getByRole('tab', { name: 'Network' }));
+    await userEvent.click(await screen.findByRole('button', { name: "Browse for 'In' folder" }));
+    expect(await screen.findByRole('button', { name: 'Open Customers' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Open Customers' }));
+    await waitFor(() => expect(screen.getByText('No folders in here.')).toBeInTheDocument());
+    await userEvent.click(screen.getByRole('button', { name: 'Use this folder' }));
+    await waitFor(() => expect(screen.getByDisplayValue('D:\\In\\Customers')).toBeInTheDocument());
+    expect(screen.getByText('changed')).toBeInTheDocument();
+  });
+  it('shows the server\'s message when a typed folder is not there', async () => {
+    const folderSetting = { key: 'folderIn', group: 'Workflow server', label: "'In' folder", type: 'text', folder: true, description: 'Where files arrive.', usedBy: 'Watcher.', appliesTo: 'Restart.', value: '' };
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.startsWith('/api/settings/browse-folders')) return decodeURIComponent(url.split('path=')[1] ?? '') === '' ? new Response(JSON.stringify({ path: '', parent: null, windows: true, folders: [{ name: 'C:', path: 'C:\\' }] }), { status: 200 }) : new Response(JSON.stringify({ error: 'X:\\nope is not a folder that the IntelliDoc server can see.' }), { status: 409 });
+      return new Response(JSON.stringify({ ...payload, settings: [...payload.settings, folderSetting] }), { status: 200 });
+    }));
+    wrap();
+    await screen.findByText('Make print files automatically');
+    await userEvent.click(screen.getByRole('tab', { name: 'Network' }));
+    await userEvent.click(await screen.findByRole('button', { name: "Browse for 'In' folder" }));
+    expect(await screen.findByRole('button', { name: 'Open C:' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Use this folder' })).toBeDisabled();   // the list of drives is not a folder
+    await userEvent.clear(screen.getByLabelText('Folder')); await userEvent.type(screen.getByLabelText('Folder'), 'X:\\nope');
+    await userEvent.click(screen.getByRole('button', { name: 'Go' }));
+    expect(await screen.findByText(/not a folder that the IntelliDoc server can see/)).toBeInTheDocument();
+  });
+});

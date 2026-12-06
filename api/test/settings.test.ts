@@ -377,3 +377,31 @@ describe('DocuWare archive settings', () => {
     expect(SETTINGS.filter((s) => s.group === 'DocuWare archive' && s.type === 'secret').map((s) => s.key)).toEqual(['docuwarePassword']);
   });
 });
+
+describe('folder picker', () => {
+  it('marks every folder path setting, and only those', () => {
+    const folders = SETTINGS.filter((s) => s.folder).map((s) => s.key);
+    expect(folders).toEqual(expect.arrayContaining(['folderIn', 'folderOut', 'folderHold', 'folderProcessed', 'folderPrintFiles', 'bluecrestNetworkPath', 'bluecrestInputFolder', 'bluecrestOutputFolder', 'bluecrestLockFolder', 'bluecrestSelectFolder', 'docketsFolder', 'docketsSignedForFolder', 'docketsTrackedFolder', 'docketsRecordedFolder']));
+    expect(folders).toHaveLength(14);
+    expect(SETTINGS.filter((s) => s.folder).every((s) => s.type === 'text')).toBe(true);
+    expect(folders).not.toContain('workflowSharedFolder'); expect(folders).not.toContain('bluecrestArchiveName');
+  });
+  it('lists the sub-folders (not files) of a folder, sorted, with its parent', async () => {
+    const { mkdtemp, mkdir, writeFile } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os'); const { join, dirname } = await import('node:path');
+    const dir = await mkdtemp(join(tmpdir(), 'intellidoc-pick-'));
+    await mkdir(join(dir, 'b')); await mkdir(join(dir, 'A')); await writeFile(join(dir, 'file.txt'), 'x');
+    const r = await app.inject({ url: `/api/settings/browse-folders?path=${encodeURIComponent(dir)}` });
+    expect(r.statusCode).toBe(200);
+    expect(r.json().folders.map((f: { name: string }) => f.name)).toEqual(['A', 'b']);
+    expect(r.json().path).toBe(dir); expect(r.json().parent).toBe(dirname(dir));
+  });
+  it('says plainly when the folder is not there', async () => {
+    const r = await app.inject({ url: '/api/settings/browse-folders?path=/no/such/intellidoc/folder' });
+    expect(r.statusCode).toBe(409); expect(r.json().error).toMatch(/not a folder that the IntelliDoc server can see/);
+  });
+  it('refuses a bare server name, which cannot be listed', async () => {
+    const { listFolders } = await import('../src/settings/folders.js');
+    await expect(listFolders('\\\\server', true)).rejects.toThrow(/full path of a share/);
+  });
+});

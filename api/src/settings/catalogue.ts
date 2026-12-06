@@ -17,6 +17,8 @@ export interface SettingDef {
   /** A number that may only be one of these (shown as a drop-down). */
   allowed?: number[];
   step?: number;
+  /** A folder path: the Settings screen offers a Browse button that picks a folder on the server. */
+  folder?: boolean;
   description: string;
   /** Where the app uses it, in plain words. */
   usedBy: string;
@@ -365,61 +367,61 @@ export const SETTINGS: SettingDef[] = [
     appliesTo: 'Saved immediately. Nothing changes until a part of the app starts reading it.',
   },
   {
-    key: 'folderIn', column: 'folder_in', group: 'IntelliDoc folders', label: '\'In\' folder', type: 'text',
+    key: 'folderIn', column: 'folder_in', group: 'IntelliDoc folders', label: '\'In\' folder', type: 'text', folder: true,
     description: 'Folder the customers\' files arrive in (XML and PDF): where the Switch workflow software drops them. Give the full path, e.g. D:\\IntelliDoc\\In or \\\\server\\share\\In. The folder is made if it does not exist.',
     usedBy: 'The folder watcher: it takes each customer\'s XML and PDF from here. The API shows what is in it (Activity page). Used instead of WATCH_DIR\\inbox in the .env file.',
     appliesTo: 'Next time the watcher and the API are restarted.',
   },
   {
-    key: 'folderOut', column: 'folder_out', group: 'IntelliDoc folders', label: '\'Out\' folder', type: 'text',
+    key: 'folderOut', column: 'folder_out', group: 'IntelliDoc folders', label: '\'Out\' folder', type: 'text', folder: true,
     description: 'Folder the finished print files are written to. Give the full path. It must exist and the watcher and the API must be able to write to it.',
     usedBy: 'The folder watcher and the Make print files button: the finished print files are written here (the batch\'s PDFs and, with them, the run sheets). Used instead of COMPOSE_OUT_DIR in the .env file. If it is empty, the watcher makes no print files.',
     appliesTo: 'Next time the watcher and the API are restarted.',
   },
   {
-    key: 'folderHold', column: 'folder_hold', group: 'IntelliDoc folders', label: '\'Hold\' folder', type: 'text',
+    key: 'folderHold', column: 'folder_hold', group: 'IntelliDoc folders', label: '\'Hold\' folder', type: 'text', folder: true,
     description: 'Folder files are moved to when they cannot be imported. They are never deleted: fix the problem and restore the file from the Activity page. The folder is made if it does not exist.',
     usedBy: 'The folder watcher: a file it cannot import (a \'failed\' file) is moved here, and the Activity page\'s restore button takes it from here. Used instead of WATCH_DIR\\failed in the .env file.',
     appliesTo: 'Next time the watcher and the API are restarted.',
   },
   {
-    key: 'folderPrintFiles', column: 'folder_print_files', group: 'IntelliDoc folders', label: 'Print files folder', type: 'text',
+    key: 'folderPrintFiles', column: 'folder_print_files', group: 'IntelliDoc folders', label: 'Print files folder', type: 'text', folder: true,
     description: 'Folder the composed print PDFs are written to.',
     usedBy: 'Nothing reads it yet: \'Print files to S3\' is not built, so this is kept for it. The print files go to the \'Out\' folder.',
     appliesTo: 'Saved immediately. Nothing changes until a part of the app starts reading it.',
   },
   {
-    key: 'folderProcessed', column: 'folder_processed', group: 'IntelliDoc folders', label: 'Processed files folder', type: 'text',
+    key: 'folderProcessed', column: 'folder_processed', group: 'IntelliDoc folders', label: 'Processed files folder', type: 'text', folder: true,
     description: 'Folder the imported files are moved to. The customers\' PDFs stay here (for a limited time) because the print files and the audit page previews are made from them. The folder is made if it does not exist.',
     usedBy: 'The folder watcher moves each imported XML and PDF here, keeping the customer\'s PDFs the print files are made from; the Audit page\'s page previews read them from here. The watcher also keeps its \'processing\' and \'duplicates\' folders inside it. Used instead of WATCH_DIR\\processed in the .env file.',
     appliesTo: 'Next time the watcher and the API are restarted.',
   },
   {
-    key: 'bluecrestNetworkPath', column: 'bluecrest_network_path', group: 'Bluecrest File-Based folders', label: 'Network path', type: 'text',
+    key: 'bluecrestNetworkPath', column: 'bluecrest_network_path', group: 'Bluecrest File-Based folders', label: 'Network path', type: 'text', folder: true,
     description: 'Network path of the Bluecrest file-based system.',
     usedBy: 'MRDF read-back: put in front of a Lock, Output or Select folder that is not a full path.',
     appliesTo: 'Saved immediately. The watcher uses it on its next pass (within a minute).',
   },
   {
-    key: 'bluecrestInputFolder', column: 'bluecrest_input_folder', group: 'Bluecrest File-Based folders', label: '\'Input\' folder', type: 'text',
+    key: 'bluecrestInputFolder', column: 'bluecrest_input_folder', group: 'Bluecrest File-Based folders', label: '\'Input\' folder', type: 'text', folder: true,
     description: 'The Bluecrest \'Input\' folder: where the MRDF file for each batch is written. Give the full path, or a folder name that is added to the network path above.',
     usedBy: 'The folder watcher and the Make print files button: the MRDF file (batch code.txt) for each batch of a customer that uses MRDF is written here, for the inserter to pick up. A relative folder is taken from the network path above. Used instead of MRDF_OUT_DIR in the .env file. If it is empty, MRDF customers get the page codes but no MRDF file.',
     appliesTo: 'Next time the watcher and the API are restarted.',
   },
   {
-    key: 'bluecrestOutputFolder', column: 'bluecrest_output_folder', group: 'Bluecrest File-Based folders', label: '\'Output\' folder', type: 'text',
+    key: 'bluecrestOutputFolder', column: 'bluecrest_output_folder', group: 'Bluecrest File-Based folders', label: '\'Output\' folder', type: 'text', folder: true,
     description: 'The Bluecrest \'Output\' folder.',
     usedBy: 'MRDF read-back: the watcher reads the inserter\'s Output (.out) files here to see how each batch went.',
     appliesTo: 'Saved immediately. The watcher uses the new folder on its next pass (within a minute).',
   },
   {
-    key: 'bluecrestLockFolder', column: 'bluecrest_lock_folder', group: 'Bluecrest File-Based folders', label: '\'Lock\' folder', type: 'text',
+    key: 'bluecrestLockFolder', column: 'bluecrest_lock_folder', group: 'Bluecrest File-Based folders', label: '\'Lock\' folder', type: 'text', folder: true,
     description: 'The Bluecrest \'Lock\' folder.',
     usedBy: 'MRDF read-back: the watcher reads the inserter\'s Lock (.ilk) files here to see how each batch went.',
     appliesTo: 'Saved immediately. The watcher uses the new folder on its next pass (within a minute).',
   },
   {
-    key: 'bluecrestSelectFolder', column: 'bluecrest_select_folder', group: 'Bluecrest File-Based folders', label: '\'Select\' folder', type: 'text',
+    key: 'bluecrestSelectFolder', column: 'bluecrest_select_folder', group: 'Bluecrest File-Based folders', label: '\'Select\' folder', type: 'text', folder: true,
     description: 'The Bluecrest \'Select\' folder.',
     usedBy: 'MRDF read-back: the watcher reads the inserter\'s Select (.sel) files here to see how each batch went.',
     appliesTo: 'Saved immediately. The watcher uses the new folder on its next pass (within a minute).',
@@ -431,25 +433,25 @@ export const SETTINGS: SettingDef[] = [
     appliesTo: 'Saved immediately. Nothing changes until a part of the app starts reading it.',
   },
   {
-    key: 'docketsFolder', column: 'dockets_folder', group: 'Postal docketing', label: 'Postal dockets folder', type: 'text',
+    key: 'docketsFolder', column: 'dockets_folder', group: 'Postal docketing', label: 'Postal dockets folder', type: 'text', folder: true,
     description: 'Folder the postal dockets (the mailing summaries and the international dockets) are saved in. It must already exist and the watcher and the API must be able to write to it.',
     usedBy: 'Making the postal dockets: the watcher on working days (see below) and the Make dockets button on the Docketing page.',
     appliesTo: 'Next time the dockets are made.',
   },
   {
-    key: 'docketsSignedForFolder', column: 'dockets_signed_for_folder', group: 'Postal docketing', label: '\'Signed for\' data folder', type: 'text',
+    key: 'docketsSignedForFolder', column: 'dockets_signed_for_folder', group: 'Postal docketing', label: '\'Signed for\' data folder', type: 'text', folder: true,
     description: 'Folder the \'Signed for\' data files are saved in: one CSV for each batch of a signed for service, written when the batch is docketed. It must already exist and the API must be able to write to it.',
     usedBy: 'Docketing a batch (the scan screen) and the Make dockets button on the Docketing page.',
     appliesTo: 'Next time a batch is docketed or the dockets are made.',
   },
   {
-    key: 'docketsTrackedFolder', column: 'dockets_tracked_folder', group: 'Postal docketing', label: 'Tracked data folder', type: 'text',
+    key: 'docketsTrackedFolder', column: 'dockets_tracked_folder', group: 'Postal docketing', label: 'Tracked data folder', type: 'text', folder: true,
     description: 'Folder the tracked data files are saved in: one CSV for each batch of a tracked service, written when the batch is docketed. It must already exist and the API must be able to write to it.',
     usedBy: 'Docketing a batch (the scan screen) and the Make dockets button on the Docketing page.',
     appliesTo: 'Next time a batch is docketed or the dockets are made.',
   },
   {
-    key: 'docketsRecordedFolder', column: 'dockets_recorded_folder', group: 'Postal docketing', label: 'Recorded data folder', type: 'text',
+    key: 'docketsRecordedFolder', column: 'dockets_recorded_folder', group: 'Postal docketing', label: 'Recorded data folder', type: 'text', folder: true,
     description: 'Folder the recorded data files are saved in: one CSV for each batch of a recorded service, written when the batch is docketed. It must already exist and the API must be able to write to it.',
     usedBy: 'Docketing a batch (the scan screen) and the Make dockets button on the Docketing page.',
     appliesTo: 'Next time a batch is docketed or the dockets are made.',
