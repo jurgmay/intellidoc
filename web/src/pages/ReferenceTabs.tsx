@@ -20,7 +20,7 @@ function Shell({ what, intro, state, children, history }: { what: string; intro:
   if (!state.data) return <Loader />;
   return (
     <Stack>
-      <Text size="sm" c="dimmed" maw={720}>{intro}</Text>
+      <Text size="sm" c="dimmed">{intro}</Text>
       {children}
       {history.length > 0 && (
         <Paper withBorder p="md" mt="md">

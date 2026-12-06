@@ -215,7 +215,7 @@ export function PostalRatesTab({ onChanged }: { onChanged?: () => void }) {
   return (
     <Stack>
       <Group justify="space-between">
-        <Text size="sm" c="dimmed" maw={640}>Postage prices by provider, service and weight. To change a price, use &ldquo;Change prices from a date&rdquo;: mail already priced keeps its price. Prices that are in use cannot be deleted, so give them a last day instead.</Text>
+        <Text size="sm" c="dimmed">Postage prices by provider, service and weight. To change a price, use &ldquo;Change prices from a date&rdquo;: mail already priced keeps its price. Prices that are in use cannot be deleted, so give them a last day instead.</Text>
         <Group>
           <Switch label="Show ended prices" checked={showEnded} onChange={(e) => setShowEnded(e.currentTarget.checked)} />
           <Button variant="default" onClick={() => setEnding(true)}>End all prices…</Button>
