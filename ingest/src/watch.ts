@@ -10,6 +10,7 @@ import { AutoComposer } from './compose/auto.js';
 import { DbActivity, noActivity, type ActivityLog } from './activity.js';
 import { tracked } from './watcher/tracked.js';
 import { GhostscriptGrey } from './compose/grey.js';
+import { loadRuntimeSettings, resolveFolders, FolderSettingsError, type Folders } from './mssql/runtime.js';
 import { loadAlertSettings, type AlertSettings } from './mssql/alertSettings.js';
 import { legacySmtpEnvWarning, SettingsMailer, type Mailer } from './mail.js';
 import { secretBoxFromEnv } from './secret.js';
@@ -38,15 +39,6 @@ const log = (level: 'info' | 'warn' | 'error', msg: string): void => {
   if (cfg.logFile) { try { appendFileSync(cfg.logFile, line + '\n'); } catch { /* logging must never stop the service */ } }
 };
 
-function qpdfAvailable(): boolean {
-  try { execFileSync('qpdf', ['--version'], { stdio: 'ignore' }); return true; } catch { return false; }
-}
-let pdf: PdfInspector;
-if (cfg.pdfEngine === 'pdflib' || (cfg.pdfEngine === 'auto' && !qpdfAvailable())) {
-  if (cfg.checkPostcodes) { log('error', 'CHECK_POSTCODES=1 needs qpdf and pdftotext on the PATH'); process.exit(2); }
-  pdf = new PdfLibInspector(); log('info', 'PDF engine: pdf-lib (in-process)');
-} else { pdf = new CliPdfInspector(); log('info', 'PDF engine: qpdf'); }
-
 const pool = new sql.ConnectionPool(cfg.connectionString);
 pool.on('error', (e) => log('error', `Database connection error: ${e.message}`));
 for (let attempt = 1; ; attempt++) {
@@ -58,6 +50,26 @@ for (let attempt = 1; ; attempt++) {
 }
 const dbName = (await pool.request().query('SELECT DB_NAME() AS n')).recordset[0].n as string;
 log('info', `Connected to database "${dbName}"${cfg.dryRun ? ' (DRY RUN: nothing will be saved, files stay in the inbox)' : ''}`);
+
+// The folders, Ghostscript and the postcode check are set on the Settings screen; they are read once, when the watcher starts (restart it after changing them).
+const rt = await loadRuntimeSettings(pool);
+let folders: Folders;
+try { folders = resolveFolders(rt, process.env); } catch (e) {
+  if (e instanceof FolderSettingsError) { log('error', `${e.message} Set them on the Settings screen (IntelliDoc folders) and restart the watcher.`); process.exit(2); }
+  throw e;
+}
+if (folders.fromEnv.length) log('warn', `Taken from the old .env values because Settings has nothing: ${folders.fromEnv.join(', ')}. Set them on the Settings screen and remove them from .env.`);
+const dirs = { inbox: folders.inbox, processing: folders.processing, processed: folders.processed, duplicates: folders.duplicates, failed: folders.failed };
+const composeOutDir = folders.outDir, mrdfOutDir = folders.mrdfDir;
+const gsExe = rt.ghostscriptPath || undefined;
+function qpdfAvailable(): boolean {
+  try { execFileSync('qpdf', ['--version'], { stdio: 'ignore' }); return true; } catch { return false; }
+}
+let pdf: PdfInspector;
+if (cfg.pdfEngine === 'pdflib' || (cfg.pdfEngine === 'auto' && !qpdfAvailable())) {
+  if (rt.checkPostcodes) { log('error', '"Check postcodes against the PDF" (Settings) needs qpdf and pdftotext on the PATH'); process.exit(2); }
+  pdf = new PdfLibInspector(); log('info', 'PDF engine: pdf-lib (in-process)');
+} else { pdf = new CliPdfInspector(); log('info', 'PDF engine: qpdf'); }
 
 const real = new MssqlRepository(pool, (jobId, e) => log('error', `Could not price job ${jobId}; its mailpieces stay unpriced: ${(e as Error).message}`));
 // XML-first and alert settings live in the database (Settings screen) and are re-read every minute; the environment values are only the start-up fallback (alert recipients have none).
@@ -73,12 +85,12 @@ if (legacy) log('warn', legacy);
 const mailProblem = await mailer.unavailable!();
 if (mailProblem) log('warn', `E-mail will not be sent: ${mailProblem} ("PDF missing" alerts will only be written to the log.)`);
 else if (live.alertTo.length === 0) log('warn', 'No alert recipients are set (Settings screen): there is nobody to send "PDF missing" alerts to');
-const process1 = makeProcessor({ loadReference: () => loadReferenceData(pool), repo, pdf, checkPostcodes: cfg.checkPostcodes });
+const process1 = makeProcessor({ loadReference: () => loadReferenceData(pool), repo, pdf, checkPostcodes: rt.checkPostcodes });
 const attach = makeAttachProcessor({ repo: real, pdf, notify: async (_to, subject, text) => { try { await mailer.send(live.alertTo, subject, text); } catch (e) { log('error', `Could not send "${subject}": ${(e as Error).message}`); } } });
 const dbActivity = new DbActivity(pool, (m) => log('warn', m));
 const activity: ActivityLog = cfg.dryRun ? noActivity : dbActivity;
 if (!cfg.dryRun) await dbActivity.tidy(live.activityKeepDays);
-const watcher = new FolderWatcher(cfg.dirs, {
+const watcher = new FolderWatcher(dirs, {
   process: (x, p) => tracked(activity, 'Import', x, (report) => process1(x, p, report), { sizeOf: p, withPdf: true }),
   processXmlOnly: (x: string) => tracked(activity, 'Import', x, (report) => process1(x, null, report)),
   attachPdf: (p: string) => tracked(activity, 'PDF check', p, (report) => attach(p, report), { withPdf: true }), xmlFirstEnabled: () => live.xmlFirst,
@@ -91,14 +103,14 @@ for (const s of ['SIGINT', 'SIGTERM'] as const) process.on(s, () => { log('info'
 
 await watcher.init();
 if (!cfg.dryRun && !cfg.once) {
-  const dog = new PdfWatchdog(real, mailer, { get waitMinutes() { return live.pdfWaitMinutes; }, get reminderMinutes() { return live.pdfReminderMinutes; }, get to() { return live.alertTo; }, inbox: cfg.dirs.inbox }, log);
-  const composer = cfg.composeOutDir
-    ? new AutoComposer({ pool, pdfDir: cfg.dirs.processed, outDir: cfg.composeOutDir, mrdfDir: cfg.mrdfOutDir, grey: new GhostscriptGrey(), mailer, activity, log, notify: (subject, text) => mailer.send(live.alertTo, subject, text) })
+  const dog = new PdfWatchdog(real, mailer, { get waitMinutes() { return live.pdfWaitMinutes; }, get reminderMinutes() { return live.pdfReminderMinutes; }, get to() { return live.alertTo; }, inbox: dirs.inbox }, log);
+  const composer = composeOutDir
+    ? new AutoComposer({ pool, pdfDir: dirs.processed, outDir: composeOutDir, mrdfDir: mrdfOutDir, grey: new GhostscriptGrey(gsExe), mailer, activity, log, notify: (subject, text) => mailer.send(live.alertTo, subject, text) })
     : null;
-  if (composer) log('info', `Print files go to ${cfg.composeOutDir} when "Make print files automatically" is on in Settings`);
-  if (composer && !cfg.mrdfOutDir) log('warn', 'MRDF_OUT_DIR is not set: customers that use MRDF get the page codes but no MRDF file');
-  else if (composer) log('info', `MRDF files go to ${cfg.mrdfOutDir}`);
-  if (!composer) log('info', 'COMPOSE_OUT_DIR is not set: print files are not made by the watcher');
+  if (composer) log('info', `Print files go to ${composeOutDir} when "Make print files automatically" is on in Settings`);
+  if (composer && !mrdfOutDir) log('warn', "The Bluecrest 'Input' folder is not set (Settings): customers that use MRDF get the page codes but no MRDF file");
+  else if (composer) log('info', `MRDF files go to ${mrdfOutDir}`);
+  if (!composer) log('info', "The 'Out' folder is not set (Settings, IntelliDoc folders): print files are not made by the watcher");
   const rollJobNumbers = (): void => {
     applyDuePendingJobNumbers(pool).then((n) => { if (n > 0) log('info', `${n} pending job number${n === 1 ? '' : 's'} took effect`); })
       .catch((e) => log('error', `Pending job numbers: ${(e as Error).message}`));
@@ -106,11 +118,11 @@ if (!cfg.dryRun && !cfg.once) {
   // The postal dockets (mailing summaries and international dockets) are made once on each working day when Settings says so: see dockets/auto.ts
   const dockets = new DocketScheduler(sqlSchedulerDeps(pool, mailer, log));
   // What the Bluecrest inserter reports back (Lock, Output and Select files): see mrdf/folders.ts
-  const mrdf = new MrdfPoller(pool, log, cfg.composeOutDir
-    ? async (batchCode) => ((await loadComposeSettings(pool)).autoCompose ? makeSpoilsRun({ pool, batchCode, pdfDir: cfg.dirs.processed, outDir: cfg.composeOutDir!, grey: new GhostscriptGrey(), by: null }) : { problem: 'print files are not made automatically (Settings); run npm run spoils' })
+  const mrdf = new MrdfPoller(pool, log, composeOutDir
+    ? async (batchCode) => ((await loadComposeSettings(pool)).autoCompose ? makeSpoilsRun({ pool, batchCode, pdfDir: dirs.processed, outDir: composeOutDir!, grey: new GhostscriptGrey(gsExe), by: null }) : { problem: 'print files are not made automatically (Settings); run npm run spoils' })
     : undefined);
   // Mailpieces of docketed batches are stored in DocuWare when Settings says so (print files are read from the same folder they were made in): see archive/queue.ts
-  const archive = cfg.composeOutDir ? new ArchiveQueue(sqlQueueDeps(pool, cfg.composeOutDir, log)) : null;
+  const archive = composeOutDir ? new ArchiveQueue(sqlQueueDeps(pool, composeOutDir, log)) : null;
   const tick = (): void => { rollJobNumbers(); void composer?.run(); void dockets.run(); void archive?.run(); void mrdf.run(); refreshSettings().then(() => (live.xmlFirst ? dog.check() : 0)).catch((e) => log('error', `PDF check failed: ${(e as Error).message}`)); };
   const timer = setInterval(tick, 60_000);
   // Finished Activity rows older than the Settings value are cleared every hour (and at start-up, above)
@@ -137,7 +149,7 @@ if (!cfg.dryRun && !cfg.once) {
   tick();
   log('info', `XML-first import ${live.xmlFirst ? 'on' : 'OFF'}: alert after ${live.pdfWaitMinutes} min without a PDF, then every ${live.pdfReminderMinutes} min (settings are re-read every minute)`);
 }
-log('info', `Watching ${cfg.dirs.inbox}`);
+log('info', `Watching ${dirs.inbox}`);
 
 
 if (cfg.once) {

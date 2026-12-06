@@ -23,15 +23,15 @@ Archiving is done in DocuWare, not by IntelliDoc, so IntelliDoc only has to hand
 
 **Settings** (Settings page, *DocuWare archive*; migrations 0019 and 0020): *Archive in DocuWare* (off to start with), the organisation address (`https://yourcompany.docuware.cloud`), the file cabinet ID, the database name of the index field for each piece of information above (filled in as the cabinet has them: `RECIPIENT_NAME`, `ADDRESS_1`, ...), and the two fixed texts. A field whose name is empty is not sent, and neither is an empty value.
 
-**The sign-in is not a setting.** The service user's name and password are read from the watcher's environment (`DOCUWARE_USERNAME`, `DOCUWARE_PASSWORD`), because the watcher cannot read the encrypted settings. Give the service user the right to store documents in the cabinet and nothing more.
+**The sign-in** is in Settings too: *Service user name* and *Service user password* (the password is stored encrypted, like the other passwords). The watcher decrypts it with `INTELLIDOC_SECRET_KEY`, so the watcher's `.env` needs the same key as the API's. The old `DOCUWARE_USERNAME` and `DOCUWARE_PASSWORD` in `.env` are used only if Settings has nothing. Give the service user the right to store documents in the cabinet and nothing more.
 
 **How values are typed**: the cabinet's own field types decide. Page Count goes in a numeric field as a number and in a text field as text; the mailing date goes in a date field as a date and in a text field as `YYYY-MM-DD`; everything else is text. Nothing is shortened: a value longer than its field is refused by DocuWare and shows as an error.
 
-**Checking it**: `npm run archive:docuware-test` (or `:env` to read `.env`; needs `INTELLIDOC_DB`, `DOCUWARE_USERNAME`, `DOCUWARE_PASSWORD`) signs in, lists the cabinet's index fields and marks any field name set in Settings that the cabinet does not have. Add `-- <batchCode> <printDir> --limit 3` to see what would be sent for the first mailpieces of a batch (nothing is sent), and add `--upload` to really store them. A test document stored this way has to be deleted in DocuWare by hand.
+**Checking it**: `npm run archive:docuware-test` (or `:env` to read `.env`; needs `INTELLIDOC_DB` and, for the saved password, `INTELLIDOC_SECRET_KEY`) signs in, lists the cabinet's index fields and marks any field name set in Settings that the cabinet does not have. Add `-- <batchCode> <printDir> --limit 3` to see what would be sent for the first mailpieces of a batch (nothing is sent), and add `--upload` to really store them. A test document stored this way has to be deleted in DocuWare by hand.
 
 ## The upload queue (`ingest/src/archive/queue.ts`)
 
-The watcher runs the queue every minute (when `COMPOSE_OUT_DIR` is set, because that is where the print files are read from). It does nothing unless **Archive in DocuWare** is on in Settings.
+The watcher runs the queue every minute (when the Out folder is set in Settings, because that is where the print files are read from). It does nothing unless **Archive in DocuWare** is on in Settings.
 
 * **What waits**: a batch that is *Docketed*, was created in the last 7 days (the print files are not kept longer), belongs to a customer that archives mailpieces, and has mailpieces not yet archived. Cancelled mailpieces are never archived; spoilt ones are, and reprints are not.
 * **What is written down** (`intellidoc.mailpiece_archive`, migration 0021): one row per mailpiece, made *before* the first attempt, with the attempt count, the time of the last attempt, the last error, and, when DocuWare has accepted the file, `archived_at` and the DocuWare document ID. A mailpiece with `archived_at` set is never sent again.

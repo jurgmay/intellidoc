@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import type { PageRenderer } from './types.js';
+import type { RuntimeProvider } from '../settings/runtime.js';
 
 const run = promisify(execFile);
 
@@ -40,5 +41,16 @@ export class GhostscriptPageRenderer implements PageRenderer {
       return new Uint8Array(await readFile(out));
     } catch (e) { if ((e as Error).message.startsWith('Ghostscript was not found')) throw e; return null; }
     finally { await rm(dir, { recursive: true, force: true }); }
+  }
+}
+
+/** The page renderer for the folders and Ghostscript program in Settings (read again every few seconds); AUDIT_PDF_DIR in the API's .env still overrides the folder. */
+export class SettingsPageRenderer implements PageRenderer {
+  constructor(private readonly runtime: RuntimeProvider, private readonly override: string | undefined = process.env['AUDIT_PDF_DIR']) {}
+  async firstPage(pdfFileName: string, pageNumber: number): Promise<Uint8Array | null> {
+    const v = await this.runtime();
+    const dir = this.override || v.folders?.processed;
+    if (!dir) return null;
+    return new GhostscriptPageRenderer(dir, v.gs || undefined).firstPage(pdfFileName, pageNumber);
   }
 }

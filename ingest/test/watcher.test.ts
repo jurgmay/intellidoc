@@ -183,7 +183,7 @@ describe('config', () => {
   it('reads settings and defaults', () => {
     const c = loadConfig({ ...env, STABLE_SECONDS: '3' }, ['--dry-run']);
     expect(c.stableMs).toBe(3000); expect(c.pollMs).toBe(5000); expect(c.dryRun).toBe(true); expect(c.pdfEngine).toBe('auto');
-    expect(c.dirs.inbox.replace(/\\/g, '/')).toMatch(/\/inbox$/);
+    expect(c).not.toHaveProperty('dirs');   // the folders are in Settings
   });
   it('rejects missing or bad settings', () => {
     expect(() => loadConfig({ WATCH_DIR: '/x' }, [])).toThrow(ConfigError);

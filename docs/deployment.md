@@ -13,7 +13,7 @@ Both start when the server boots and read their settings from the `.env` file in
 
 Do this on the server, in an Administrator terminal.
 
-1. Install **Node 22** (20.6 or newer is needed) and **Ghostscript** (set `GS_PATH` in both `.env` files if `gswin64c` is not on the PATH). Install git and clone the repository.
+1. Install **Node 22** (20.6 or newer is needed) and **Ghostscript** (if `gswin64c` is not on the PATH, give its full path in Settings, *Ghostscript program*). Install git and clone the repository.
 2. In each of `api`, `ingest`, `web` and `deploy`: `npm install`.
 3. Build the web app: in `web`, `npm run build` (creates `web/dist`, which the API serves).
 4. Create the database (`db/ops/create_database.sql`, then follow `docs/go-live-checklist.md`; in `ingest`, with `INTELLIDOC_DB` set to an account that may create the schema: `npm run db:migrate`, then the reference import; see `db/README.md`) and copy `api/.env.example` to `api/.env` and the matching file to `ingest/.env`, then fill them in: `INTELLIDOC_DB`, `INTELLIDOC_SECRET_KEY`, `WATCH_DIR`, `COMPOSE_OUT_DIR`, `MRDF_OUT_DIR` and the Entra sign-in values (`docs/auth.md`). The mail server is set on the Settings screen, not in a `.env` file; both `.env` files need the same `INTELLIDOC_SECRET_KEY` so each can read the saved SMTP password.
@@ -24,7 +24,7 @@ Do this on the server, in an Administrator terminal.
 Put IIS or nginx in front for https (see `docs/auth.md`), forwarding to `127.0.0.1:3001`.
 
 ### Which account the services run as
-New services run as **Local System**, which cannot see mapped drives or most network shares. If `WATCH_DIR`, `COMPOSE_OUT_DIR` or `MRDF_OUT_DIR` are on another machine, open **Services > IntelliDoc ... > Log On** and choose an account that can read and write those shares (use UNC paths, `\\server\share`, not drive letters), then restart the service. The same account needs to read the program folders and write `deploy\services`.
+New services run as **Local System**, which cannot see mapped drives or most network shares. If the In, Out, Hold, Processed files or Bluecrest Input folders (Settings) are on another machine, open **Services > IntelliDoc ... > Log On** and choose an account that can read and write those shares (use UNC paths, `\\server\share`, not drive letters), then restart the service. The same account needs to read the program folders and write `deploy\services`.
 
 ## Day to day
 

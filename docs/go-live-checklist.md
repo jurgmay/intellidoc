@@ -8,7 +8,7 @@ Why the order matters: `db:init`, `db:reset` and `db:rebuild` accept only a data
 Do steps 1 to 5 once against a second database whose name contains `tmp` (e.g. `intellidoc-rehearsal-tmp`), so it can be rebuilt with `npm run db:rebuild:real <folder>` as often as you like. In it, with the watcher pointed at a test folder, drop in sample XML and PDF files for a few customers and check: the job is imported, batches and run sheets are made, the print files and mail barcodes look right, the docket is made, and DocuWare archiving works for a customer that has it on. Compare the output with what FileMaker made for the same file. Then build the live database from the start with the real name. Nothing from the rehearsal is carried across.
 
 ## Before you start
-- [ ] A Windows server with the folders for `WATCH_DIR`, `COMPOSE_OUT_DIR` and `MRDF_OUT_DIR` (UNC paths if they are on another machine), Node 22 and Ghostscript installed (`docs/deployment.md`, step 1).
+- [ ] A Windows server with the In, Processed, Hold and Out folders, and the Bluecrest Input folder, (UNC paths if they are on another machine), Node 22 and Ghostscript installed (`docs/deployment.md`, step 1).
 - [ ] The SQL Server instance is chosen (2016 Standard works; migrations and the history purge are written for it) and mixed-mode authentication is on (the application login uses SQL authentication).
 - [ ] The latest `main` is cloned and `npm install` has been run in `api`, `ingest`, `web` and `deploy`; `npm run build` in `web`.
 - [ ] A fresh export of the four FileMaker files (`customers.mer`, `brands.mer`, `stock_items.mer`, `envelopes.mer`) is in one folder, e.g. `C:\intellidoc-import`. Export again at cutover if customers have changed since.
@@ -37,9 +37,9 @@ Do steps 1 to 5 once against a second database whose name contains `tmp` (e.g. `
 - [ ] `npm run db:backup-status` runs (it says "not live" for now).
 
 ## 5. Settings
-- [ ] Start the API once with the owner login (or use step 7's login) and sign in as an administrator, then enter **Settings** by hand, using `db/local_settings.sql` as the list: folders, mail, DocuWare, docket recipients and times, run sheet options.
+- [ ] Start the API once with the owner login (or use step 7's login) and sign in as an administrator, then enter **Settings** by hand, using `db/local_settings.sql` as the list: the **IntelliDoc folders** (In, Out, Hold, Processed files; full paths, UNC if on another machine, and each must already exist or be creatable by the service account), the Bluecrest Input folder (MRDF files), *Ghostscript program* if it is not on the PATH, *Check postcodes against the PDF*, mail, DocuWare (including the service user), docket recipients and times, run sheet options. The watcher and the API read the folders when they start, so restart them after changing a folder.
 - [ ] Check **Data retention**: history of changes 7 years, recipient addresses 18 months, names and postcodes 36 months (or your decision). The watcher starts purging a few minutes after it starts, so set these before step 9.
-- [ ] Saved passwords (network, DocuWare) need `INTELLIDOC_SECRET_KEY` set first (step 8).
+- [ ] Saved passwords (network, mail, DocuWare) need `INTELLIDOC_SECRET_KEY` set first (step 8).
 
 ## 6. Protect it
 - [ ] `npm run db:mark-live`, then `npm run db:mark-live -- --status` says it is marked live. From here the rebuild tools and the DB tests refuse it. There is no command to remove the mark.
@@ -52,7 +52,7 @@ Do steps 1 to 5 once against a second database whose name contains `tmp` (e.g. `
 
 ## 8. Configure and install the services
 - [ ] The **same** `INTELLIDOC_SECRET_KEY` goes in both `.env` files (the watcher needs it to read the saved SMTP password). The mail server is not in the `.env`: it is on the Settings screen (Email settings), with the *Send e-mail* master switch; use its test button once saved.
-- [ ] `api/.env` and `ingest/.env`: `INTELLIDOC_DB`, `INTELLIDOC_SECRET_KEY` (16+ characters; keep a copy apart from the database backups), `WATCH_DIR`, `COMPOSE_OUT_DIR`, `MRDF_OUT_DIR`, `GS_PATH`, and the Entra values (`docs/auth.md`: `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`, `AUTH_PUBLIC_URL`, `SESSION_SECRET`). Leave `AUTH_MODE` out: it is for development only.
+- [ ] `api/.env` and `ingest/.env`: `INTELLIDOC_DB`, `INTELLIDOC_SECRET_KEY` (16+ characters; keep a copy apart from the database backups; the same in both files) and, in `api/.env`, the Entra values (`docs/auth.md`: `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`, `AUTH_PUBLIC_URL`, `SESSION_SECRET`). Leave `AUTH_MODE` out: it is for development only.
 - [ ] Entra: the app registration has the app roles `User` and `Admin`, and the right people are assigned (`docs/auth.md`).
 - [ ] https in front of the API (IIS or nginx) forwarding to `127.0.0.1:3001`.
 - [ ] In `deploy`: `node service.mjs print`, then `npm run install-services` (`docs/deployment.md`). If the folders are on another machine, set the service log-on account.
@@ -70,7 +70,7 @@ Do steps 1 to 5 once against a second database whose name contains `tmp` (e.g. `
 ## Cutover
 - [ ] Agree a time after which no new files go to FileMaker. Finish or abandon anything in progress there.
 - [ ] Re-export and re-run steps 3 and 4 if customers, stock or prices changed since the first load (the import is safe to repeat).
-- [ ] Point the customer systems' XML and PDF drop at the `WATCH_DIR` folder, process the first live file with someone watching **Activity**, and check the output before releasing it.
+- [ ] Point the customer systems' XML and PDF drop at the In folder (Settings, IntelliDoc folders), process the first live file with someone watching **Activity**, and check the output before releasing it.
 - [ ] Keep FileMaker read-only for lookups for as long as you need the old history.
 
 ## After cutover

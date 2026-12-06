@@ -30,7 +30,7 @@ export interface ActivityStore {
 /** Reads the watcher's inbox folder. */
 export interface InboxReader {
   /** Why the inbox cannot be read from this server, or null. */
-  unavailable(): string | null;
+  unavailable(): Promise<string | null>;
   list(): Promise<InboxItem[]>;
   /**
    * Puts the files of a failed import or PDF check back in the inbox so the watcher takes them again. `name` is the file the row is about

@@ -10,7 +10,7 @@ export class MemoryActivityStore implements ActivityStore {
 }
 export class MemoryInboxReader implements InboxReader {
   reason: string | null = null; items: InboxItem[] = [];
-  unavailable(): string | null { return this.reason; }
+  async unavailable(): Promise<string | null> { return this.reason; }
   async list(): Promise<InboxItem[]> { return this.items; }
   restored: { name: string; withPartner: boolean }[] = []; failedHas: string[] = [];
   async restoreFailed(name: string, withPartner: boolean): Promise<string[]> {

@@ -1,5 +1,4 @@
 import { legacySmtpEnvWarning } from '../../ingest/src/mail.js';
-import { join } from 'node:path';
 import { authFromEnv } from './auth/config.js';
 import { MssqlUserDirectory } from './auth/userStore.js';
 import { fileURLToPath } from 'node:url';
@@ -17,7 +16,8 @@ import { MssqlDocketStore } from './dockets/mssqlStore.js';
 import { IngestDocketMaker } from './dockets/ingestMaker.js';
 import { MssqlAuditStore } from './audit/mssqlStore.js';
 import { FolderDocketFiles } from './audit/docketFiles.js';
-import { GhostscriptPageRenderer } from './audit/pageRenderer.js';
+import { SettingsPageRenderer } from './audit/pageRenderer.js';
+import { runtimeProvider } from './settings/runtime.js';
 import { IngestJobComposer } from './jobs/ingestComposer.js';
 import { MssqlActivityStore } from './activity/mssqlStore.js';
 import { FsInboxReader } from './activity/inbox.js';
@@ -35,10 +35,11 @@ const rollJobNumbers = (): void => { customers.applyDuePending().then((n) => { i
 rollJobNumbers();
 setInterval(rollJobNumbers, 10 * 60_000).unref();
 const settings = new MssqlSettingsStore(pool, secretBoxFromEnv());
+const runtime = runtimeProvider(cs);   // folders and Ghostscript from the Settings screen
 const auth = (() => { try { return { ...authFromEnv(process.env), users: new MssqlUserDirectory(pool) }; } catch (e) { console.error((e as Error).message); process.exit(2); } })();
 const app = await buildApp({ auth, settings, hpod: new HpodSessions(settings), customers, costing: new MssqlCostingStore(pool), postal: new MssqlPostalStore(pool), reference: new MssqlReferenceStore(pool), reprice: new MssqlRepriceStore(pool, new Repricer(cs)), recipients: new MssqlRecipientStore(pool), batches: new MssqlBatchStore(pool), dockets: new MssqlDocketStore(pool), docketMaker: new IngestDocketMaker(cs), audit: new MssqlAuditStore(pool), docketFileReader: new FolderDocketFiles(settings),
-    // the customer's PDFs the watcher has processed (kept for a limited time); AUDIT_PDF_DIR overrides it
-    pageRenderer: (process.env['AUDIT_PDF_DIR'] || process.env['WATCH_DIR']) ? new GhostscriptPageRenderer(process.env['AUDIT_PDF_DIR'] || join(process.env['WATCH_DIR']!, 'processed')) : undefined, reports: new MssqlReportStore(pool), jobs: { store: new MssqlJobStore(pool), composer: new IngestJobComposer(cs) }, activity: { store: new MssqlActivityStore(pool), inbox: new FsInboxReader() }, webDir: fileURLToPath(new URL('../../web/dist', import.meta.url)) });
+    // the customer's PDFs the watcher has processed (kept for a limited time): the Processed folder in Settings
+    pageRenderer: new SettingsPageRenderer(runtime), reports: new MssqlReportStore(pool), jobs: { store: new MssqlJobStore(pool), composer: new IngestJobComposer(cs, process.env, undefined, runtime) }, activity: { store: new MssqlActivityStore(pool), inbox: new FsInboxReader(process.env, runtime) }, webDir: fileURLToPath(new URL('../../web/dist', import.meta.url)) });
 const port = Number(process.env['API_PORT'] ?? 3001);
 const host = process.env['API_HOST'] ?? '127.0.0.1';
 await app.listen({ port, host });

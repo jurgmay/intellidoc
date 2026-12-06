@@ -52,11 +52,14 @@ While fixing a failing test, `npm run test:db:fast` stops at the first failure, 
 
 Watches a folder for `<name>.xml` + `<name>.pdf` pairs and runs the ingest into SQL Server.
 
-    <WATCH_DIR>/inbox        drop pairs here (same file name, .xml and .pdf)
-    <WATCH_DIR>/processing   claimed while being ingested (put back to inbox on restart)
-    <WATCH_DIR>/processed    ingested; <name>.result.json describes mailpieces and batches
-    <WATCH_DIR>/duplicates   every pack was already stored (nothing saved)
-    <WATCH_DIR>/failed       rejected; <name>.error.txt says why. Nothing was saved. Fix and drop the pair in the inbox again.
+    In folder                 drop pairs here (same file name, .xml and .pdf)
+    Processed\processing      claimed while being ingested (put back to the In folder on restart)
+    Processed files folder    ingested; <name>.result.json describes mailpieces and batches
+    Processed\duplicates      every pack was already stored (nothing saved)
+    Hold folder               rejected; <name>.error.txt says why. Nothing was saved. Fix and drop the pair in the In folder again.
+
+The In, Processed files, Hold and Out folders are set on the Settings screen (IntelliDoc folders); the watcher reads them when it starts, so restart it after changing them.
+`processing` and `duplicates` are made inside the Processed files folder. (Installations that still have `WATCH_DIR` in `.env` keep working: the old layout `<WATCH_DIR>\inbox`, `processed`, `failed` is used for any folder Settings leaves empty, and the watcher warns.)
 
 Nothing is ever deleted. A pair is picked up only when both files have stopped changing for `STABLE_SECONDS`
 (copy finished) and can be renamed (not held open by another program). Database outages are retried
@@ -78,18 +81,16 @@ Switching "Import an XML without waiting for its PDF" off in Settings restores t
 
 ### Settings (environment variables)
 
+Only what the program needs before it can read the database is in `.env`. Everything else is on the web app's **Settings** screen: the folders (In, Out, Hold, Processed files, and the Bluecrest Input folder for MRDF files), the Ghostscript program, *Check postcodes against the PDF*, the mail server, and the DocuWare service user. The old `WATCH_DIR`, `COMPOSE_OUT_DIR`, `MRDF_OUT_DIR`, `GS_PATH`, `CHECK_POSTCODES`, `DOCUWARE_USERNAME` and `DOCUWARE_PASSWORD` are read only for a setting that is still empty on the screen (the watcher warns), so remove them once the screen has the values.
+
 | Variable | Meaning |
 |---|---|
 | `INTELLIDOC_DB` | SQL Server connection string (required) |
-| `WATCH_DIR` | base folder; the five sub-folders above are created inside it (required) |
 | `POLL_SECONDS` / `STABLE_SECONDS` / `RETRY_SECONDS` | 5 / 10 / 60 |
 | `PDF_ENGINE` | `auto` (qpdf if installed, else built-in pdf-lib), `qpdf`, `pdflib` |
-| `CHECK_POSTCODES` | `1` warns when a pack's postcode is not on its first PDF page (needs qpdf + pdftotext) |
 | `LOG_FILE` | also append the log to this file |
 | `XML_FIRST` / `PDF_WAIT_MINUTES` / `PDF_REMINDER_MINUTES` | only a fallback now: these are set on the web app's **Settings** screen (stored in `intellidoc.settings`) and re-read every minute. The `.env` values are used only until the first successful read |
-| `MRDF_OUT_DIR` | optional. The Bluecrest inserter's input folder: the MRDF file (`<batchCode>.txt`) of each batch of a customer that uses MRDF is written here when print files are made (see `docs/pdf-composition.md`). Without it the MRDF page codes are printed but no file is written |
-| `COMPOSE_OUT_DIR` / `GS_PATH` | optional. The folder print PDFs are written to when "Make print files automatically" is on in Settings (see `docs/pdf-composition.md`), and the Ghostscript executable if it is not `gs` (`gswin64c` on Windows). Without `COMPOSE_OUT_DIR` the watcher never makes print files |
-| `INTELLIDOC_SECRET_KEY` | the passphrase the Settings passwords were encrypted with (the same as in the API's `.env`). The watcher needs it to read the saved SMTP password. The mail server, from address, password and the *Send e-mail* switch are on the Settings screen (Email settings), not here; the old `SMTP_*` and `ALERT_TO` lines are no longer read (the watcher warns if `SMTP_HOST` is still there) |
+| `INTELLIDOC_SECRET_KEY` | the passphrase the Settings passwords were encrypted with (the same as in the API's `.env`). The watcher needs it to read the saved SMTP and DocuWare passwords. The mail server, from address, password and the *Send e-mail* switch are on the Settings screen (Email settings), not here; the old `SMTP_*` and `ALERT_TO` lines are no longer read (the watcher warns if `SMTP_HOST` is still there) |
 
 Flags: `--dry-run` (read and validate against the database, save nothing, leave files in the inbox) and
 `--once` (handle what is in the inbox, then exit).
@@ -97,10 +98,9 @@ Flags: `--dry-run` (read and validate against the database, save nothing, leave 
 ### Trying it on a scratch database (Windows PowerShell, in the `ingest` folder)
 
     $env:INTELLIDOC_DB = "Server=HOST,1433;Database=intellidoc_dev;User Id=USER;Password=PASSWORD;Encrypt=true;TrustServerCertificate=true"
-    $env:WATCH_DIR = "C:\IntelliDoc\watch"
     npm run db:init            # intellidoc schema + TEST reference data; the DB name must contain test, scratch, tmp or dev
     npm run watch -- --dry-run # first look: validates and logs what it WOULD do
-    npm run watch              # real run; copy an xml+pdf pair into C:\IntelliDoc\watch\inbox
+    npm run watch              # real run; first set the folders on the Settings screen (IntelliDoc folders), then copy an xml+pdf pair into the In folder
 
 Alternatively copy `.env.example` to `.env`, edit it, and use `npm run db:init:env` / `npm run watch:env` (Node 20.6+).
 

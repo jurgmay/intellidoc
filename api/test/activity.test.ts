@@ -79,7 +79,7 @@ describe('FsInboxReader', () => {
   it('is empty for an empty or missing inbox, and unavailable without WATCH_DIR', async () => {
     expect(await new FsInboxReader({ WATCH_DIR: join(tmpdir(), 'intellidoc-does-not-exist') }).list()).toEqual([]);
     const none = new FsInboxReader({});
-    expect(none.unavailable()).toMatch(/WATCH_DIR/); expect(await none.list()).toEqual([]);
+    expect(await none.unavailable()).toMatch(/WATCH_DIR/); expect(await none.list()).toEqual([]);
   });
 });
 
