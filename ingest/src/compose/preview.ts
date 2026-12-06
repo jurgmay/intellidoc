@@ -22,7 +22,7 @@ export type PreviewPage = 'window' | 'mrdf';
 /** Sample numbers, so the marks are drawn the way they print: batch 1042, mailpiece 123. */
 const SAMPLE = { batchCode: 1042, sequence: 123 };
 
-const GRID = grayscale(0.88), GRID_STRONG = grayscale(0.7), GUIDE_TEXT = grayscale(0.45);
+const GRID_FINE = grayscale(0.94), GRID = grayscale(0.88), GRID_STRONG = grayscale(0.7), GUIDE_TEXT = grayscale(0.45);
 const WINDOW_FILL = rgb(0.86, 0.93, 1), WINDOW_LINE = rgb(0.2, 0.45, 0.8), BOX_LINE = rgb(0.93, 0.55, 0.1);
 
 interface Frame { left: number; bottom: number; height: number }
@@ -33,6 +33,13 @@ function rect(f: Frame, b: { leftMm: number; topMm: number; widthMm: number; hei
 
 function drawGrid(page: PDFPage, f: Frame, font: PDFFont, size: PageSize): void {
   const w = size.widthMm, h = size.heightMm;
+  // Faint 1 mm lines first, so the 10 mm lines are drawn over them.
+  for (let mm = 1; mm <= w; mm++) {
+    if (mm % 10 !== 0) page.drawLine({ start: { x: f.left + mm * MM, y: f.bottom }, end: { x: f.left + mm * MM, y: f.bottom + f.height }, thickness: 0.1, color: GRID_FINE });
+  }
+  for (let mm = 1; mm <= h; mm++) {
+    if (mm % 10 !== 0) page.drawLine({ start: { x: f.left, y: f.bottom + f.height - mm * MM }, end: { x: f.left + w * MM, y: f.bottom + f.height - mm * MM }, thickness: 0.1, color: GRID_FINE });
+  }
   for (let mm = 0; mm <= w; mm += 10) {
     page.drawLine({ start: { x: f.left + mm * MM, y: f.bottom }, end: { x: f.left + mm * MM, y: f.bottom + f.height }, thickness: mm % 50 === 0 ? 0.4 : 0.2, color: mm % 50 === 0 ? GRID_STRONG : GRID });
     if (mm % 50 === 0 && mm > 0) page.drawText(String(mm), { x: f.left + mm * MM + 1.5, y: f.bottom + f.height - 7, size: 6, font, color: GUIDE_TEXT });
@@ -95,7 +102,7 @@ export async function buildMarksPreviewPdf(which: PreviewPage, marks: MarkSettin
     drawMrdfMarks(page, ocg, ocrb, m, mrdfPageCodes(SAMPLE.batchCode, SAMPLE.sequence, 1, 2), trim);
     caption = 'Front of a sheet, MRDF page codes';
   }
-  page.drawText(`${caption}. Sample data: batch ${SAMPLE.batchCode}, mailpiece ${SAMPLE.sequence}. Grid every 10 mm from the top left of the page; orange dashes are the boxes the marks are fitted in (on the OCR code the solid edge is where the text starts; the box is never turned).`,
+  page.drawText(`${caption}. Sample data: batch ${SAMPLE.batchCode}, mailpiece ${SAMPLE.sequence}. Grid from the top left of the page: faint lines every 1 mm, stronger every 10 mm; orange dashes are the boxes the marks are fitted in (on the OCR code the solid edge is where the text starts; the box is never turned).`,
     { x: 8, y: 8, size: 5.5, font: guide, color: GUIDE_TEXT });
   return doc.save();
 }
