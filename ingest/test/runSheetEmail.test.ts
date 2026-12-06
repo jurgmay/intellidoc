@@ -64,7 +64,7 @@ describe('sendRunSheetEmail', () => {
   it('does not send, or stamp, when no mail server is set up', async () => {
     const { p, log } = run({ configured: false, send: async () => { throw new Error('no'); } } as Mailer);
     const r = await p;
-    expect(r.sent).toBe(false); expect(r.error).toMatch(/SMTP_HOST/); expect(log.stamped).toBe(0);
+    expect(r.sent).toBe(false); expect(r.error).toMatch(/No mail server is set up/); expect(log.stamped).toBe(0);
   });
   it('reports a refusal by the mail server without stamping', async () => {
     const { p, log } = run({ configured: true, send: async () => { throw new Error('550 rejected'); } } as Mailer);
@@ -74,5 +74,15 @@ describe('sendRunSheetEmail', () => {
   it('reports missing recipients', async () => {
     const { p } = run({ configured: true, send: async () => undefined } as Mailer, job(), { ...settings, runSheetRecipients: [] });
     expect((await p).error).toMatch(/recipients/);
+  });
+});
+
+describe('sendRunSheetEmail with a mailer that says why it cannot send', () => {
+  it('stops with that reason and stamps nothing', async () => {
+    const reason = 'E-mail is switched off in Settings (Email settings, Send e-mail), so nothing is sent.';
+    const sent: string[] = [];
+    const mailer = { send: async (_to: string[], subject: string): Promise<void> => { sent.push(subject); }, unavailable: async (): Promise<string | null> => reason };
+    const r = await sendRunSheetEmail({ mailer, summary: async () => { throw new Error('not read'); }, settings: async () => { throw new Error('not read'); } } as never);
+    expect(r.sent).toBe(false); expect(r.error).toBe(reason); expect(sent).toEqual([]);
   });
 });

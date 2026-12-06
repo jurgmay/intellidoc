@@ -11,7 +11,8 @@ import { DbActivity, noActivity, type ActivityLog } from './activity.js';
 import { tracked } from './watcher/tracked.js';
 import { GhostscriptGrey } from './compose/grey.js';
 import { loadAlertSettings, type AlertSettings } from './mssql/alertSettings.js';
-import { LogMailer, SmtpMailer, type Mailer } from './mail.js';
+import { legacySmtpEnvWarning, SettingsMailer, type Mailer } from './mail.js';
+import { secretBoxFromEnv } from './secret.js';
 import { MssqlRepository } from './mssql/repository.js';
 import { loadReferenceData } from './mssql/reference.js';
 import { purgeRecipientData } from './mssql/recipientPurge.js';
@@ -59,16 +60,19 @@ const dbName = (await pool.request().query('SELECT DB_NAME() AS n')).recordset[0
 log('info', `Connected to database "${dbName}"${cfg.dryRun ? ' (DRY RUN: nothing will be saved, files stay in the inbox)' : ''}`);
 
 const real = new MssqlRepository(pool, (jobId, e) => log('error', `Could not price job ${jobId}; its mailpieces stay unpriced: ${(e as Error).message}`));
-// XML-first and alert settings live in the database (Settings screen) and are re-read every minute; the environment values are only the fallback.
-let live: AlertSettings = { xmlFirst: cfg.xmlFirst, pdfWaitMinutes: cfg.pdfWaitMinutes, pdfReminderMinutes: cfg.pdfReminderMinutes, alertTo: cfg.alertTo, activityKeepDays: 7 };
+// XML-first and alert settings live in the database (Settings screen) and are re-read every minute; the environment values are only the start-up fallback (alert recipients have none).
+let live: AlertSettings = { xmlFirst: cfg.xmlFirst, pdfWaitMinutes: cfg.pdfWaitMinutes, pdfReminderMinutes: cfg.pdfReminderMinutes, alertTo: [], activityKeepDays: 7 };
 async function refreshSettings(): Promise<void> {
   try { live = await loadAlertSettings(pool); } catch (e) { log('warn', `Could not read the alert settings from the database (${(e as Error).message}); using the last known values`); }
 }
 await refreshSettings();
 const repo: Repository = cfg.dryRun ? { packExists: (g) => real.packExists(g), saveJob: async () => { /* dry run */ } } : real;
-const mailer: Mailer = cfg.smtp ? new SmtpMailer(cfg.smtp) : new LogMailer(log);
-if (!cfg.smtp) log('warn', 'SMTP_HOST is not set: "PDF missing" alerts will only be written to the log');
-if (cfg.smtp && live.alertTo.length === 0) log('warn', 'No alert recipients are set (Settings screen): there is nobody to send "PDF missing" alerts to');
+const mailer: Mailer = new SettingsMailer(async () => pool, secretBoxFromEnv(process.env));
+const legacy = legacySmtpEnvWarning(process.env);
+if (legacy) log('warn', legacy);
+const mailProblem = await mailer.unavailable!();
+if (mailProblem) log('warn', `E-mail will not be sent: ${mailProblem} ("PDF missing" alerts will only be written to the log.)`);
+else if (live.alertTo.length === 0) log('warn', 'No alert recipients are set (Settings screen): there is nobody to send "PDF missing" alerts to');
 const process1 = makeProcessor({ loadReference: () => loadReferenceData(pool), repo, pdf, checkPostcodes: cfg.checkPostcodes });
 const attach = makeAttachProcessor({ repo: real, pdf, notify: async (_to, subject, text) => { try { await mailer.send(live.alertTo, subject, text); } catch (e) { log('error', `Could not send "${subject}": ${(e as Error).message}`); } } });
 const dbActivity = new DbActivity(pool, (m) => log('warn', m));

@@ -67,7 +67,8 @@ export interface RunSheetEmailDeps {
 /** Sends the e-mail. Never throws for a problem the user can fix: it comes back as { sent: false, error }. */
 export async function sendRunSheetEmail(d: RunSheetEmailDeps): Promise<RunSheetEmailResult> {
   const fail = (error: string, extra: Partial<RunSheetEmailResult> = {}): RunSheetEmailResult => ({ sent: false, to: [], cc: [], testMode: false, attachment: null, error, ...extra });
-  if (d.mailer.configured === false) return fail('No mail server is set up on this server (SMTP_HOST in its .env file), so nothing can be e-mailed.');
+  const unavailable = d.mailer.unavailable ? await d.mailer.unavailable() : d.mailer.configured === false ? 'No mail server is set up (Settings, Email settings), so nothing can be e-mailed.' : null;
+  if (unavailable) return fail(unavailable);
   const [summary, settings] = await Promise.all([d.summary(), d.settings()]);
   if (summary.batches.length === 0) return fail('The job has no batches, so there are no run sheets to send.');
   const { to, cc, problem } = pickRecipients(summary, settings);

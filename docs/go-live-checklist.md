@@ -51,7 +51,8 @@ Do steps 1 to 5 once against a second database whose name contains `tmp` (e.g. `
 - [ ] Put that login in `INTELLIDOC_DB` in both `api/.env` and `ingest/.env`. Keep the owner account for `db:migrate` only.
 
 ## 8. Configure and install the services
-- [ ] `api/.env` and `ingest/.env`: `INTELLIDOC_DB`, `INTELLIDOC_SECRET_KEY` (16+ characters; keep a copy apart from the database backups), `WATCH_DIR`, `COMPOSE_OUT_DIR`, `MRDF_OUT_DIR`, `GS_PATH`, the mail server, and the Entra values (`docs/auth.md`: `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`, `AUTH_PUBLIC_URL`, `SESSION_SECRET`). Leave `AUTH_MODE` out: it is for development only.
+- [ ] The **same** `INTELLIDOC_SECRET_KEY` goes in both `.env` files (the watcher needs it to read the saved SMTP password). The mail server is not in the `.env`: it is on the Settings screen (Email settings), with the *Send e-mail* master switch; use its test button once saved.
+- [ ] `api/.env` and `ingest/.env`: `INTELLIDOC_DB`, `INTELLIDOC_SECRET_KEY` (16+ characters; keep a copy apart from the database backups), `WATCH_DIR`, `COMPOSE_OUT_DIR`, `MRDF_OUT_DIR`, `GS_PATH`, and the Entra values (`docs/auth.md`: `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`, `AUTH_PUBLIC_URL`, `SESSION_SECRET`). Leave `AUTH_MODE` out: it is for development only.
 - [ ] Entra: the app registration has the app roles `User` and `Admin`, and the right people are assigned (`docs/auth.md`).
 - [ ] https in front of the API (IIS or nginx) forwarding to `127.0.0.1:3001`.
 - [ ] In `deploy`: `node service.mjs print`, then `npm run install-services` (`docs/deployment.md`). If the folders are on another machine, set the service log-on account.

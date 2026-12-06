@@ -3,20 +3,21 @@ import type sql from 'mssql';
 import { connectPool } from '../../../ingest/src/mssql/connect.js';
 import { composeJob } from '../../../ingest/src/compose/job.js';
 import { GhostscriptGrey } from '../../../ingest/src/compose/grey.js';
-import { LogMailer, smtpFromEnv, SmtpMailer, type Mailer } from '../../../ingest/src/mail.js';
+import { SettingsMailer, type Mailer } from '../../../ingest/src/mail.js';
+import { secretBoxFromEnv } from '../settings/secret.js';
 import { emailRunSheets, jobRunSheetsPdf, loadJobEmailSummary, buildRunSheetEmail } from '../../../ingest/src/runsheet/email.js';
 import { DbActivity } from '../../../ingest/src/activity.js';
 import type { ComposeOutcome, JobComposer, RunSheetEmailOutcome } from './types.js';
 
 /**
  * Makes print files with the same code as the watcher. It needs the folders the watcher uses (set in the API's .env):
- * The run sheet e-mail uses the watcher's SMTP_* settings. WATCH_DIR (the PDFs are in its "processed" folder), COMPOSE_OUT_DIR, and optionally MRDF_OUT_DIR. GS_PATH names Ghostscript.
+ * The run sheet e-mail uses the mail server in Settings (Email settings). WATCH_DIR (the PDFs are in its "processed" folder), COMPOSE_OUT_DIR, and optionally MRDF_OUT_DIR. GS_PATH names Ghostscript.
  */
 export class IngestJobComposer implements JobComposer {
   private readonly pdfDir: string | null; private readonly outDir: string | null; private readonly mrdfDir: string | undefined;
   private readonly mailer: Mailer;
   constructor(private readonly connectionString: string, env: Record<string, string | undefined> = process.env, mailer?: Mailer) {
-    this.mailer = mailer ?? (() => { try { const c = smtpFromEnv(env); if (c) return new SmtpMailer(c); } catch (e) { console.error(`SMTP settings ignored: ${(e as Error).message}`); } return new LogMailer((_l, m) => console.log(m)); })();
+    this.mailer = mailer ?? new SettingsMailer(() => this.db(), secretBoxFromEnv(env));
     this.pdfDir = env['WATCH_DIR'] ? join(resolve(env['WATCH_DIR']), 'processed') : null;
     this.outDir = env['COMPOSE_OUT_DIR'] ? resolve(env['COMPOSE_OUT_DIR']) : null;
     this.mrdfDir = env['MRDF_OUT_DIR'] ? resolve(env['MRDF_OUT_DIR']) : undefined;

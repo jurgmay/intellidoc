@@ -1,6 +1,7 @@
 import sql from 'mssql';
 import { longTimeout } from '../mssql/devDb.js';
-import { LogMailer, SmtpMailer, smtpFromEnv, type Mailer } from '../mail.js';
+import { SettingsMailer, type Mailer } from '../mail.js';
+import { secretBoxFromEnv } from '../secret.js';
 import { ukNow } from './auto.js';
 import { DATA_KIND_LABEL, makeDataFilesForDay } from './datafile.js';
 import { makeDockets } from './make.js';
@@ -27,8 +28,7 @@ const pool = new sql.ConnectionPool(longTimeout(cs));
 await pool.connect();
 try {
   const settings = await loadDocketSettings(pool);
-  const smtp = smtpFromEnv(process.env);
-  const mailer: Mailer = smtp ? new SmtpMailer(smtp) : new LogMailer((_l, m) => console.log(m));
+  const mailer: Mailer = new SettingsMailer(async () => pool, secretBoxFromEnv(process.env));
   const by = process.env['USERNAME'] ?? process.env['USER'] ?? 'command line';
   const r = await makeDockets(pool, { postingDate: date, folder: value('--folder') ?? settings.folder, recipients: settings.recipients, email, mailer, by });
   if (r.problem) { console.error(r.problem); process.exitCode = 1; }

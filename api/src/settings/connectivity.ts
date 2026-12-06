@@ -1,5 +1,6 @@
 /** The checks behind the test buttons on Settings > Connectivity. They use the values on screen, saved or not. */
-import { SmtpMailer, type SmtpSettings } from '../../../ingest/src/mail.js';
+import { fromHeader, smtpFromParts, SmtpMailer, type SmtpSettings } from '../../../ingest/src/mail.js';
+export { fromHeader };
 import { parseEmails, type SettingValue } from './catalogue.js';
 import type { HpodConfig } from '../../../ingest/src/hpod/client.js';
 import { testHpodSignIn } from '../hpod/service.js';
@@ -13,21 +14,10 @@ export interface Connectivity {
   testHpod(config: HpodConfig, missing: string[]): Promise<TestResult>;
 }
 
-/** `"Name" <address>`, or just the address when there is no name. Quotes and backslashes are dropped from the name. */
-export function fromHeader(name: string, address: string): string {
-  const n = name.replace(/["\\\r\n]/g, '').trim();
-  return n ? `"${n}" <${address}>` : address;
-}
-
-/** The SMTP settings from the e-mail settings, or what is missing. Port 465 uses TLS from the start; any other port starts plain and upgrades (STARTTLS) when the server offers it. */
+/** The SMTP settings from the e-mail settings on screen, or what is missing (the rule is shared with the programs that send: ingest/src/mail.ts). */
 export function smtpFromValues(v: Record<string, SettingValue>, password: string | null): { smtp: SmtpSettings } | { error: string } {
-  const server = String(v['smtpServer'] ?? '').trim(), address = String(v['smtpFromAddress'] ?? '').trim();
-  if (!server) return { error: 'Enter the SMTP server first.' };
-  if (!address) return { error: "Enter the SMTP 'from' address first." };
-  const port = Number(v['smtpPort']), user = String(v['smtpUsername'] ?? '').trim();
-  if (user && password === null) return { error: 'There is an SMTP username but no password. Type the password first.' };
-  return { smtp: { host: server, port, secure: port === 465, user: user || undefined, pass: user ? password ?? undefined : undefined,
-    from: fromHeader(String(v['smtpFromName'] ?? ''), address), replyTo: String(v['smtpReplyTo'] ?? '').trim() || undefined } };
+  return smtpFromParts({ server: String(v['smtpServer'] ?? ''), port: Number(v['smtpPort']), username: String(v['smtpUsername'] ?? ''), fromName: String(v['smtpFromName'] ?? ''),
+    fromAddress: String(v['smtpFromAddress'] ?? ''), replyTo: String(v['smtpReplyTo'] ?? '') }, password);
 }
 
 /** Who the test e-mail goes to: the alert recipients (Settings > General), the addresses the system's own messages go to. */

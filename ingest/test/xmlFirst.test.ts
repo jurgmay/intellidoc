@@ -198,15 +198,14 @@ describe('FolderWatcher with XML-first', () => {
 
 describe('XML-first settings', () => {
   const env = { INTELLIDOC_DB: 'Server=x', WATCH_DIR: '/w' };
-  it('defaults: on, 30 minutes, reminders as often as the wait, no SMTP', () => {
+  it('defaults: on, 30 minutes, reminders as often as the wait', () => {
     const c = loadConfig(env, []);
-    expect(c.xmlFirst).toBe(true); expect(c.pdfWaitMinutes).toBe(30); expect(c.pdfReminderMinutes).toBe(30); expect(c.smtp).toBeUndefined(); expect(c.alertTo).toEqual([]);
+    expect(c.xmlFirst).toBe(true); expect(c.pdfWaitMinutes).toBe(30); expect(c.pdfReminderMinutes).toBe(30); expect(c).not.toHaveProperty('smtp'); expect(c).not.toHaveProperty('alertTo');   // mail and the alert recipients are in Settings
   });
-  it('reads the SMTP and alert settings', () => {
+  it('reads the XML-first and wait settings, and ignores the old SMTP and alert lines', () => {
     const c = loadConfig({ ...env, XML_FIRST: '0', PDF_WAIT_MINUTES: '45', SMTP_HOST: 'smtp.office365.com', SMTP_USER: 'a@b.com', SMTP_PASS: 'p', ALERT_TO: 'x@y.com; z@y.com' }, []);
     expect(c.xmlFirst).toBe(false); expect(c.pdfReminderMinutes).toBe(45);
-    expect(c.smtp).toMatchObject({ host: 'smtp.office365.com', port: 587, secure: false, from: 'a@b.com' });
-    expect(c.alertTo).toEqual(['x@y.com', 'z@y.com']);
+    expect(c).not.toHaveProperty('smtp'); expect(c).not.toHaveProperty('alertTo');
   });
 });
 
