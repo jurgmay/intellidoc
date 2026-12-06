@@ -8,9 +8,9 @@ import type { DocketOutcome } from '../api/dockets';
 
 const batch = (batchCode: number, over: Record<string, unknown> = {}) => ({
   batchId: batchCode, batchCode, status: 'Enclosed', customer: 'Odevo', job: `Statements ${batchCode}`, service: 'Royal Mail 2nd Class (Letter)', mailingDate: '2026-12-04', mailpieces: 12, docketedAt: null,
-  canDocket: true, reason: null, warning: null, ...over,
+  canDocket: true, reason: null, warning: null, heldSequences: [] as number[], ...over,
 });
-let calls: { url: string; method: string; body?: { codes: number[] } }[];
+let calls: { url: string; method: string; body?: { codes: number[]; hold?: Record<string, number[]> } }[];
 let batches: Record<number, ReturnType<typeof batch>>;
 let confirmResult: DocketOutcome;
 let pending: ReturnType<typeof batch>[];
@@ -18,7 +18,7 @@ let pending: ReturnType<typeof batch>[];
 beforeEach(() => {
   calls = []; pending = [];
   batches = { 7001: batch(7001), 7002: batch(7002, { status: 'Created', warning: 'It has not been recorded as enclosed (status Created).' }), 7003: batch(7003, { status: 'Docketed', canDocket: false, reason: 'Already docketed on 03/12/2026.' }) };
-  confirmResult = { docketed: [7001, 7002], refused: [] };
+  confirmResult = { docketed: [7001, 7002], refused: [], held: [], released: [] };
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: { method?: string; body?: string }) => {
     calls.push({ url, method: init?.method ?? 'GET', body: init?.body ? JSON.parse(init.body) : undefined });
     if (url === '/api/dockets/pending') return new Response(JSON.stringify({ batches: pending }), { status: 200 });
@@ -85,7 +85,7 @@ describe('DocketPage', () => {
   });
 
   it('says which data files were made, and what stopped others, without un-docketing anything', async () => {
-    confirmResult = { docketed: [7001, 7002], refused: [], dataFiles: {
+    confirmResult = { docketed: [7001, 7002], refused: [], held: [], released: [], dataFiles: {
       files: [{ kind: 'SignedForData', batchCode: 7001, fileName: '7001 - Acme Ltd.csv', mailpieces: 10 }],
       problems: ['The Tracked data folder is not set (Settings, Postal docketing).'] } };
     page();
@@ -99,7 +99,7 @@ describe('DocketPage', () => {
   });
 
   it('keeps a batch the server refused, with the reason it gave', async () => {
-    confirmResult = { docketed: [7001], refused: [{ code: 7002, reason: 'The batch was cancelled.' }] };
+    confirmResult = { docketed: [7001], refused: [{ code: 7002, reason: 'The batch was cancelled.' }], held: [], released: [] };
     page();
     await scan('7001'); await screen.findByText('Statements 7001');
     await scan('7002'); await screen.findByText('Statements 7002');
@@ -161,6 +161,53 @@ describe('DocketPage', () => {
       expect(within(dialog).getByText(/not been recorded as enclosed/)).toBeInTheDocument();
       await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(screen.getByText('No batches in the list')).toBeInTheDocument();
+    });
+
+    it('takes the mailpieces to leave off, shows them in the list, and sends them when the batch is docketed', async () => {
+      confirmResult = { docketed: [7001], refused: [], held: [{ code: 7001, mailpieces: 4 }], released: [] };
+      page();
+      await screen.findByText('2 batches waiting to be docketed');
+      await scan('7001');
+      const dialog = await screen.findByRole('dialog');
+      await userEvent.type(within(dialog).getByLabelText('Mailpieces not being docketed'), '3, 8-10');
+      await userEvent.type(within(dialog).getByLabelText('Scan the batch code again to confirm'), '7001{Enter}');
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      const row = screen.getByRole('button', { name: 'Remove batch 7001' }).closest('tr')!;
+      expect(within(row).getByText('3, 8-10')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Docket 1 batch' }));
+      await waitFor(() => expect(calls.some((c) => c.url === '/api/dockets/confirm')).toBe(true));
+      expect(calls.find((c) => c.url === '/api/dockets/confirm')!.body).toEqual({ codes: [7001], hold: { '7001': [3, 8, 9, 10] } });
+      expect(await screen.findByText(/4 mailpieces were left off its docket/)).toBeInTheDocument();
+    });
+
+    it('does not confirm while the mailpieces to leave off are not valid', async () => {
+      page();
+      await screen.findByText('2 batches waiting to be docketed');
+      await scan('7001');
+      const dialog = await screen.findByRole('dialog');
+      await userEvent.type(within(dialog).getByLabelText('Mailpieces not being docketed'), '3, x');
+      expect(within(dialog).getByText(/"x" is not a sequence number/)).toBeInTheDocument();
+      expect(within(dialog).getByRole('button', { name: 'Confirm' })).toBeDisabled();
+      await userEvent.type(within(dialog).getByLabelText('Scan the batch code again to confirm'), '7001{Enter}');
+      expect(await within(dialog).findByText(/Put right the mailpieces left off first/)).toBeInTheDocument();
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('docketed batch with mailpieces left off: the dialog says so, and confirming docket them', async () => {
+      pending = [batch(7005, { status: 'Docketed', heldSequences: [3, 4, 5, 9], warning: 'Docketed on 03/12/2026 without mailpieces 3-5, 9; docketing now puts them on today\'s docket.' })];
+      confirmResult = { docketed: [], refused: [], held: [], released: [{ code: 7005, mailpieces: 4, postingDate: '2026-12-06', withBatch: false }] };
+      page();
+      await screen.findByText('1 batch waiting to be docketed');
+      await scan('7005');
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByText(/Mailpieces 3-5, 9 were left off the docket of this batch/)).toBeInTheDocument();
+      expect(within(dialog).queryByLabelText('Mailpieces not being docketed')).toBeNull();
+      await userEvent.type(within(dialog).getByLabelText('Scan the batch code again to confirm'), '7005{Enter}');
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(screen.getByText('Docketing 3-5, 9')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Docket 1 batch' }));
+      expect(await screen.findByText(/4 mailpieces left off earlier are now docketed on 06\/12\/2026/)).toBeInTheDocument();
       expect(screen.getByText('No batches in the list')).toBeInTheDocument();
     });
 

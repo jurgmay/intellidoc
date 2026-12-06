@@ -47,6 +47,15 @@ export class IngestDocketMaker implements DocketMaker {
       .catch((e: Error): DataFilesOutcome => ({ files: [], problems: [`The data files could not be made: ${e.message}`] }));
     return { batchCode, problem: null, docketed: r.docketed.map(({ runNumber, mailpieces }) => ({ runNumber, mailpieces })), postingDate: r.postingDate ?? null, withBatch: r.withBatch ?? false, dataFiles };
   }
+  async docketHeld(batchCode: number, by: string): Promise<SpoilsDocketResult> {
+    const pool = await this.db();
+    const none = { batchCode, docketed: [], postingDate: null, withBatch: false, dataFiles: { files: [], problems: [] } };
+    const r = await docketSpoilsRuns(pool, { batchCode, by, kind: 'Held' });
+    if (r.problem || !r.docketed) return { ...none, problem: r.problem ?? 'Nothing was docketed.' };
+    const dataFiles = await makeDataFilesForSpoilsRuns(pool, r.docketed.map((d) => d.spoilsRunId), { folders: foldersOf(await loadDocketSettings(pool)), by })
+      .catch((e: Error): DataFilesOutcome => ({ files: [], problems: [`The data files could not be made: ${e.message}`] }));
+    return { batchCode, problem: null, docketed: r.docketed.map(({ runNumber, mailpieces }) => ({ runNumber, mailpieces })), postingDate: r.postingDate ?? null, withBatch: r.withBatch ?? false, dataFiles };
+  }
   async files(postingDate: string): Promise<DocketFileInfo[]> {
     return (await listDocketFiles(await this.db(), postingDate)).map(({ postingDate: _d, ...f }) => f);
   }

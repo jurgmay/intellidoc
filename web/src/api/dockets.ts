@@ -3,17 +3,27 @@ import { api } from './client';
 export interface DocketBatch {
   batchId: number; batchCode: number; status: string; customer: string; job: string; service: string; mailingDate: string; mailpieces: number; docketedAt: string | null;
   canDocket: boolean; reason: string | null; warning: string | null;
+  /** Mailpieces left off its docket and not docketed yet. A docketed batch with some can be scanned again to docket them. */
+  heldSequences: number[];
 }
 export interface DocketLookup { batches: DocketBatch[]; unknown: number[] }
 export interface MadeDataFile { kind: 'SignedForData' | 'TrackedData' | 'RecordedData'; batchCode: number; fileName: string; mailpieces: number }
 /** The signed for, tracked and recorded data files of some batches: what was made, and what stopped others (words for the user). */
 export interface DataFilesOutcome { files: MadeDataFile[]; problems: string[] }
-export interface DocketOutcome { docketed: number[]; refused: { code: number; reason: string }[]; dataFiles?: DataFilesOutcome }
+export interface DocketOutcome {
+  docketed: number[]; refused: { code: number; reason: string }[];
+  /** Batches docketed with mailpieces left off the docket. */
+  held: { code: number; mailpieces: number }[];
+  /** Batches whose left-off mailpieces were docketed now. */
+  released: { code: number; mailpieces: number; postingDate: string | null; withBatch: boolean }[];
+  dataFiles?: DataFilesOutcome;
+}
 
 /** The batches waiting to be docketed (not docketed or cancelled, job's PDF received), oldest mailing date first. */
 export const listPendingBatches = () => api<{ batches: DocketBatch[] }>('/api/dockets/pending');
 export const lookupBatches = (codes: number[]) => api<DocketLookup>(`/api/dockets/batches?codes=${codes.join(',')}`);
-export const confirmDocketed = (codes: number[]) => api<DocketOutcome>('/api/dockets/confirm', { method: 'POST', body: { codes } });
+/** `hold` names, for a batch, the sequence numbers of mailpieces to leave off its docket. */
+export const confirmDocketed = (codes: number[], hold: Record<number, number[]> = {}) => api<DocketOutcome>('/api/dockets/confirm', { method: 'POST', body: Object.keys(hold).length ? { codes, hold } : { codes } });
 
 export interface MadeDocketEmail { sent: boolean; to: string[]; cc: string[]; error: string | null }
 export interface MadeDocketGroup {

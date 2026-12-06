@@ -33,3 +33,26 @@ export function parseMake(body: unknown): { date: string; email: boolean } {
   if (typeof email !== 'boolean') throw new ValidationError({ email: 'email must be true or false.' });
   return { date: parseDay(b['date'], 'date'), email };
 }
+
+/** The most mailpieces that can be left off in one confirm. */
+export const MAX_HELD = 5000;
+
+/** The `hold` of a confirm: batch code to the sequence numbers of mailpieces to leave off its docket. Only batches in `codes` can have any. */
+export function parseHold(raw: unknown, codes: readonly number[]): Record<number, number[]> {
+  if (raw === undefined || raw === null) return {};
+  if (typeof raw !== 'object' || Array.isArray(raw)) throw new ValidationError({ hold: 'hold must list sequence numbers for each batch code.' });
+  const out: Record<number, number[]> = {}; let total = 0;
+  for (const [k, list] of Object.entries(raw as Record<string, unknown>)) {
+    if (!/^\d{1,15}$/.test(k) || !codes.includes(Number(k))) throw new ValidationError({ hold: `"${k}" is not one of the batches being docketed.` });
+    if (!Array.isArray(list)) throw new ValidationError({ hold: `The mailpieces for batch ${k} must be a list of sequence numbers.` });
+    const seqs: number[] = [];
+    for (const item of list) {
+      if (typeof item !== 'number' || !Number.isInteger(item) || item < 1 || item > 2_000_000_000) throw new ValidationError({ hold: `"${String(item)}" is not a mailpiece sequence number. A sequence number is a whole number from 1.` });
+      if (!seqs.includes(item)) seqs.push(item);
+    }
+    total += seqs.length;
+    if (seqs.length) out[Number(k)] = seqs;
+  }
+  if (total > MAX_HELD) throw new ValidationError({ hold: `At most ${MAX_HELD} mailpieces can be left off at a time.` });
+  return out;
+}

@@ -23,6 +23,8 @@ export interface DocketBatch {
   reason: string | null;
   /** Something to look at before confirming, for a batch that can be docketed; null otherwise. */
   warning: string | null;
+  /** Sequence numbers of mailpieces left off the batch's docket and not docketed yet. A docketed batch with some can be scanned again to docket them (canDocket is then true). */
+  heldSequences: number[];
 }
 
 export interface DocketLookup { batches: DocketBatch[]; /** Codes no batch has. */ unknown: number[] }
@@ -32,6 +34,10 @@ export interface MadeDataFile { kind: 'SignedForData' | 'TrackedData' | 'Recorde
 export interface DataFilesOutcome { files: MadeDataFile[]; problems: string[] }
 export interface DocketOutcome {
   docketed: number[]; refused: { code: number; reason: string }[];
+  /** Batches docketed with mailpieces left off the docket: how many for each. */
+  held: { code: number; mailpieces: number }[];
+  /** Batches whose left-off mailpieces were docketed now (scanning a docketed batch again): the mailpieces and the UK day of the docket they are on. */
+  released: { code: number; mailpieces: number; postingDate: string | null; withBatch: boolean }[];
   /** Added by the route when a maker is available: the data files of the batches just docketed. */
   dataFiles?: DataFilesOutcome;
 }
@@ -68,8 +74,8 @@ export interface DocketStore {
   pending(): Promise<DocketBatch[]>;
   /** The batches with these codes, in the order asked, and the codes that match no batch. */
   lookup(codes: number[]): Promise<DocketLookup>;
-  /** Marks each batch that can be docketed as Docketed (a Docketed event by `by`) and says what happened to every code. */
-  confirm(codes: number[], by: string): Promise<DocketOutcome>;
+  /** Marks each batch that can be docketed as Docketed (a Docketed event by `by`) and says what happened to every code. `hold` names, for batches, the sequence numbers of mailpieces to leave off the docket (they are held, see docketHeld). A docketed batch with mailpieces held is not touched here: the route releases it with the maker. */
+  confirm(codes: number[], by: string, hold?: Record<number, number[]>): Promise<DocketOutcome>;
   /** The inserter status and spoils runs of the batches with these codes. */
   spoils(codes: number[]): Promise<SpoilsLookup>;
 }
@@ -112,4 +118,6 @@ export interface DocketMaker {
    * (those come back in `problem`).
    */
   docketSpoils(batchCode: number, by: string): Promise<SpoilsDocketResult>;
+  /** The batch has been scanned again: docket the mailpieces left off its docket (they go on the docket of today) and make their data files. Same result shape as docketSpoils; `docketed` has the one held run. */
+  docketHeld(batchCode: number, by: string): Promise<SpoilsDocketResult>;
 }
