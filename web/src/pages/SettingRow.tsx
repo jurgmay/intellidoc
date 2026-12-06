@@ -1,12 +1,12 @@
-import { Badge, Button, Grid, Group, NumberInput, PasswordInput, Select, Stack, Switch, Text, TextInput } from '@mantine/core';
+import { Badge, Box, Button, Flex, Group, NumberInput, PasswordInput, Select, Stack, Switch, Text, TextInput } from '@mantine/core';
 import { useState } from 'react';
 import type { SettingValue, SettingView } from '../api/settings';
 import { FolderPickerModal } from './FolderPickerModal';
 
 interface Props { setting: SettingView; value: SettingValue; changed: boolean; error?: string; onChange: (v: SettingValue) => void; /** For a secret that is saved: removes it. */ onRemoveSecret?: () => void }
 
-/** Fixed control widths (px): small for numbers, medium for short text and choices, wide for addresses and passwords. Folders fill the row. */
-const W = { small: 110, withUnit: 190, medium: 240, wide: 480 };
+/** Fixed control widths (px): small for numbers, medium for short text and choices, wide for addresses and passwords (the left column is at most 400 px). Folders fill the row. */
+const W = { small: 110, withUnit: 190, medium: 240, wide: 400 };
 
 export function SettingRow({ setting: s, value, changed, error, onChange, onRemoveSecret }: Props) {
   const [picking, setPicking] = useState(false);
@@ -68,18 +68,18 @@ export function SettingRow({ setting: s, value, changed, error, onChange, onRemo
       break;
   }
   return (
-    <Grid gap="xl" align="flex-start">
-      <Grid.Col span={{ base: 12, md: s.folder ? 12 : 5 }}>
+    <Flex gap="lg" align="flex-start" direction={{ base: 'column', md: s.folder ? 'column' : 'row' }}>
+      <Box w={{ base: '100%', md: s.folder ? '100%' : 400 }} style={{ flex: 'none' }}>
         {control}
         {s.type === 'boolean' && error && <Text size="xs" c="red">{error}</Text>}
-      </Grid.Col>
-      <Grid.Col span={{ base: 12, md: s.folder ? 12 : 7 }}>
+      </Box>
+      <Box style={{ flex: 1, minWidth: 0 }}>
         <Stack gap={4}>
           <Text size="sm">{s.description}</Text>
           <Text size="xs" c="dimmed"><b>Used by:</b> {s.usedBy}</Text>
           <Text size="xs" c="dimmed"><b>Takes effect:</b> {s.appliesTo}</Text>
         </Stack>
-      </Grid.Col>
-    </Grid>
+      </Box>
+    </Flex>
   );
 }
