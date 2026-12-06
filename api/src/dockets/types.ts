@@ -1,4 +1,6 @@
 export const MAX_DOCKET_CODES = 200;
+/** The most batches the list of batches waiting to be docketed holds. */
+export const MAX_PENDING = 500;
 
 /** One batch as the scan screen shows it. */
 export interface DocketBatch {
@@ -62,6 +64,8 @@ export interface SpoilsDocketResult {
 }
 
 export interface DocketStore {
+  /** The batches that have not been docketed or cancelled and whose job's PDF has arrived, oldest mailing date first (at most MAX_PENDING). */
+  pending(): Promise<DocketBatch[]>;
   /** The batches with these codes, in the order asked, and the codes that match no batch. */
   lookup(codes: number[]): Promise<DocketLookup>;
   /** Marks each batch that can be docketed as Docketed (a Docketed event by `by`) and says what happened to every code. */

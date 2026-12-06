@@ -35,6 +35,13 @@ describe.skipIf(!cs)('MssqlDocketStore', { timeout: 120_000 }, () => {
     expect(r.batches[0]!.service).toMatch(/\(.+\)$/);
   });
 
+  it('lists the batches waiting to be docketed, and not one whose job PDF has not arrived', async () => {
+    expect((await store.pending()).map((b) => b.batchCode)).toContain(codes[0]);
+    await run(`UPDATE intellidoc.job SET status = N'Awaiting PDF' WHERE job_id = ${jobId}`);
+    expect((await store.pending()).map((b) => b.batchCode)).not.toContain(codes[0]);
+    await run(`UPDATE intellidoc.job SET status = N'Received' WHERE job_id = ${jobId}`);
+  });
+
   it('holds a batch whose job PDF has not arrived, and lets it go once it has', async () => {
     await run(`UPDATE intellidoc.job SET status = N'Awaiting PDF' WHERE job_id = ${jobId}`);
     const held = await store.lookup([codes[0]!]);

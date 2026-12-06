@@ -6,6 +6,7 @@ import { parseCodes, parseDay, parseMake } from './validate.js';
 
 /** Docketing works on batch codes alone and shows no recipient data, so unlike the searches it is not limited to one account. */
 export function docketRoutes(app: FastifyInstance, store: DocketStore, maker?: DocketMaker): void {
+  app.get('/api/dockets/pending', async () => ({ batches: await store.pending() }));
   app.get('/api/dockets/batches', async (req) => store.lookup(parseCodes((req.query as Record<string, unknown>)['codes'], 'codes')));
   app.post('/api/dockets/confirm', async (req) => {
     const by = userOf(req);

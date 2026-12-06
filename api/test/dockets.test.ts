@@ -26,6 +26,16 @@ beforeEach(async () => {
 const look = (codes: string) => app.inject({ url: `/api/dockets/batches?codes=${codes}` });
 const confirm = (codes: unknown) => app.inject({ method: 'POST', url: '/api/dockets/confirm', payload: { codes } as object });
 
+describe('GET /api/dockets/pending', () => {
+  it('lists the batches not docketed or cancelled whose PDF has arrived, oldest mailing date first', async () => {
+    const res = await app.inject({ url: '/api/dockets/pending' });
+    expect(res.statusCode).toBe(200);
+    const codes = (res.json().batches as { batchCode: number }[]).map((b) => b.batchCode);
+    expect(codes).toEqual([1, 2, 7]);   // 3 is docketed, 4 cancelled, 5 and 6 have no usable PDF; 7 is dated later
+    expect(res.json().batches[0]).toMatchObject({ batchCode: 1, canDocket: true });
+  });
+});
+
 describe('docketVerdict', () => {
   const base = { status: 'Enclosed', jobStatus: 'Received', pdfError: null, docketedAt: null, mailingDate: '2026-12-04', today: '2026-12-04' };
   it('lets an enclosed batch through with nothing to say', () => expect(docketVerdict(base)).toEqual({ canDocket: true, reason: null, warning: null }));

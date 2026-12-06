@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
-import { Alert, Badge, Button, Group, Loader, Paper, Stack, Table, Text, TextInput, Title } from '@mantine/core';
-import { IconAlertCircle, IconCheck, IconTrash } from '@tabler/icons-react';
-import { confirmDocketed, lookupBatches, type DocketBatch, type DocketOutcome } from '../api/dockets';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, Badge, Button, Group, Loader, Paper, ScrollArea, Stack, Table, Text, TextInput, Title } from '@mantine/core';
+import { IconAlertCircle, IconCheck, IconRefresh, IconTrash } from '@tabler/icons-react';
+import { confirmDocketed, listPendingBatches, lookupBatches, type DocketBatch, type DocketOutcome } from '../api/dockets';
 import { ukDate } from '../dates';
+import { DocketScanModal } from './DocketScanModal';
 import { MakeDocketsPanel } from './MakeDocketsPanel';
 
 /** What each kind of data file is called on the screen. */
@@ -17,6 +18,15 @@ export function DocketPage() {
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => { input.current?.focus(); }, []);
+  /** Batches waiting to be docketed, and the one a scan has just opened the dialog for. */
+  const [pending, setPending] = useState<DocketBatch[] | null>(null);
+  const [pendingError, setPendingError] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<DocketBatch | null>(null);
+  const loadPending = useCallback(async () => {
+    try { setPending((await listPendingBatches()).batches); setPendingError(null); } catch (e) { setPendingError((e as Error).message); }
+  }, []);
+  useEffect(() => { void loadPending(); }, [loadPending]);
+  const closeDialog = () => { setDialog(null); setTimeout(() => input.current?.focus(), 0); };
 
   const ready = rows.filter((r) => r.canDocket);
   async function add() {
@@ -26,6 +36,8 @@ export function DocketPage() {
     if (!/^\d{1,15}$/.test(text) || Number(text) < 1) { setNote({ kind: 'error', text: `"${text}" is not a batch code. A batch code is a whole number.` }); input.current?.focus(); return; }
     const n = Number(text);
     if (rows.some((r) => r.batchCode === n)) { setNote({ kind: 'info', text: `Batch ${n} is already in the list.` }); input.current?.focus(); return; }
+    const waiting = pending?.find((b) => b.batchCode === n);
+    if (waiting) { setNote(null); setDialog(waiting); return; }   // on the list of batches waiting: the dialog opens, and a second scan confirms it
     setBusy(true);
     try {
       const r = await lookupBatches([n]);
@@ -40,6 +52,7 @@ export function DocketPage() {
       setOutcome(r);
       const refused = new Map(r.refused.map((x) => [x.code, x.reason]));
       // what was docketed leaves the list; anything refused stays, with the reason it was given
+      void loadPending();
       setRows((cur) => cur.filter((x) => !r.docketed.includes(x.batchCode)).map((x) => (refused.has(x.batchCode) ? { ...x, canDocket: false, reason: refused.get(x.batchCode)!, warning: null } : x)));
     } catch (e) { setNote({ kind: 'error', text: (e as Error).message }); }
     setBusy(false); input.current?.focus();
@@ -90,6 +103,35 @@ export function DocketPage() {
           </Table>
         )}
       </Paper>
+      <Paper withBorder p="md">
+        <Group justify="space-between" mb="sm">
+          <Text fw={600}>{pending === null ? 'Batches waiting to be docketed' : `${pending.length} ${pending.length === 1 ? 'batch' : 'batches'} waiting to be docketed`}</Text>
+          <Button variant="subtle" leftSection={<IconRefresh size={14} />} onClick={() => void loadPending()}>Refresh</Button>
+        </Group>
+        {pendingError && <Alert color="red" icon={<IconAlertCircle size={16} />} mb="sm">The list could not be loaded: {pendingError}</Alert>}
+        {pending && pending.length === 0 && <Text size="sm" c="dimmed">Every batch has been docketed.</Text>}
+        {pending && pending.length > 0 && (
+          <ScrollArea.Autosize mah={420}>
+            <Table withTableBorder striped verticalSpacing="xs" stickyHeader>
+              <Table.Thead><Table.Tr><Table.Th>Batch</Table.Th><Table.Th>Customer</Table.Th><Table.Th>Job</Table.Th><Table.Th>Service</Table.Th><Table.Th>Mailing date</Table.Th><Table.Th ta="right">Mailpieces</Table.Th><Table.Th>Status</Table.Th><Table.Th /></Table.Tr></Table.Thead>
+              <Table.Tbody>
+                {pending.map((p) => (
+                  <Table.Tr key={p.batchCode}>
+                    <Table.Td>{p.batchCode}</Table.Td><Table.Td>{p.customer}</Table.Td><Table.Td>{p.job}</Table.Td><Table.Td>{p.service}</Table.Td><Table.Td>{ukDate(p.mailingDate)}</Table.Td>
+                    <Table.Td ta="right">{p.mailpieces}</Table.Td>
+                    <Table.Td><Badge variant="light" color="blue">{p.status}</Badge></Table.Td>
+                    <Table.Td>{rows.some((r) => r.batchCode === p.batchCode)
+                      ? <Badge variant="light" color="green">In list</Badge>
+                      : <Button size="xs" variant="subtle" aria-label={`Open batch ${p.batchCode}`} onClick={() => setDialog(p)}>Open</Button>}</Table.Td>
+                  </Table.Tr>
+                ))}
+              </Table.Tbody>
+            </Table>
+          </ScrollArea.Autosize>
+        )}
+      </Paper>
+      {dialog && <DocketScanModal key={dialog.batchCode} batch={dialog} onCancel={closeDialog}
+        onConfirm={(b) => { setRows((cur) => (cur.some((r) => r.batchCode === b.batchCode) ? cur : [b, ...cur])); setNote(null); setOutcome(null); closeDialog(); }} />}
       <MakeDocketsPanel />
     </Stack>
   );
