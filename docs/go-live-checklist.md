@@ -45,7 +45,9 @@ Do steps 1 to 5 once against a second database whose name contains `tmp` (e.g. `
 - [ ] `npm run db:mark-live`, then `npm run db:mark-live -- --status` says it is marked live. From here the rebuild tools and the DB tests refuse it. There is no command to remove the mark.
 
 ## 7. The application login
-- [ ] As an administrator, run `db/security/create_login.sql` in SQLCMD mode with `DB_NAME`, `LOGIN_NAME` (e.g. `intellidoc_app_login`) and a long random `LOGIN_PASSWORD`. It must not be `db_owner`.
+- [ ] As an administrator, run `db/security/create_login.sql` **in the live database** (`-d <database>`, or select it in SSMS first; without it the script runs in `master`, where the role does not exist):
+  `sqlcmd -S HOST -d <database> -E -b -i db\security\create_login.sql -v DB_NAME="<database>" LOGIN_NAME="intellidoc_app_login" LOGIN_PASSWORD="<long random password>"`
+  The login must not be `db_owner`. Check it: sign in as it, `SELECT COUNT(*) FROM intellidoc.account;` works and `DROP TABLE` is refused.
 - [ ] Put that login in `INTELLIDOC_DB` in both `api/.env` and `ingest/.env`. Keep the owner account for `db:migrate` only.
 
 ## 8. Configure and install the services
