@@ -345,7 +345,7 @@ export const SETTINGS: SettingDef[] = [
     appliesTo: 'Next print file composed. Files already made are not changed.',
   },
   {
-    key: 'networkUsername', column: 'network_username', group: 'Network access', label: 'Username', type: 'text',
+    key: 'networkUsername', column: 'network_username', group: 'Network access', label: 'Username', type: 'text', wide: true,
     description: 'The account the app signs in to the network shares with.',
     usedBy: 'Nothing reads it yet: it is kept here so the watcher and the app can take it from one place.',
     appliesTo: 'Saved immediately. Nothing changes until a part of the app starts reading it.',
@@ -357,13 +357,13 @@ export const SETTINGS: SettingDef[] = [
     appliesTo: 'Saved immediately. Needs INTELLIDOC_SECRET_KEY in the API\'s .env file.',
   },
   {
-    key: 'workflowNetworkPath', column: 'workflow_network_path', group: 'Workflow server', label: 'Network path', type: 'text',
+    key: 'workflowNetworkPath', column: 'workflow_network_path', group: 'Workflow server', label: 'Network path', type: 'text', wide: true,
     description: 'Network path of the workflow server, e.g. \\\\server.',
     usedBy: 'Nothing reads it yet: it is kept here so the watcher and the app can take it from one place.',
     appliesTo: 'Saved immediately. Nothing changes until a part of the app starts reading it.',
   },
   {
-    key: 'workflowSharedFolder', column: 'workflow_shared_folder', group: 'Workflow server', label: 'Shared folder', type: 'text',
+    key: 'workflowSharedFolder', column: 'workflow_shared_folder', group: 'Workflow server', label: 'Shared folder', type: 'text', wide: true,
     description: 'The shared folder on the workflow server.',
     usedBy: 'Nothing reads it yet: it is kept here so the watcher and the app can take it from one place.',
     appliesTo: 'Saved immediately. Nothing changes until a part of the app starts reading it.',

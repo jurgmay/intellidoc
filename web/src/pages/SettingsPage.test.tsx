@@ -17,7 +17,7 @@ const payload = {
     { key: 'markSeqFontPt', group: 'Sequence number', label: 'Font size', type: 'number', unit: 'pt', min: 1, max: 72, description: 'Size of the sequence number.', usedBy: 'Print files.', appliesTo: 'Next print files.', value: 8 },
     { key: 'windowWidthMm', group: 'Envelope window', label: 'Width', type: 'number', unit: 'mm', min: 0.1, max: 400, description: 'Width of the address window.', usedBy: 'Marks preview.', appliesTo: 'Next preview.', value: 90 },
     { key: 'pageWidthMm', group: 'Page size', label: 'Width', type: 'number', unit: 'mm', min: 50, max: 1000, description: 'Width of the page.', usedBy: 'Marks preview.', appliesTo: 'Next preview.', value: 210 },
-    { key: 'networkUsername', group: 'Network access', label: 'Username', type: 'text', description: 'The account the app signs in with.', usedBy: 'Nothing yet.', appliesTo: 'Saved immediately.', value: '' },
+    { key: 'networkUsername', group: 'Network access', label: 'Username', type: 'text', wide: true, description: 'The account the app signs in with.', usedBy: 'Nothing yet.', appliesTo: 'Saved immediately.', value: '' },
     { key: 'networkPassword', group: 'Network access', label: 'Password', type: 'secret', description: 'Stored encrypted.', usedBy: 'Nothing yet.', appliesTo: 'Saved immediately.', value: '', isSet: false },
     { key: 'workflowNetworkPath', group: 'Workflow server', label: 'Network path', type: 'text', description: 'Network path of the workflow server.', usedBy: 'Nothing yet.', appliesTo: 'Saved immediately.', value: '\\\\wf01' },
     { key: 'smtpServer', group: 'Email settings', label: 'SMTP server', type: 'text', description: 'The mail server.', usedBy: 'Test button.', appliesTo: 'Saved immediately.', value: '' },
@@ -142,6 +142,14 @@ describe('SettingsPage', () => {
       expect(panel.getByLabelText(/Network path/)).toHaveValue('\\\\wf01');
       expect(panel.queryByRole('button', { name: /Remove saved password/ })).toBeNull();
       expect(screen.getByText('No unsaved changes')).toBeInTheDocument();
+    });
+    it('shows the Username and the Workflow server fields as wide as the Password', async () => {
+      const user = userEvent.setup(); wrap();
+      const panel = await open(user);
+      const width = (el: HTMLElement) => (el.closest('.mantine-InputWrapper-root') as HTMLElement).style.width;
+      const pw = width(panel.getByLabelText(/Password/));
+      expect(pw).toContain('25rem');
+      expect(width(panel.getByLabelText(/Username/))).toBe(pw);
     });
     it('saves the typed values; the password goes only when it is typed', async () => {
       const user = userEvent.setup(); wrap();
