@@ -166,7 +166,7 @@ export function SettingsPage() {
         <Tabs.Panel value="holidays" pt="lg">{seen.has('holidays') && <BankHolidaysTab />}</Tabs.Panel>
         <Tabs.Panel value="log" pt="lg"><ChangeLog version={logVersion} /></Tabs.Panel>
       </Tabs>
-      {(tab === 'general' || tab === 'marks' || tab === 'network' || tab === 'connectivity') && saveBar}
+      {(tab === 'general' || tab === 'marks' || tab === 'network' || tab === 'connectivity' || tab === 'docuware') && saveBar}
       <MarksPreviewModal opened={previewing} onClose={() => setPreviewing(false)} values={Object.fromEntries(Object.entries(draft).filter(([k]) => CONTROL_MARK.test(k)))} />
     </Stack>
   );

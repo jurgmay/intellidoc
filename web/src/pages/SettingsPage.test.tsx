@@ -352,4 +352,18 @@ describe('DocuWare tab', () => {
     expect(panel.getByRole('heading', { name: 'DocuWare archive' })).toBeInTheDocument();
     expect(panel.getByLabelText(/Organisation address/)).toBeInTheDocument();
   });
+
+  it('has the Save changes and Discard buttons, enabled once something is edited', async () => {
+    const dw = { key: 'docuwareUrl', group: 'DocuWare archive', label: 'Organisation address', type: 'url', description: 'The DocuWare address.', usedBy: 'Watcher.', appliesTo: 'Within a minute.', value: '' };
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ...payload, groups: [...payload.groups, 'DocuWare archive'], settings: [...payload.settings, dw] }), { status: 200 })));
+    wrap();
+    await screen.findByText('Make print files automatically');
+    await userEvent.click(screen.getByRole('tab', { name: 'DocuWare' }));
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Discard' })).toBeDisabled();
+    await userEvent.type(screen.getByLabelText(/Organisation address/), 'https://dw.example.com');
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Discard' })).toBeEnabled();
+    expect(screen.getByText('1 unsaved change')).toBeInTheDocument();
+  });
 });
