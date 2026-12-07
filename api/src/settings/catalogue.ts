@@ -144,13 +144,13 @@ export const SETTINGS: SettingDef[] = [
     key: 'checkPostcodes', column: 'check_postcodes', group: 'PDF and alerts', label: 'Check postcodes against the PDF', type: 'boolean',
     description: 'When on, the watcher checks that each mailpiece\u2019s postcode appears on its first PDF page and gives a warning on the job when it does not. It needs the qpdf and pdftotext programs on the watcher\u2019s computer.',
     usedBy: 'Folder watcher, when it imports a job.',
-    appliesTo: 'Next time the watcher is restarted.',
+    appliesTo: 'The watcher finishes its current file and restarts itself within a minute (when it runs as a service; if you run it by hand, restart it).',
   },
   {
     key: 'ghostscriptPath', column: 'ghostscript_path', group: 'PDF and alerts', label: 'Ghostscript program', type: 'text',
     description: 'The Ghostscript program used for greyscale pages and for the page previews, e.g. C:\\Program Files\\gs\\gs10.03.1\\bin\\gswin64c.exe. Leave blank to use gswin64c (Windows) or gs from the PATH.',
     usedBy: 'The watcher (print files, greyscale pages) and the API (page previews on the Audit page, Make print files button).',
-    appliesTo: 'Next time the watcher and the API are restarted.',
+    appliesTo: 'The API uses it within seconds. The watcher finishes its current file and restarts itself within a minute (when it runs as a service; if you run it by hand, restart it). A folder that does not exist yet is not switched to: the watcher says so in its log and keeps the old one.',
   },
   {
     key: 'autoCompose', column: 'auto_compose', group: 'Print production settings', label: 'Make print files automatically', type: 'boolean',
@@ -372,19 +372,19 @@ export const SETTINGS: SettingDef[] = [
     key: 'folderIn', column: 'folder_in', group: 'IntelliDoc folders', label: '\'In\' folder', type: 'text', folder: true,
     description: 'Folder the customers\' files arrive in (XML and PDF): where the Switch workflow software drops them. Give the full path, e.g. D:\\IntelliDoc\\In or \\\\server\\share\\In. The folder is made if it does not exist.',
     usedBy: 'The folder watcher: it takes each customer\'s XML and PDF from here. The API shows what is in it (Activity page). Used instead of WATCH_DIR\\inbox in the .env file.',
-    appliesTo: 'Next time the watcher and the API are restarted.',
+    appliesTo: 'The API uses it within seconds. The watcher finishes its current file and restarts itself within a minute (when it runs as a service; if you run it by hand, restart it). A folder that does not exist yet is not switched to: the watcher says so in its log and keeps the old one.',
   },
   {
     key: 'folderOut', column: 'folder_out', group: 'IntelliDoc folders', label: '\'Out\' folder', type: 'text', folder: true,
     description: 'Folder the finished print files are written to. Give the full path. It must exist and the watcher and the API must be able to write to it.',
     usedBy: 'The folder watcher and the Make print files button: the finished print files are written here (the batch\'s PDFs and, with them, the run sheets). Used instead of COMPOSE_OUT_DIR in the .env file. If it is empty, the watcher makes no print files.',
-    appliesTo: 'Next time the watcher and the API are restarted.',
+    appliesTo: 'The API uses it within seconds. The watcher finishes its current file and restarts itself within a minute (when it runs as a service; if you run it by hand, restart it). A folder that does not exist yet is not switched to: the watcher says so in its log and keeps the old one.',
   },
   {
     key: 'folderHold', column: 'folder_hold', group: 'IntelliDoc folders', label: '\'Hold\' folder', type: 'text', folder: true,
     description: 'Folder files are moved to when they cannot be imported. They are never deleted: fix the problem and restore the file from the Activity page. The folder is made if it does not exist.',
     usedBy: 'The folder watcher: a file it cannot import (a \'failed\' file) is moved here, and the Activity page\'s restore button takes it from here. Used instead of WATCH_DIR\\failed in the .env file.',
-    appliesTo: 'Next time the watcher and the API are restarted.',
+    appliesTo: 'The API uses it within seconds. The watcher finishes its current file and restarts itself within a minute (when it runs as a service; if you run it by hand, restart it). A folder that does not exist yet is not switched to: the watcher says so in its log and keeps the old one.',
   },
   {
     key: 'folderPrintFiles', column: 'folder_print_files', group: 'IntelliDoc folders', label: 'Print files folder', type: 'text', folder: true,
@@ -396,7 +396,7 @@ export const SETTINGS: SettingDef[] = [
     key: 'folderProcessed', column: 'folder_processed', group: 'IntelliDoc folders', label: 'Processed files folder', type: 'text', folder: true,
     description: 'Folder the imported files are moved to. The customers\' PDFs stay here (for a limited time) because the print files and the audit page previews are made from them. The folder is made if it does not exist.',
     usedBy: 'The folder watcher moves each imported XML and PDF here, keeping the customer\'s PDFs the print files are made from; the Audit page\'s page previews read them from here. The watcher also keeps its \'processing\' and \'duplicates\' folders inside it. Used instead of WATCH_DIR\\processed in the .env file.',
-    appliesTo: 'Next time the watcher and the API are restarted.',
+    appliesTo: 'The API uses it within seconds. The watcher finishes its current file and restarts itself within a minute (when it runs as a service; if you run it by hand, restart it). A folder that does not exist yet is not switched to: the watcher says so in its log and keeps the old one.',
   },
   {
     key: 'bluecrestNetworkPath', column: 'bluecrest_network_path', group: 'Bluecrest File-Based folders', label: 'Network path', type: 'text', folder: true,
@@ -408,7 +408,7 @@ export const SETTINGS: SettingDef[] = [
     key: 'bluecrestInputFolder', column: 'bluecrest_input_folder', group: 'Bluecrest File-Based folders', label: '\'Input\' folder', type: 'text', folder: true,
     description: 'The Bluecrest \'Input\' folder: where the MRDF file for each batch is written. Give the full path, or a folder name that is added to the network path above.',
     usedBy: 'The folder watcher and the Make print files button: the MRDF file (batch code.txt) for each batch of a customer that uses MRDF is written here, for the inserter to pick up. A relative folder is taken from the network path above. Used instead of MRDF_OUT_DIR in the .env file. If it is empty, MRDF customers get the page codes but no MRDF file.',
-    appliesTo: 'Next time the watcher and the API are restarted.',
+    appliesTo: 'The API uses it within seconds. The watcher finishes its current file and restarts itself within a minute (when it runs as a service; if you run it by hand, restart it). A folder that does not exist yet is not switched to: the watcher says so in its log and keeps the old one.',
   },
   {
     key: 'bluecrestOutputFolder', column: 'bluecrest_output_folder', group: 'Bluecrest File-Based folders', label: '\'Output\' folder', type: 'text', folder: true,

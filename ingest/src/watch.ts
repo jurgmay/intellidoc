@@ -10,6 +10,7 @@ import { AutoComposer } from './compose/auto.js';
 import { DbActivity, noActivity, type ActivityLog } from './activity.js';
 import { tracked } from './watcher/tracked.js';
 import { GhostscriptGrey } from './compose/grey.js';
+import { checkSettingsChange } from './watcher/settingsChange.js';
 import { loadRuntimeSettings, resolveFolders, FolderSettingsError, type Folders } from './mssql/runtime.js';
 import { loadAlertSettings, type AlertSettings } from './mssql/alertSettings.js';
 import { legacySmtpEnvWarning, SettingsMailer, type Mailer } from './mail.js';
@@ -51,7 +52,7 @@ for (let attempt = 1; ; attempt++) {
 const dbName = (await pool.request().query('SELECT DB_NAME() AS n')).recordset[0].n as string;
 log('info', `Connected to database "${dbName}"${cfg.dryRun ? ' (DRY RUN: nothing will be saved, files stay in the inbox)' : ''}`);
 
-// The folders, Ghostscript and the postcode check are set on the Settings screen; they are read once, when the watcher starts (restart it after changing them).
+// The folders, Ghostscript and the postcode check are set on the Settings screen; they are read when the watcher starts, and it restarts itself (as a service) when one of them changes: see watcher/settingsChange.ts.
 const rt = await loadRuntimeSettings(pool);
 let folders: Folders;
 try { folders = resolveFolders(rt, process.env); } catch (e) {
@@ -98,6 +99,8 @@ const watcher = new FolderWatcher(dirs, {
 }, { stableMs: cfg.stableMs, retryMs: cfg.retryMs, orphanWarnMs: 5 * 60_000, dryRun: cfg.dryRun });
 
 const abort = new AbortController();
+/** Set when the watcher is stopping because Settings changed: it then exits with code 3 so the service restarts it. */
+let restartForSettings = false;
 function abortSignalCleanup(t: NodeJS.Timeout): void { abort.signal.addEventListener('abort', () => clearInterval(t), { once: true }); }
 for (const s of ['SIGINT', 'SIGTERM'] as const) process.on(s, () => { log('info', `${s}: finishing the current file, then stopping`); abort.abort(); });
 
@@ -123,7 +126,17 @@ if (!cfg.dryRun && !cfg.once) {
     : undefined);
   // Mailpieces of docketed batches are stored in DocuWare when Settings says so (print files are read from the same folder they were made in): see archive/queue.ts
   const archive = composeOutDir ? new ArchiveQueue(sqlQueueDeps(pool, composeOutDir, log)) : null;
-  const tick = (): void => { rollJobNumbers(); void composer?.run(); void dockets.run(); void archive?.run(); void mrdf.run(); refreshSettings().then(() => (live.xmlFirst ? dog.check() : 0)).catch((e) => log('error', `PDF check failed: ${(e as Error).message}`)); };
+  // The folders, Ghostscript and the postcode check are only read at start-up, so when Settings changes one the watcher finishes its file and exits; the service starts it again with the new values.
+  let blockedSince = '';
+  const settingsCheck = (): void => {
+    if (abort.signal.aborted) return;
+    loadRuntimeSettings(pool).then((now) => checkSettingsChange(rt, now, process.env)).then((c) => {
+      if (c.kind === 'restart') { log('info', `Settings changed (${c.changed.join(', ')}): finishing the current file, then restarting to use them`); restartForSettings = true; abort.abort(); }
+      else if (c.kind === 'blocked') { if (c.signature !== blockedSince) { blockedSince = c.signature; log('warn', c.problem); } }
+      else blockedSince = '';
+    }).catch((e) => log('warn', `Could not check the Settings for changes: ${(e as Error).message}`));
+  };
+  const tick = (): void => { settingsCheck(); rollJobNumbers(); void composer?.run(); void dockets.run(); void archive?.run(); void mrdf.run(); refreshSettings().then(() => (live.xmlFirst ? dog.check() : 0)).catch((e) => log('error', `PDF check failed: ${(e as Error).message}`)); };
   const timer = setInterval(tick, 60_000);
   // Finished Activity rows older than the Settings value are cleared every hour (and at start-up, above)
   const tidyTimer = setInterval(() => { void dbActivity.tidy(live.activityKeepDays); }, 3_600_000);
@@ -164,3 +177,4 @@ if (cfg.once) {
 }
 await pool.close();
 log('info', 'Stopped');
+if (restartForSettings) process.exit(3);
