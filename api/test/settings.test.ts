@@ -405,3 +405,10 @@ describe('folder picker', () => {
     await expect(listFolders('\\\\server', true)).rejects.toThrow(/full path of a share/);
   });
 });
+
+import { BY_KEY as CATALOGUE } from '../src/settings/catalogue.js';
+describe('setting widths', () => {
+  it('shows the network username and the workflow server fields as wide as the password', () => {
+    for (const k of ['networkUsername', 'workflowNetworkPath', 'workflowSharedFolder', 'docuwareCabinetId']) expect(CATALOGUE.get(k)?.wide, k).toBe(true);
+  });
+});
