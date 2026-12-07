@@ -4,47 +4,70 @@ import { MantineProvider } from '@mantine/core';
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import { theme } from '../theme';
-import { editSecret, SecretInput, SHOWN } from './SecretInput';
+import { SecretInput, SHOWN } from './SecretInput';
 
-describe('editSecret', () => {
-  it('adds typed text, takes characters off the end on Backspace, and replaces on text with no bullets', () => {
-    expect(editSecret('', '', 'a')).toBe('a');
-    expect(editSecret('abc', SHOWN, `${SHOWN}d`)).toBe('abcd');
-    expect(editSecret('abc', SHOWN, SHOWN.slice(1))).toBe('ab');
-    expect(editSecret('abc', SHOWN, '')).toBe('');
-    expect(editSecret('abc', SHOWN, 'fresh-one')).toBe('fresh-one');
-    expect(editSecret('', SHOWN, SHOWN.slice(1))).toBe('');
-  });
-});
-
-function Harness({ isSet = false, start = '' }: { isSet?: boolean; start?: string }) {
-  const [v, setV] = useState(start);
-  return <MantineProvider theme={theme}><SecretInput label="Password" value={v} isSet={isSet} onChange={setV} /><output data-testid="real">{v}</output></MantineProvider>;
+function Harness({ isSet = false }: { isSet?: boolean }) {
+  const [v, setV] = useState('');
+  return <MantineProvider theme={theme}><SecretInput label="Password" value={v} isSet={isSet} onChange={setV} /><button>elsewhere</button><output data-testid="real">{v}</output></MantineProvider>;
 }
+const dots = (n: number) => '•'.repeat(n);
 
 describe('SecretInput', () => {
-  it('shows eight bullets however long the password is, and keeps the real password', async () => {
+  it('shows one bullet for each letter while typing, and eight when the box loses focus', async () => {
     const user = userEvent.setup();
     render(<Harness />);
     const box = screen.getByLabelText('Password');
-    expect(box).toHaveValue('');
-    await user.type(box, 'a');
+    await user.click(box);
+    await user.keyboard('abc');
+    expect(box).toHaveValue('abc'); // the browser draws one bullet for each character
+    await user.keyboard('defghijklmnop');
+    expect(box).toHaveValue('abcdefghijklmnop');
+    expect(screen.getByTestId('real')).toHaveTextContent('abcdefghijklmnop');
+    await user.click(screen.getByRole('button', { name: 'elsewhere' }));
     expect(box).toHaveValue(SHOWN);
-    await user.type(box, 'a-much-longer-password-than-eight');
-    expect(box).toHaveValue(SHOWN);
-    expect(screen.getByTestId('real')).toHaveTextContent('aa-much-longer-password-than-eight');
-    await user.type(box, '{Backspace}{Backspace}');
-    expect(screen.getByTestId('real')).toHaveTextContent('aa-much-longer-password-than-eig');
-    expect(box).toHaveAttribute('type', 'password');
+    await user.click(box);
+    expect(box).toHaveValue('abcdefghijklmnop');
   });
-  it('shows eight bullets for a saved password before anything is typed, and a typed one replaces it', async () => {
+  it('is empty while it holds no password', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    const box = screen.getByLabelText('Password');
+    await user.click(box); await user.click(screen.getByRole('button', { name: 'elsewhere' }));
+    expect(box).toHaveValue('');
+  });
+  it('shows eight bullets for a saved password, which can be deleted or typed over', async () => {
     const user = userEvent.setup();
     render(<Harness isSet />);
     const box = screen.getByLabelText('Password');
     expect(box).toHaveValue(SHOWN);
-    expect(screen.getByTestId('real')).toBeEmptyDOMElement();
-    await user.type(box, 'new');
-    expect(screen.getByTestId('real')).toHaveTextContent('new');
+    await user.click(box);
     expect(box).toHaveValue(SHOWN);
+    await user.tab(); await user.click(box);
+    await user.keyboard('{Control>}a{/Control}{Delete}');
+    expect(box).toHaveValue('');
+    expect(box).toHaveAttribute('placeholder', expect.stringMatching(/leave empty to keep the saved one/));
+    expect(screen.getByTestId('real')).toBeEmptyDOMElement();
+    await user.click(screen.getByRole('button', { name: 'elsewhere' })); // nothing typed: the saved password is kept
+    expect(box).toHaveValue(SHOWN);
+    await user.click(box);
+    await user.keyboard('{Control>}a{/Control}new-password');
+    expect(box).toHaveValue('new-password');
+    expect(screen.getByTestId('real')).toHaveTextContent('new-password');
+    await user.tab();
+    expect(box).toHaveValue(SHOWN);
+  });
+  it('lets a typed password be selected and deleted', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    const box = screen.getByLabelText('Password');
+    await user.click(box);
+    await user.keyboard('secret{Control>}a{/Control}{Delete}');
+    expect(box).toHaveValue('');
+    expect(screen.getByTestId('real')).toBeEmptyDOMElement();
+  });
+  it('is a password box', () => {
+    render(<Harness />);
+    expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'password');
+    expect(dots(8)).toBe(SHOWN);
   });
 });
