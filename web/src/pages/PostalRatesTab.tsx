@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Badge, Button, Group, Loader, Modal, Paper, Select, Stack, Switch, Table, Text, TextInput, Title } from '@mantine/core';
-import { IconAlertCircle, IconPlus, IconUpload } from '@tabler/icons-react';
+import { ActionIcon, Alert, Badge, Button, Group, Loader, Modal, Paper, Select, Stack, Switch, Table, Text, TextInput, Title } from '@mantine/core';
+import { IconAlertCircle, IconChevronDown, IconChevronRight, IconPlus, IconUpload } from '@tabler/icons-react';
 import {
   changePrices, createProvider, createRate, createService, deleteProvider, deleteRate, deleteService, getPostal, getPostalHistory, renameProvider, saveRate, saveService,
   type PostalHistoryRow, type PostalOverview, type PostalProvider, type PostalRate, type PostalService, type RateInput, type ServiceInput,
@@ -203,6 +203,9 @@ export function PostalRatesTab({ onChanged }: { onChanged?: () => void }) {
   const [o, setO] = useState<PostalOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showEnded, setShowEnded] = useState(false);
+  /** Providers start collapsed; this holds the ids of those the user has opened. */
+  const [expanded, setExpanded] = useState<Set<number>>(new Set());
+  const toggle = (id: number) => setExpanded((cur) => { const n = new Set(cur); if (!n.delete(id)) n.add(id); return n; });
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [importing, setImporting] = useState(false);
   const [ending, setEnding] = useState(false);
@@ -223,20 +226,26 @@ export function PostalRatesTab({ onChanged }: { onChanged?: () => void }) {
           <Button leftSection={<IconPlus size={14} />} onClick={() => setDialog({ kind: 'provider', provider: null })}>New provider</Button>
         </Group>
       </Group>
-      {o.providers.map((p) => (
+      {o.providers.map((p) => { const isOpen = expanded.has(p.id); return (
         <Stack key={p.id} gap="sm">
           <Group justify="space-between">
-            <Title order={4} c="brand.6">{p.name}</Title>
+            <Group gap="xs">
+              <ActionIcon variant="subtle" aria-expanded={isOpen} aria-label={`${isOpen ? 'Collapse' : 'Expand'} ${p.name}`} onClick={() => toggle(p.id)}>
+                {isOpen ? <IconChevronDown size={18} /> : <IconChevronRight size={18} />}
+              </ActionIcon>
+              <Title order={4} c="brand.6" style={{ cursor: 'pointer' }} onClick={() => toggle(p.id)}>{p.name}</Title>
+              <Text size="sm" c="dimmed">{p.services.length} service{p.services.length === 1 ? '' : 's'}</Text>
+            </Group>
             <Group gap="xs">
               <Button size="xs" variant="default" leftSection={<IconPlus size={14} />} onClick={() => setDialog({ kind: 'service', provider: p, service: null })}>New service</Button>
               <Button size="xs" variant="subtle" onClick={() => setDialog({ kind: 'provider', provider: p })}>Rename</Button>
               <Button size="xs" variant="subtle" color="red" onClick={() => setDialog({ kind: 'delete', what: 'provider', id: p.id, label: `the provider ${p.name}` })}>Delete</Button>
             </Group>
           </Group>
-          {p.services.map((s) => <ServiceBlock key={s.id} s={s} provider={p} showEnded={showEnded} open={setDialog} />)}
-          {p.services.length === 0 && <Text c="dimmed">No services yet.</Text>}
+          {isOpen && p.services.map((s) => <ServiceBlock key={s.id} s={s} provider={p} showEnded={showEnded} open={setDialog} />)}
+          {isOpen && p.services.length === 0 && <Text c="dimmed">No services yet.</Text>}
         </Stack>
-      ))}
+      ); })}
       {o.providers.length === 0 && <Text c="dimmed" ta="center" py="lg">No postal providers yet.</Text>}
       {history.length > 0 && (
         <Paper withBorder p="md" mt="md">

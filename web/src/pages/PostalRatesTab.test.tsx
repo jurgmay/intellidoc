@@ -29,10 +29,29 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+/** Providers start collapsed, so open every one. */
+const openAll = async () => {
+  for (const b of await screen.findAllByRole('button', { name: /^Expand / })) await userEvent.click(b);
+  await screen.findByText('2nd Class');
+};
+
 describe('PostalRatesTab', () => {
+  it('starts with every provider collapsed, and opens and closes one on click', async () => {
+    wrap();
+    const expand = await screen.findByRole('button', { name: 'Expand Royal Mail' });
+    expect(expand).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('2nd Class')).not.toBeInTheDocument();
+    await userEvent.click(expand);
+    expect(await screen.findByText('2nd Class')).toBeInTheDocument();
+    const collapse = screen.getByRole('button', { name: 'Collapse Royal Mail' });
+    expect(collapse).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.click(collapse);
+    expect(screen.queryByText('2nd Class')).not.toBeInTheDocument();
+  });
   it('shows current prices, hides ended ones until asked, and lists the change log', async () => {
     wrap();
-    expect(await screen.findByText('2nd Class')).toBeInTheDocument();
+    await openAll();
+    expect(screen.getByText('2nd Class')).toBeInTheDocument();
     expect(screen.getByText('up to 100g')).toBeInTheDocument();
     expect(screen.queryByText('0.50')).not.toBeInTheDocument();
     await userEvent.click(screen.getByLabelText('Show ended prices'));
@@ -40,12 +59,12 @@ describe('PostalRatesTab', () => {
     expect(screen.getByText(/added provider "Royal Mail"/)).toBeInTheDocument();
   });
   it('will not delete a price that is in use', async () => {
-    wrap(); await screen.findByText('2nd Class');
+    wrap(); await openAll();
     const row = screen.getByText('up to 100g').closest('tr')!;
     expect(within(row).getByRole('button', { name: 'Delete' })).toBeDisabled();
   });
   it('changes prices from a date, sending only the rows that changed', async () => {
-    wrap(); await screen.findByText('2nd Class');
+    wrap(); await openAll();
     await userEvent.click(screen.getByRole('button', { name: 'Change prices from a date' }));
     const dlg = await screen.findByRole('dialog');
     const inputs = within(dlg).getAllByRole('textbox');
@@ -57,7 +76,7 @@ describe('PostalRatesTab', () => {
     expect(calls.find((c) => c.url.endsWith('/price-change'))!.body).toEqual({ effectiveFrom: '2026-11-21', changes: [{ rateId: 11, cost: 0.7, sellPrice: 0.66 }] });
   });
   it('adds a weight band and shows the server\'s field errors', async () => {
-    wrap(); await screen.findByText('2nd Class');
+    wrap(); await openAll();
     await userEvent.click(screen.getByRole('button', { name: 'Add weight band' }));
     const dlg = await screen.findByRole('dialog');
     failNext = new Response(JSON.stringify({ errors: { maxWeightG: 'The highest weight cannot be below the lowest' } }), { status: 422 });
@@ -68,7 +87,7 @@ describe('PostalRatesTab', () => {
     await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url === '/api/postal/services/5/rates' && c.body.maxWeightG === 250)).toBe(true));
   });
   it('locks the weights of a used price in the edit form', async () => {
-    wrap(); await screen.findByText('2nd Class');
+    wrap(); await openAll();
     const row = screen.getByText('up to 100g').closest('tr')!;
     await userEvent.click(within(row).getByRole('button', { name: 'Edit' }));
     const dlg = await screen.findByRole('dialog');
@@ -87,7 +106,7 @@ describe('PostalRatesTab', () => {
       if (url.startsWith('/api/postal/import')) { imports.push(url); return new Response(JSON.stringify({ plan, result: url.includes('apply=1') ? { newProviders: 0, newServices: 1, newBands: 1, changedBands: 1, updatedBands: 0, unchangedBands: 0 } : null }), { status: 200 }); }
       return base(url, init);
     });
-    wrap(); await screen.findByText('2nd Class');
+    wrap(); await openAll();
     await userEvent.click(screen.getByRole('button', { name: /Import prices/ }));
     const dlg = await screen.findByRole('dialog');
     expect(within(dlg).getByRole('button', { name: 'Check file' })).toBeDisabled();
@@ -106,7 +125,7 @@ describe('PostalRatesTab', () => {
       if (url === '/api/postal/end-prices') { const b = JSON.parse(init!.body!); bodies.push(b); return new Response(JSON.stringify({ plan: { lastDay: b.lastDay, rows: [{ rateId: 11 }], services: 1, startingLater: 0 }, ended: b.apply ? 1 : null }), { status: 200 }); }
       return base(url, init);
     });
-    wrap(); await screen.findByText('2nd Class');
+    wrap(); await openAll();
     await userEvent.click(screen.getByRole('button', { name: /End all prices/ }));
     const dlg = await screen.findByRole('dialog');
     await userEvent.click(within(dlg).getByRole('button', { name: 'Check' }));
