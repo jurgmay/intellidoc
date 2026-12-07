@@ -164,7 +164,7 @@ describe('SettingsPage', () => {
       wrap();
       const panel = await open(user);
       const pw = panel.getByLabelText(/Password/);
-      expect(pw).toHaveValue(''); expect(pw).toHaveAttribute('placeholder', expect.stringMatching(/A password is saved/));
+      expect(pw).toHaveValue('••••••••');
       await user.click(panel.getByRole('button', { name: 'Remove saved password' }));
       await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.url === '/api/settings/networkPassword/secret')).toBe(true));
       await waitFor(() => expect(within(screen.getByRole('tabpanel')).queryByRole('button', { name: 'Remove saved password' })).toBeNull());
@@ -342,26 +342,40 @@ describe('folder picker', () => {
 
 describe('DocuWare tab', () => {
   it('has the DocuWare archive group on its own tab, not on General', async () => {
-    const dw = { key: 'docuwareUrl', group: 'DocuWare archive', label: 'Organisation address', type: 'url', description: 'The DocuWare address.', usedBy: 'Watcher.', appliesTo: 'Within a minute.', value: '' };
+    const dw = { key: 'docuwareUrl', group: 'DocuWare archive', label: 'DocuWare Cloud URL', type: 'url', description: 'The DocuWare address.', usedBy: 'Watcher.', appliesTo: 'Within a minute.', value: '' };
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ...payload, groups: [...payload.groups, 'DocuWare archive'], settings: [...payload.settings, dw] }), { status: 200 })));
     wrap();
     await screen.findByText('Make print files automatically');
-    expect(within(screen.getByRole('tabpanel')).queryByText('Organisation address')).toBeNull();
+    expect(within(screen.getByRole('tabpanel')).queryByText('DocuWare Cloud URL')).toBeNull();
     await userEvent.click(screen.getByRole('tab', { name: 'DocuWare' }));
     const panel = within(screen.getByRole('tabpanel'));
     expect(panel.getByRole('heading', { name: 'DocuWare archive' })).toBeInTheDocument();
-    expect(panel.getByLabelText(/Organisation address/)).toBeInTheDocument();
+    expect(panel.getByLabelText(/DocuWare Cloud URL/)).toBeInTheDocument();
+  });
+
+  it('shows the File cabinet ID as wide as the DocuWare Cloud URL', async () => {
+    const url = { key: 'docuwareUrl', group: 'DocuWare archive', label: 'DocuWare Cloud URL', type: 'url', description: 'x', usedBy: 'x', appliesTo: 'x', value: '' };
+    const cab = { key: 'docuwareCabinetId', group: 'DocuWare archive', label: 'File cabinet ID', type: 'text', wide: true, description: 'x', usedBy: 'x', appliesTo: 'x', value: '' };
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ...payload, groups: [...payload.groups, 'DocuWare archive'], settings: [...payload.settings, url, cab] }), { status: 200 })));
+    wrap();
+    await screen.findByText('Make print files automatically');
+    await userEvent.click(screen.getByRole('tab', { name: 'DocuWare' }));
+    const panel = within(screen.getByRole('tabpanel'));
+    const width = (el: HTMLElement) => (el.closest('.mantine-InputWrapper-root') as HTMLElement).style.width;
+    expect(width(panel.getByLabelText(/File cabinet ID/))).toBe(width(panel.getByLabelText(/DocuWare Cloud URL/)));
+    expect(width(panel.getByLabelText(/DocuWare Cloud URL/))).toContain('25rem');
+    expect(width(panel.getByLabelText(/File cabinet ID/))).toBe(width(panel.getByLabelText(/DocuWare Cloud URL/)));
   });
 
   it('has the Save changes and Discard buttons, enabled once something is edited', async () => {
-    const dw = { key: 'docuwareUrl', group: 'DocuWare archive', label: 'Organisation address', type: 'url', description: 'The DocuWare address.', usedBy: 'Watcher.', appliesTo: 'Within a minute.', value: '' };
+    const dw = { key: 'docuwareUrl', group: 'DocuWare archive', label: 'DocuWare Cloud URL', type: 'url', description: 'The DocuWare address.', usedBy: 'Watcher.', appliesTo: 'Within a minute.', value: '' };
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ...payload, groups: [...payload.groups, 'DocuWare archive'], settings: [...payload.settings, dw] }), { status: 200 })));
     wrap();
     await screen.findByText('Make print files automatically');
     await userEvent.click(screen.getByRole('tab', { name: 'DocuWare' }));
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Discard' })).toBeDisabled();
-    await userEvent.type(screen.getByLabelText(/Organisation address/), 'https://dw.example.com');
+    await userEvent.type(screen.getByLabelText(/DocuWare Cloud URL/), 'https://dw.example.com');
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Discard' })).toBeEnabled();
     expect(screen.getByText('1 unsaved change')).toBeInTheDocument();

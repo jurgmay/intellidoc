@@ -1,7 +1,8 @@
-import { Badge, Box, Button, Flex, Group, NumberInput, PasswordInput, Select, Stack, Switch, Text, TextInput } from '@mantine/core';
+import { Badge, Box, Button, Flex, Group, NumberInput, Select, Stack, Switch, Text, TextInput } from '@mantine/core';
 import { useState } from 'react';
 import type { SettingValue, SettingView } from '../api/settings';
 import { FolderPickerModal } from './FolderPickerModal';
+import { SecretInput } from './SecretInput';
 
 interface Props { setting: SettingView; value: SettingValue; changed: boolean; error?: string; onChange: (v: SettingValue) => void; /** For a secret that is saved: removes it. */ onRemoveSecret?: () => void }
 
@@ -51,7 +52,7 @@ export function SettingRow({ setting: s, value, changed, error, onChange, onRemo
         );
         break;
       }
-      control = <TextInput w={W.medium} maw="100%" styles={FULL} label={label} value={value as string} onChange={(e) => onChange(e.currentTarget.value)} error={error} autoComplete="off" />;
+      control = <TextInput w={s.wide ? W.wide : W.medium} maw="100%" styles={FULL} label={label} value={value as string} onChange={(e) => onChange(e.currentTarget.value)} error={error} autoComplete="off" />;
       break;
     case 'email':
     case 'url':
@@ -60,8 +61,7 @@ export function SettingRow({ setting: s, value, changed, error, onChange, onRemo
     case 'secret':
       control = (
         <Stack gap={6}>
-          <PasswordInput w={W.wide} maw="100%" styles={FULL} label={label} value={value as string} onChange={(e) => onChange(e.currentTarget.value)} error={error} autoComplete="new-password"
-            placeholder={s.isSet ? 'A password is saved. Type a new one to replace it.' : undefined} />
+          <SecretInput w={W.wide} maw="100%" styles={FULL} label={label} value={value as string} isSet={s.isSet} onChange={(v) => onChange(v)} error={error} autoComplete="new-password" />
           {s.isSet && onRemoveSecret && <Button variant="subtle" color="red" size="compact-sm" w="fit-content" onClick={onRemoveSecret}>Remove saved password</Button>}
         </Stack>
       );

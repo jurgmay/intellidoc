@@ -7,6 +7,8 @@ export interface SettingView {
   unit?: string; min?: number; max?: number; step?: number; allowed?: number[];
   /** A folder path: show a Browse button. */
   folder?: boolean;
+  /** A short text setting that is shown as wide as an address (an ID or code that is long). */
+  wide?: boolean;
   description: string; usedBy: string; appliesTo: string;
   value: SettingValue; options?: string[];
   /** A secret (password) is never sent: its value is empty and this says whether one is saved. */

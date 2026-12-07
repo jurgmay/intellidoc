@@ -19,6 +19,8 @@ export interface SettingDef {
   step?: number;
   /** A folder path: the Settings screen offers a Browse button that picks a folder on the server. */
   folder?: boolean;
+  /** A text setting that is long (an ID), so the Settings screen shows it as wide as an address. */
+  wide?: boolean;
   description: string;
   /** Where the app uses it, in plain words. */
   usedBy: string;
@@ -559,13 +561,13 @@ export const SETTINGS: SettingDef[] = [
     appliesTo: 'Within a minute.',
   },
   {
-    key: 'docuwareUrl', column: 'docuware_url', group: 'DocuWare archive', label: 'Organisation address', type: 'url',
+    key: 'docuwareUrl', column: 'docuware_url', group: 'DocuWare archive', label: 'DocuWare Cloud URL', type: 'url',
     description: 'The web address of your DocuWare Cloud organisation, for example https://yourcompany.docuware.cloud. Leave off anything after the host name.',
     usedBy: 'The watcher, when it archives a mailpiece in DocuWare.',
     appliesTo: 'Within a minute.',
   },
   {
-    key: 'docuwareCabinetId', column: 'docuware_cabinet_id', group: 'DocuWare archive', label: 'File cabinet ID', type: 'text',
+    key: 'docuwareCabinetId', column: 'docuware_cabinet_id', group: 'DocuWare archive', label: 'File cabinet ID', type: 'text', wide: true,
     description: 'The ID of the file cabinet the mailpieces go in (a long code with dashes). The DocuWare administrator can find it in Configuration, File Cabinets.',
     usedBy: 'The watcher, when it archives a mailpiece in DocuWare.',
     appliesTo: 'Within a minute.',
