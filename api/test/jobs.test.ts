@@ -13,7 +13,7 @@ import { MemoryRepriceStore } from '../src/reprice/memoryStore.js';
 import { MemorySettingsStore } from '../src/settings/store.js';
 
 const job = (id: number, over: Partial<JobDetail> = {}): JobDetail => ({
-  id, customerCode: 'ACME', customerName: 'Acme Energy Ltd', baseName: `ACME_${id}`, pdfFileName: `ACME_${id}.pdf`, receivedAt: '2026-11-20T09:30:00.000Z', status: 'Received',
+  id, accountId: 1, customerCode: 'ACME', customerName: 'Acme Energy Ltd', baseName: `ACME_${id}`, pdfFileName: `ACME_${id}.pdf`, receivedAt: '2026-11-20T09:30:00.000Z', status: 'Received',
   packCount: 10, pageCount: 30, pdfError: null, batchCount: 1, composedBatchCount: 0, runSheetsEmailedAt: null, batches: [{ id: id * 10, batchCode: 7000 + id, status: 'Created', mailpieceCount: 10, files: [] }], ...over,
 });
 let app: FastifyInstance; let store: MemoryJobStore; let composer: MemoryJobComposer;

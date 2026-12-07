@@ -8,16 +8,23 @@ import { theme } from '../theme';
 import { JobsPage, printFilesLabel } from './JobsPage';
 
 const job = (id: number, over: object = {}) => ({
-  id, customerCode: 'ACME', customerName: 'Acme Energy Ltd', baseName: `ACME_${id}`, pdfFileName: `ACME_${id}.pdf`, receivedAt: '2026-11-20T09:30:00.000Z', status: 'Received',
+  id, accountId: 5, customerCode: 'ACME', customerName: 'Acme Energy Ltd', baseName: `ACME_${id}`, pdfFileName: `ACME_${id}.pdf`, receivedAt: '2026-11-20T09:30:00.000Z', status: 'Received',
   packCount: 10, pageCount: 30, pdfError: null, batchCount: 2, composedBatchCount: 0, runSheetsEmailedAt: null, ...over,
+});
+const mailpiece = (over: object = {}) => ({
+  mailpieceId: 901, sequenceNumber: 1, batchCode: 7001, batchStatus: 'Created', job: 'ACME_3', releaseDate: '2026-11-20T00:00:00.000Z', addressLines: ['Ann Patel', '1 High Street', 'Town'], postcode: 'AB1 2CD', isCancelled: false,
+  accountCode: 'ACME', accountName: 'Acme', accountPath: 'Acme', invoicingCode: null, invoicingName: null, brand: null, priceSell: 1.2, priceIncomplete: false,
+  packs: [{ packId: 1, packGuid: 'aaaaaaaa-0000-0000-0000-000000000001', jobGuid: 'bbbbbbbb-0000-0000-0000-000000000001', position: 1, sequence: 1, startPage: 1, pageCount: 2, releaseDate: '2026-11-20T00:00:00.000Z', references: { Ref: 'X1' } }], ...over,
 });
 const detail = (id: number) => ({ ...job(id), batches: [
   { id: 1, batchCode: 7001, status: 'Created', mailpieceCount: 6, files: [{ fileName: '7001_1.pdf', segment: 1, mailpieces: 6, pages: 20 }] },
   { id: 2, batchCode: 7002, status: 'Created', mailpieceCount: 4, files: [] }] });
 
 let calls: { url: string; method: string; body?: any }[]; // eslint-disable-line @typescript-eslint/no-explicit-any
+let pieceRows: object[];
 let rows: object[]; let canCompose: boolean; let composeFails: string | null; let runSheetEmail: object | null;
 beforeEach(() => {
+  pieceRows = [mailpiece()];
   calls = []; canCompose = true; composeFails = null; runSheetEmail = null;
   rows = [job(3), job(2, { composedBatchCount: 2 }), job(1, { status: 'PDF Rejected', pdfError: 'Pack 12 is past the end', composedBatchCount: 0 })];
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: { method?: string; body?: string }) => {
@@ -29,13 +36,14 @@ beforeEach(() => {
     if (method === 'POST') return composeFails
       ? new Response(JSON.stringify({ error: composeFails }), { status: 409 })
       : new Response(JSON.stringify({ runSheetEmail, batches: [{ batchCode: 7001, files: ['7001_1.pdf'], mrdfFile: null, skipped: null }, { batchCode: 7002, files: [], mrdfFile: null, skipped: 'already composed' }] }), { status: 200 });
+    if (url.startsWith('/api/recipients/search')) return new Response(JSON.stringify({ scope: { id: 5, label: 'Acme' }, truncated: false, rows: pieceRows }), { status: 200 });
     if (/^\/api\/jobs\/\d+$/.test(url)) return new Response(JSON.stringify(detail(Number(url.split('/').pop()))), { status: 200 });
     return new Response(JSON.stringify({ rows, canCompose, composeUnavailable: canCompose ? null : 'COMPOSE_OUT_DIR is not set on the API server.' }), { status: 200 });
   }));
 });
 afterEach(() => vi.unstubAllGlobals());
 const show = () => render(<MantineProvider theme={theme}><Notifications /><MemoryRouter><JobsPage /></MemoryRouter></MantineProvider>);
-const rowOf = async (id: number) => (await screen.findAllByRole('row')).find((r) => within(r).queryByText(`ACME_${id}.pdf`))!;
+const rowOf = async (id: number) => (await screen.findAllByTestId('job')).find((r) => within(r).queryByText(`ACME_${id}.pdf`))!;
 
 describe('printFilesLabel', () => {
   it('says none, all or some', () => {
@@ -97,6 +105,45 @@ describe('JobsPage', () => {
     expect(await screen.findByText('Job 3: ACME_3.pdf')).toBeInTheDocument();
     expect(screen.getByText('7001_1.pdf')).toBeInTheDocument();
     expect(screen.getByText('None yet')).toBeInTheDocument();
+  });
+  it('shows the batches of a job when its row is clicked, and hides them when it is clicked again', async () => {
+    show();
+    const r3 = await rowOf(3);
+    const band = within(r3).getByRole('button', { name: 'Show the batches in job 3' });
+    expect(band).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('Batch 7001')).toBeNull();
+    await userEvent.click(band);
+    expect(await screen.findByText('Batch 7001')).toBeInTheDocument();
+    expect(screen.getByText('Batch 7002')).toBeInTheDocument();
+    expect(calls.some((c) => c.url === '/api/jobs/3')).toBe(true);
+    await userEvent.click(within(r3).getByRole('button', { name: 'Hide the batches in job 3' }));
+    expect(screen.queryByText('Batch 7001')).toBeNull();
+  });
+  it('shows the mailpieces of a batch, in the customer\'s account, and the letters of a mailpiece', async () => {
+    show();
+    await userEvent.click(within(await rowOf(3)).getByRole('button', { name: 'Show the batches in job 3' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Show the mailpieces in batch 7001' }));
+    expect(await screen.findByText('Ann Patel')).toBeInTheDocument();
+    expect(calls.some((c) => c.url === '/api/recipients/search?accountId=5&batchId=1&offset=0&limit=50')).toBe(true);
+    expect(screen.queryByTestId('pack')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Show the letters for Ann Patel' }));
+    const letter = await screen.findByTestId('pack');
+    expect(within(letter).getByText('aaaaaaaa-0000-0000-0000-000000000001')).toBeInTheDocument();
+    expect(within(letter).getByText('X1')).toBeInTheDocument();
+  });
+  it('does not open or close the job when its buttons are used', async () => {
+    show();
+    const r3 = await rowOf(3);
+    await userEvent.click(within(r3).getByRole('button', { name: 'Details' }));
+    expect(await screen.findByText('Job 3: ACME_3.pdf')).toBeInTheDocument();
+    expect(within(r3).getByRole('button', { name: 'Show the batches in job 3' })).toHaveAttribute('aria-expanded', 'false');
+  });
+  it('says so when a batch has no mailpieces, and shows why when they cannot be loaded', async () => {
+    pieceRows = [];
+    show();
+    await userEvent.click(within(await rowOf(3)).getByRole('button', { name: 'Show the batches in job 3' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Show the mailpieces in batch 7002' }));
+    expect(await screen.findByText('No mailpieces in this batch.')).toBeInTheDocument();
   });
   it('downloads and e-mails the run sheets from the details', async () => {
     show();

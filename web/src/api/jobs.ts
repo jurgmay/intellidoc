@@ -3,7 +3,7 @@ import { api } from './client';
 export type JobStatus = 'Received' | 'Awaiting PDF' | 'PDF Rejected';
 export const JOB_STATUSES: JobStatus[] = ['Received', 'Awaiting PDF', 'PDF Rejected'];
 export interface JobRow {
-  id: number; customerCode: string; customerName: string; baseName: string; pdfFileName: string; receivedAt: string; status: JobStatus;
+  id: number; accountId: number; customerCode: string; customerName: string; baseName: string; pdfFileName: string; receivedAt: string; status: JobStatus;
   packCount: number | null; pageCount: number | null; pdfError: string | null; batchCount: number; composedBatchCount: number;
   runSheetsEmailedAt: string | null;
 }
