@@ -5,6 +5,7 @@ import { Notifications } from '@mantine/notifications';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { theme } from '../theme';
 import { SettingsPage } from './SettingsPage';
+import { workflowShare } from './SettingRow';
 
 const payload = {
   groups: ['Enclosing', 'PDF and alerts', 'Print production settings', 'Page size', 'Envelope window', 'Sequence number', 'MRDF OCR code', 'MRDF Data Matrix', 'Network access', 'Workflow server', 'Email settings', 'H-POD API settings'],
@@ -329,6 +330,36 @@ describe('folder picker', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Use this folder' }));
     await waitFor(() => expect(screen.getByDisplayValue('D:\\In\\Customers')).toBeInTheDocument());
     expect(screen.getByText('changed')).toBeInTheDocument();
+  });
+  describe('where Browse opens', () => {
+    const folder = (value: string) => ({ key: 'folderIn', group: 'Workflow server', label: "'In' folder", type: 'text', folder: true, description: 'Where files arrive.', usedBy: 'Watcher.', appliesTo: 'Restart.', value });
+    const run = async (value: string, network: string, shared: string) => {
+      const asked: string[] = [];
+      const settings = payload.settings.map((x) => (x.key === 'workflowNetworkPath' ? { ...x, value: network } : x));
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        if (url.startsWith('/api/settings/browse-folders')) { const p = decodeURIComponent(url.split('path=')[1] ?? ''); asked.push(p); return new Response(JSON.stringify({ path: p, parent: null, windows: true, folders: [] }), { status: 200 }); }
+        return new Response(JSON.stringify({ ...payload, settings: [...settings, { key: 'workflowSharedFolder', group: 'Workflow server', label: 'Shared folder', type: 'text', description: 'x', usedBy: 'x', appliesTo: 'x', value: shared }, folder(value)] }), { status: 200 });
+      }));
+      wrap();
+      await screen.findByText('Make print files automatically');
+      await userEvent.click(screen.getByRole('tab', { name: 'Network' }));
+      await userEvent.click(await screen.findByRole('button', { name: "Browse for 'In' folder" }));
+      await waitFor(() => expect(asked.length).toBeGreaterThan(0));
+      return asked[0];
+    };
+    it('is the workflow server share when the folder is empty and the network path and shared folder are set', async () => {
+      expect(await run('', '\\\\wf01', 'IntelliDoc')).toBe('\\\\wf01\\IntelliDoc');
+    });
+    it('is the folder\'s own value when it has one', async () => {
+      expect(await run('D:\\In', '\\\\wf01', 'IntelliDoc')).toBe('D:\\In');
+    });
+    it('is the list of drives when the share is not fully set', async () => {
+      expect(await run('', '\\\\wf01', '')).toBe('');
+    });
+  });
+  it('joins the network path and shared folder with one backslash', () => {
+    expect(workflowShare('\\\\wf01\\', '\\IntelliDoc')).toBe('\\\\wf01\\IntelliDoc');
+    expect(workflowShare('', 'x')).toBe(''); expect(workflowShare('\\\\wf01', '  ')).toBe('');
   });
   it('shows the server\'s message when a typed folder is not there', async () => {
     const folderSetting = { key: 'folderIn', group: 'Workflow server', label: "'In' folder", type: 'text', folder: true, description: 'Where files arrive.', usedBy: 'Watcher.', appliesTo: 'Restart.', value: '' };

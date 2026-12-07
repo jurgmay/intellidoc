@@ -4,7 +4,7 @@ import { notifications } from '@mantine/notifications';
 import { IconAlertCircle, IconEye } from '@tabler/icons-react';
 import { getSettings, removeSecret, saveSettings, testEmail, testHpod, type SettingsPayload, type SettingValue } from '../api/settings';
 import { ApiError } from '../api/client';
-import { SettingRow } from './SettingRow';
+import { SettingRow, workflowShare } from './SettingRow';
 import { BatchCodeCard } from './BatchCodeCard';
 import { MarksPreviewModal } from './MarksPreviewModal';
 import { TestButton } from './TestButton';
@@ -82,7 +82,8 @@ export function SettingsPage() {
         <Stack gap="xl">
           {rows.map((s) => (
             <SettingRow key={s.key} setting={s} value={draft[s.key]!} changed={dirty.includes(s.key)} error={errors[s.key]}
-              onChange={(v) => setDraft((d) => ({ ...d, [s.key]: v }))} onRemoveSecret={s.type === 'secret' ? () => removeSaved(s.key) : undefined} />
+              onChange={(v) => setDraft((d) => ({ ...d, [s.key]: v }))} onRemoveSecret={s.type === 'secret' ? () => removeSaved(s.key) : undefined}
+              browseFrom={s.folder ? workflowShare(String(draft['workflowNetworkPath'] ?? ''), String(draft['workflowSharedFolder'] ?? '')) : undefined} />
           ))}
         </Stack>
         {after[g]}

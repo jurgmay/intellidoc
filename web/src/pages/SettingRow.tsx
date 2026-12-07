@@ -4,7 +4,7 @@ import type { SettingValue, SettingView } from '../api/settings';
 import { FolderPickerModal } from './FolderPickerModal';
 import { SecretInput } from './SecretInput';
 
-interface Props { setting: SettingView; value: SettingValue; changed: boolean; error?: string; onChange: (v: SettingValue) => void; /** For a secret that is saved: removes it. */ onRemoveSecret?: () => void }
+interface Props { setting: SettingView; value: SettingValue; changed: boolean; error?: string; onChange: (v: SettingValue) => void; /** For a secret that is saved: removes it. */ onRemoveSecret?: () => void; /** Where Browse opens for a folder setting that is empty (the workflow server's share, when it is set). */ browseFrom?: string }
 
 /** Fixed control widths (px): numbers all 140, medium for short text and choices, wide for addresses and passwords (the left column is at most 400 px). Folders fill the row. */
 const W = { small: 140, withUnit: 140, medium: 240, wide: 400 };
@@ -12,7 +12,13 @@ const W = { small: 140, withUnit: 140, medium: 240, wide: 400 };
 /** The label and any error may use the full 400 px column even when the field itself is narrower. */
 const FULL = { label: { width: 'max-content', maxWidth: 400 }, error: { width: 'max-content', maxWidth: 400 } } as const;
 
-export function SettingRow({ setting: s, value, changed, error, onChange, onRemoveSecret }: Props) {
+/** The workflow server's share as one path (`\\server` and `Share` make `\\server\Share`), or '' unless both are set. */
+export function workflowShare(networkPath: string, sharedFolder: string): string {
+  const server = networkPath.trim().replace(/[\\/]+$/, ''); const share = sharedFolder.trim().replace(/^[\\/]+/, '');
+  return server && share ? `${server}\\${share}` : '';
+}
+
+export function SettingRow({ setting: s, value, changed, error, onChange, onRemoveSecret, browseFrom }: Props) {
   const [picking, setPicking] = useState(false);
   const label = (
     <Group gap="xs">
@@ -47,7 +53,7 @@ export function SettingRow({ setting: s, value, changed, error, onChange, onRemo
               <TextInput label={label} value={value as string} onChange={(e) => onChange(e.currentTarget.value)} error={error} autoComplete="off" style={{ flex: 1 }} />
               <Button variant="default" onClick={() => setPicking(true)} aria-label={`Browse for ${s.label}`}>Browse…</Button>
             </Group>
-            <FolderPickerModal opened={picking} onClose={() => setPicking(false)} title={s.label} start={value as string} onPick={(p) => { onChange(p); setPicking(false); }} />
+            <FolderPickerModal opened={picking} onClose={() => setPicking(false)} title={s.label} start={(value as string).trim() !== '' ? (value as string) : browseFrom ?? ''} onPick={(p) => { onChange(p); setPicking(false); }} />
           </>
         );
         break;
