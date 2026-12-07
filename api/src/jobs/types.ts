@@ -2,7 +2,7 @@ export const JOB_STATUSES = ['Received', 'Awaiting PDF', 'PDF Rejected'] as cons
 export type JobStatus = (typeof JOB_STATUSES)[number];
 
 export interface JobRow {
-  id: number; customerCode: string; customerName: string; baseName: string; pdfFileName: string;
+  id: number; /** The customer's account, which a search of its mailpieces is made in. */ accountId: number; customerCode: string; customerName: string; baseName: string; pdfFileName: string;
   /** When the job was received (ISO, UTC). */
   receivedAt: string; status: JobStatus; packCount: number | null; pageCount: number | null; pdfError: string | null;
   batchCount: number;

@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Badge, Button, Group, Loader, Modal, Paper, Select, Stack, Table, Text, TextInput, Title } from '@mantine/core';
+import { Alert, Badge, Box, Button, Group, Loader, Modal, Paper, Select, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { IconAlertCircle } from '@tabler/icons-react';
+import { IconAlertCircle, IconChevronRight } from '@tabler/icons-react';
+import { listBatchMailpieces, type RecipientRow } from '../api/recipients';
+import { Field, MailpieceCard } from './MailpieceCard';
+import { MailpiecePriceModal } from './MailpiecePriceModal';
 import { composeJob, emailRunSheets, getJob, JOB_STATUSES, listJobs, runSheetsUrl, type JobDetail, type JobRow, type RunSheetEmail } from '../api/jobs';
 
+const PAGE = 50;
 const STATUS_COLOUR: Record<string, string> = { Received: 'green', 'Awaiting PDF': 'yellow', 'PDF Rejected': 'red' };
 const when = (iso: string): string => new Date(iso).toLocaleString('en-GB', { timeZone: 'Europe/London', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
@@ -37,12 +41,67 @@ export function JobsPage() {
   const [working, setWorking] = useState<number | null>(null);
   const [open, setOpen] = useState<JobDetail | null>(null);
   const [confirm, setConfirm] = useState<JobRow | null>(null);
+  // the drill-down: a job shows its batches, a batch its mailpieces, a mailpiece its letters
+  const [openJobs, setOpenJobs] = useState<number[]>([]);
+  const [details, setDetails] = useState<Record<number, JobDetail>>({});
+  const [openBatches, setOpenBatches] = useState<number[]>([]);
+  const [pieces, setPieces] = useState<Record<number, { rows: RecipientRow[]; more: boolean }>>({});
+  const [openPieces, setOpenPieces] = useState<number[]>([]);
+  const [loading, setLoading] = useState<string[]>([]);
+  const [problems, setProblems] = useState<Record<string, string>>({});
+  const [priceOf, setPriceOf] = useState<number | null>(null);
+  const flag = (key: string, on: boolean) => setLoading((l) => (on ? [...l, key] : l.filter((x) => x !== key)));
+  const fail = (key: string, message: string | null) => setProblems((p) => { const { [key]: _gone, ...rest } = p; return message === null ? rest : { ...rest, [key]: message }; });
 
   const load = useCallback(async () => {
     try { const r = await listJobs(search, status); setRows(r.rows); setCan({ ok: r.canCompose, why: r.composeUnavailable }); setError(null); }
     catch (e) { setError((e as Error).message); }
   }, [search, status]);
   useEffect(() => { const t = setTimeout(() => { void load(); }, 250); return () => clearTimeout(t); }, [load]);
+
+  /** After print files or run sheets change, show the new state in the details box and in an opened job. */
+  async function refreshDetail(id: number) {
+    if (open?.id === id) setOpen(await getJob(id));
+    if (details[id]) { const d = await getJob(id); setDetails((x) => ({ ...x, [id]: d })); }
+  }
+
+  async function loadDetail(id: number) {
+    flag(`job${id}`, true); fail(`job${id}`, null);
+    try { const d = await getJob(id); setDetails((x) => ({ ...x, [id]: d })); }
+    catch (e) { fail(`job${id}`, (e as Error).message); }
+    finally { flag(`job${id}`, false); }
+  }
+  function toggleJob(id: number) {
+    const opening = !openJobs.includes(id);
+    setOpenJobs((o) => (opening ? [...o, id] : o.filter((x) => x !== id)));
+    if (opening) void loadDetail(id);
+  }
+
+  /** Fetches the next page of a batch's mailpieces, in the customer's account. */
+  async function loadPieces(accountId: number, batchId: number, offset: number) {
+    const key = `batch${batchId}`;
+    flag(key, true); fail(key, null);
+    try {
+      const r = await listBatchMailpieces(accountId, batchId, offset, PAGE);
+      setPieces((p) => ({ ...p, [batchId]: { rows: [...(offset === 0 ? [] : p[batchId]?.rows ?? []), ...r.rows], more: r.truncated } }));
+    } catch (e) { fail(key, (e as Error).message); }
+    finally { flag(key, false); }
+  }
+  function toggleBatch(accountId: number, batchId: number) {
+    const opening = !openBatches.includes(batchId);
+    setOpenBatches((o) => (opening ? [...o, batchId] : o.filter((x) => x !== batchId)));
+    if (opening && !pieces[batchId]) void loadPieces(accountId, batchId, 0);
+  }
+  const togglePiece = (id: number) => setOpenPieces((o) => (o.includes(id) ? o.filter((x) => x !== id) : [...o, id]));
+
+  /** A header band that shows or hides what is under it, by click or by Enter or Space (as on the Batches page). */
+  const bandProps = (open: boolean, label: string, onToggle: () => void) => ({
+    role: 'button' as const, tabIndex: 0, 'aria-expanded': open, 'aria-label': `${open ? 'Hide' : 'Show'} ${label}`,
+    style: { cursor: 'pointer', borderBottom: open ? '1px solid var(--mantine-color-default-border)' : undefined },
+    onClick: onToggle,
+    onKeyDown: (e: React.KeyboardEvent) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onToggle(); } },
+  });
+  const chevron = (open: boolean) => <IconChevronRight size={18} style={{ flex: 'none', marginTop: 4, transition: 'transform 150ms', transform: open ? 'rotate(90deg)' : undefined }} aria-hidden />;
 
   async function make(j: JobRow, onlyNew: boolean) {
     setConfirm(null); setWorking(j.id);
@@ -52,7 +111,7 @@ export function JobsPage() {
       notifications.show({ color: 'green', title: `Print files made for job ${j.id}`, message: `${plural(made.length, 'batch', 'batches')}, ${plural(made.flatMap((b) => b.files).length, 'file', 'files')}${batches.some((b) => b.skipped) ? `; ${batches.filter((b) => b.skipped).length} left alone` : ''}.` });
       if (batches_email(res)) notifications.show(batches_email(res)!);
       await load();
-      if (open?.id === j.id) setOpen(await getJob(j.id));
+      await refreshDetail(j.id);
     } catch (e) { notifications.show({ color: 'red', title: 'Print files not made', message: (e as Error).message, autoClose: false }); }
     finally { setWorking(null); }
   }
@@ -63,7 +122,7 @@ export function JobsPage() {
       const r = await emailRunSheets(j.id);
       notifications.show({ color: 'green', title: `Run sheets e-mailed for job ${j.id}`, message: emailSummary(r) });
       await load();
-      if (open?.id === j.id) setOpen(await getJob(j.id));
+      await refreshDetail(j.id);
     } catch (e) { notifications.show({ color: 'red', title: 'Run sheets not e-mailed', message: (e as Error).message, autoClose: false }); }
     finally { setWorking(null); }
   }
@@ -86,39 +145,77 @@ export function JobsPage() {
       {!can.ok && <Alert color="yellow" icon={<IconAlertCircle size={16} />} title="Print files cannot be made from here">{can.why}</Alert>}
       {!rows && !error && <Loader size="sm" />}
       {rows && (
-        <Table withTableBorder highlightOnHover>
-          <Table.Thead><Table.Tr>
-            <Table.Th ta="center">Job</Table.Th><Table.Th>Customer</Table.Th><Table.Th>File</Table.Th><Table.Th>Received</Table.Th><Table.Th>Status</Table.Th>
-            <Table.Th ta="right">Packs</Table.Th><Table.Th ta="right">Pages</Table.Th><Table.Th>Print files</Table.Th><Table.Th />
-          </Table.Tr></Table.Thead>
-          <Table.Tbody>
-            {rows.map((j) => (
-              <Table.Tr key={j.id}>
-                <Table.Td ta="center">{j.id}</Table.Td>
-                <Table.Td>{j.customerName} <Text span c="dimmed" size="xs">({j.customerCode})</Text></Table.Td>
-                <Table.Td>{j.pdfFileName}</Table.Td>
-                <Table.Td>{when(j.receivedAt)}</Table.Td>
-                <Table.Td><Badge color={STATUS_COLOUR[j.status] ?? 'gray'} variant="light" title={j.pdfError ?? undefined}>{j.status}</Badge></Table.Td>
-                <Table.Td ta="right">{j.packCount ?? ''}</Table.Td>
-                <Table.Td ta="right">{j.pageCount ?? ''}</Table.Td>
-                <Table.Td>{printFilesLabel(j)}</Table.Td>
-                <Table.Td>
+        <Stack gap="xs">
+          {rows.map((j) => {
+            const isOpen = openJobs.includes(j.id);
+            const d = details[j.id];
+            return (
+              <Paper key={j.id} withBorder data-testid="job" aria-label={`Job ${j.id}`}>
+                <Group {...bandProps(isOpen, `the batches in job ${j.id}`, () => toggleJob(j.id))} justify="space-between" align="flex-start" wrap="nowrap" p="sm" bg="var(--mantine-color-default-hover)">
+                  {chevron(isOpen)}
+                  <div style={{ minWidth: 0, flex: '1 1 14rem' }}>
+                    <Group gap="xs" wrap="nowrap"><Text fw={600}>Job {j.id}</Text><Badge size="xs" color={STATUS_COLOUR[j.status] ?? 'gray'} variant="light" title={j.pdfError ?? undefined}>{j.status}</Badge></Group>
+                    <Text size="sm" c="dimmed">{j.pdfFileName}</Text>
+                  </div>
+                  <div style={{ flex: '3 1 28rem', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(9.5rem, 1fr))', gap: 'var(--mantine-spacing-sm) var(--mantine-spacing-xl)', alignItems: 'start' }}>
+                    <Field label="Customer">{j.customerName} <Text span c="dimmed" size="xs">({j.customerCode})</Text></Field>
+                    <Field label="Received">{when(j.receivedAt)}</Field>
+                    <Field label="Letters">{j.packCount ?? ''}</Field>
+                    <Field label="Pages">{j.pageCount ?? ''}</Field>
+                    <Field label="Print files">{printFilesLabel(j)}</Field>
+                  </div>
                   <Group gap="xs" wrap="nowrap" justify="flex-end">
-                    <Button size="xs" variant="subtle" onClick={() => { void show(j); }}>Details</Button>
+                    <Button size="xs" variant="subtle" onClick={(e) => { e.stopPropagation(); void show(j); }}>Details</Button>
                     {j.status === 'Received' && j.batchCount > 0 && (
                       <Button size="xs" loading={working === j.id} disabled={!can.ok || working !== null} variant={j.composedBatchCount === 0 ? 'filled' : 'default'}
-                        onClick={() => (j.composedBatchCount === 0 ? void make(j, false) : setConfirm(j))}>
+                        onClick={(e) => { e.stopPropagation(); if (j.composedBatchCount === 0) void make(j, false); else setConfirm(j); }}>
                         {j.composedBatchCount === 0 ? 'Make print files' : 'Make again'}
                       </Button>
                     )}
                   </Group>
-                </Table.Td>
-              </Table.Tr>
-            ))}
-            {rows.length === 0 && <Table.Tr><Table.Td colSpan={9}><Text c="dimmed" ta="center">No jobs match.</Text></Table.Td></Table.Tr>}
-          </Table.Tbody>
-        </Table>
+                </Group>
+                {isOpen && (
+                  <Stack gap="xs" p="sm">
+                    {loading.includes(`job${j.id}`) && !d && <Loader size="sm" aria-label="Loading batches" />}
+                    {problems[`job${j.id}`] && <Alert color="red" icon={<IconAlertCircle size={16} />}>{problems[`job${j.id}`]} <Button size="compact-xs" variant="subtle" onClick={() => { void loadDetail(j.id); }}>Try again</Button></Alert>}
+                    {d && d.batches.length === 0 && <Text size="sm" c="dimmed">No batches in this job.</Text>}
+                    {d?.batches.map((b) => {
+                      const bOpen = openBatches.includes(b.id);
+                      const got = pieces[b.id];
+                      const key = `batch${b.id}`;
+                      return (
+                        <Paper key={b.id} withBorder data-testid="job-batch" aria-label={`Batch ${b.batchCode}`}>
+                          <Group {...bandProps(bOpen, `the mailpieces in batch ${b.batchCode}`, () => toggleBatch(j.accountId, b.id))} justify="space-between" align="flex-start" wrap="nowrap" p="sm" bg="var(--mantine-color-default-hover)">
+                            {chevron(bOpen)}
+                            <div style={{ minWidth: 0, flex: '1 1 14rem' }}>
+                              <Group gap="xs" wrap="nowrap"><Text fw={600}>Batch {b.batchCode}</Text><Badge size="xs" variant="light" color={b.status === 'Cancelled' ? 'red' : undefined}>{b.status}</Badge></Group>
+                            </div>
+                            <Group gap="xl" align="flex-start" wrap="wrap" style={{ flex: '3 1 28rem' }}>
+                              <Field label="Mailpieces">{b.mailpieceCount}</Field>
+                              <Field label="Print files">{b.files.length === 0 ? <Text span c="dimmed" size="sm">None yet</Text> : b.files.map((f) => <div key={f.fileName}>{f.fileName}</div>)}</Field>
+                            </Group>
+                          </Group>
+                          {bOpen && (
+                            <Stack gap="xs" p="sm">
+                              {loading.includes(key) && !got && <Loader size="sm" aria-label="Loading mailpieces" />}
+                              {problems[key] && <Alert color="red" icon={<IconAlertCircle size={16} />}>{problems[key]} <Button size="compact-xs" variant="subtle" onClick={() => { void loadPieces(j.accountId, b.id, got?.rows.length ?? 0); }}>Try again</Button></Alert>}
+                              {got && got.rows.length === 0 && <Text size="sm" c="dimmed">No mailpieces in this batch.</Text>}
+                              {got?.rows.map((r) => <MailpieceCard key={r.mailpieceId} row={r} showSequence open={openPieces.includes(r.mailpieceId)} onToggle={() => togglePiece(r.mailpieceId)} onPrice={setPriceOf} />)}
+                              {got?.more && <Box><Button variant="default" size="compact-sm" loading={loading.includes(key)} onClick={() => { void loadPieces(j.accountId, b.id, got.rows.length); }}>Show more mailpieces</Button></Box>}
+                            </Stack>
+                          )}
+                        </Paper>
+                      );
+                    })}
+                  </Stack>
+                )}
+              </Paper>
+            );
+          })}
+          {rows.length === 0 && <Text c="dimmed" ta="center">No jobs match.</Text>}
+        </Stack>
       )}
+      <MailpiecePriceModal mailpieceId={priceOf} onClose={() => setPriceOf(null)} />
 
       <Modal opened={confirm !== null} onClose={() => setConfirm(null)} title={`Make the print files for job ${confirm?.id} again?`}>
         <Stack>
