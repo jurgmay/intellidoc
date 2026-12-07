@@ -25,7 +25,7 @@ export function BatchCodeCard({ info, onChanged }: { info: BatchCodeInfo; onChan
           <Stack gap="xs">
             <Text size="sm">Highest batch code used so far: <b>{info.highestUsed ?? 'none yet'}</b></Text>
             <Group align="flex-end">
-              <NumberInput label="Next batch code" value={next} onChange={setNext} min={1} allowDecimal={false} allowNegative={false} error={error} thousandSeparator="" style={{ flex: 1 }} />
+              <NumberInput label="Next batch code" value={next} onChange={setNext} min={1} allowDecimal={false} allowNegative={false} error={error} thousandSeparator="" w={140} />
               <Button loading={busy} onClick={set} disabled={Number(next) === info.next}>Set</Button>
             </Group>
           </Stack>
