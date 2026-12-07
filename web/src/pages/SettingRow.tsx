@@ -5,8 +5,8 @@ import { FolderPickerModal } from './FolderPickerModal';
 
 interface Props { setting: SettingView; value: SettingValue; changed: boolean; error?: string; onChange: (v: SettingValue) => void; /** For a secret that is saved: removes it. */ onRemoveSecret?: () => void }
 
-/** Fixed control widths (px): small for numbers, medium for short text and choices, wide for addresses and passwords (the left column is at most 400 px). Folders fill the row. */
-const W = { small: 110, withUnit: 190, medium: 240, wide: 400 };
+/** Fixed control widths (px): numbers all 140, medium for short text and choices, wide for addresses and passwords (the left column is at most 400 px). Folders fill the row. */
+const W = { small: 140, withUnit: 140, medium: 240, wide: 400 };
 
 /** The label and any error may use the full 400 px column even when the field itself is narrower. */
 const FULL = { label: { width: 'max-content', maxWidth: 400 }, error: { width: 'max-content', maxWidth: 400 } } as const;
@@ -31,7 +31,7 @@ export function SettingRow({ setting: s, value, changed, error, onChange, onRemo
           allowDeselect={false} error={error} />
       ) : (
         <NumberInput w={s.unit ? W.withUnit : W.small} maw="100%" styles={FULL} label={label} value={value as number} onChange={(v) => onChange(v as number)} min={s.min} max={s.max} step={s.step ?? 1}
-          decimalScale={s.type === 'integer' ? 0 : 3} rightSection={<Text size="xs" c="dimmed" pr="xs">{s.unit}</Text>} rightSectionWidth={s.unit ? 80 : undefined}
+          decimalScale={s.type === 'integer' ? 0 : 3} rightSection={<Text size="xs" c="dimmed" pr="xs">{s.unit}</Text>} rightSectionWidth={s.unit ? 76 : undefined}
           error={error} allowNegative={false} />
       );
       break;
