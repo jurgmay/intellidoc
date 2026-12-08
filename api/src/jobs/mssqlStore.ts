@@ -41,9 +41,24 @@ export class MssqlJobStore implements JobStore {
   }
 
   async get(id: number): Promise<JobDetail> {
-    const [j, b, f] = await Promise.all([
+    const [j, b, w, f] = await Promise.all([
       this.pool.request().input('id', sql.BigInt, id).query(`SELECT ${ROW} WHERE j.job_id = @id`),
-      this.pool.request().input('id', sql.BigInt, id).query('SELECT batch_id, batch_code, current_status, mailpiece_count FROM intellidoc.batch WHERE job_id = @id ORDER BY batch_code'),
+      this.pool.request().input('id', sql.BigInt, id).query(`SELECT b.batch_id, b.batch_code, b.current_status, b.mailpiece_count, si.description AS envelope, pp.name AS provider, ps.name AS service,
+                s.pages, s.sell, s.unpriced
+              FROM intellidoc.batch b
+              INNER JOIN intellidoc.stock_item si ON si.stock_item_id = b.outer_stock_item_id
+              INNER JOIN intellidoc.postal_service ps ON ps.postal_service_id = b.postal_service_id
+              INNER JOIN intellidoc.postal_provider pp ON pp.postal_provider_id = ps.postal_provider_id
+              CROSS APPLY (
+                SELECT SUM(m.page_count) AS pages,
+                       SUM(CASE WHEN m.priced_at IS NOT NULL THEN m.production_sell + m.postage_sell ELSE 0 END) AS sell,
+                       SUM(CASE WHEN m.priced_at IS NULL THEN 1 ELSE 0 END) AS unpriced
+                FROM intellidoc.mailpiece m WHERE m.batch_id = b.batch_id AND m.is_cancelled = 0) s
+              WHERE b.job_id = @id ORDER BY b.batch_code`),
+      this.pool.request().input('id', sql.BigInt, id).query(`SELECT DISTINCT m.batch_id, r.max_weight_g FROM intellidoc.mailpiece m
+                                                              INNER JOIN intellidoc.batch b ON b.batch_id = m.batch_id
+                                                              INNER JOIN intellidoc.postal_rate r ON r.postal_rate_id = m.postal_rate_id
+                                                              WHERE b.job_id = @id AND m.is_cancelled = 0 ORDER BY m.batch_id, r.max_weight_g`),
       this.pool.request().input('id', sql.BigInt, id).query(`SELECT f.batch_id, f.segment_number, f.file_name, f.mailpiece_count, f.page_count FROM intellidoc.batch_file AS f
                                                               INNER JOIN intellidoc.batch AS b ON b.batch_id = f.batch_id WHERE b.job_id = @id ORDER BY f.batch_id, f.segment_number`),
     ]);
@@ -51,6 +66,9 @@ export class MssqlJobStore implements JobStore {
     if (!r) throw new NotFoundError('Job not found');
     const batches: JobBatch[] = (b.recordset as R[]).map((x) => ({
       id: Number(x['batch_id']), batchCode: Number(x['batch_code']), status: x['current_status'], mailpieceCount: x['mailpiece_count'],
+      envelope: x['envelope'], postalProvider: x['provider'], postalService: x['service'],
+      weightBandsG: (w.recordset as R[]).filter((y) => String(y['batch_id']) === String(x['batch_id'])).map((y) => Number(y['max_weight_g'])),
+      pageCount: Number(x['pages'] ?? 0), priceSell: Math.round(Number(x['sell'] ?? 0) * 1e4) / 1e4, unpriced: Number(x['unpriced'] ?? 0),
       files: (f.recordset as R[]).filter((y) => String(y['batch_id']) === String(x['batch_id'])).map((y) => ({ fileName: y['file_name'], segment: y['segment_number'], mailpieces: y['mailpiece_count'], pages: y['page_count'] })),
     }));
     return { ...row(r), batches };

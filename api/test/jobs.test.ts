@@ -14,7 +14,7 @@ import { MemorySettingsStore } from '../src/settings/store.js';
 
 const job = (id: number, over: Partial<JobDetail> = {}): JobDetail => ({
   id, accountId: 1, customerCode: 'ACME', customerName: 'Acme Energy Ltd', baseName: `ACME_${id}`, pdfFileName: `ACME_${id}.pdf`, receivedAt: '2026-11-20T09:30:00.000Z', status: 'Received',
-  packCount: 10, pageCount: 30, pdfError: null, batchCount: 1, composedBatchCount: 0, mailpieceCount: 10, priceSell: 12.5, unpriced: 0, runSheetsEmailedAt: null, batches: [{ id: id * 10, batchCode: 7000 + id, status: 'Created', mailpieceCount: 10, files: [] }], ...over,
+  packCount: 10, pageCount: 30, pdfError: null, batchCount: 1, composedBatchCount: 0, mailpieceCount: 10, priceSell: 12.5, unpriced: 0, runSheetsEmailedAt: null, batches: [{ id: id * 10, batchCode: 7000 + id, status: 'Created', mailpieceCount: 10, envelope: 'C5 white window envelope', postalProvider: 'Royal Mail', postalService: '2nd Class', weightBandsG: [100, 250], pageCount: 602, priceSell: 156.25, unpriced: 0, files: [] }], ...over,
 });
 let app: FastifyInstance; let store: MemoryJobStore; let composer: MemoryJobComposer;
 

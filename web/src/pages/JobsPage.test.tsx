@@ -17,8 +17,8 @@ const mailpiece = (over: object = {}) => ({
   packs: [{ packId: 1, packGuid: 'aaaaaaaa-0000-0000-0000-000000000001', jobGuid: 'bbbbbbbb-0000-0000-0000-000000000001', position: 1, sequence: 1, startPage: 1, pageCount: 2, releaseDate: '2026-11-20T00:00:00.000Z', references: { Ref: 'X1' } }], ...over,
 });
 const detail = (id: number) => ({ ...job(id), batches: [
-  { id: 1, batchCode: 7001, status: 'Created', mailpieceCount: 6, files: [{ fileName: '7001_1.pdf', segment: 1, mailpieces: 6, pages: 20 }] },
-  { id: 2, batchCode: 7002, status: 'Created', mailpieceCount: 4, files: [] }] });
+  { id: 1, batchCode: 7001, status: 'Created', mailpieceCount: 6, envelope: 'C5 white window envelope', postalProvider: 'Royal Mail', postalService: '2nd Class', weightBandsG: [100, 250], pageCount: 20, priceSell: 7.5, unpriced: 0, files: [{ fileName: '7001_1.pdf', segment: 1, mailpieces: 6, pages: 20 }] },
+  { id: 2, batchCode: 7002, status: 'Created', mailpieceCount: 4, envelope: 'DL envelope', postalProvider: 'DPD', postalService: 'Next Day', weightBandsG: [], pageCount: 8, priceSell: 5, unpriced: 2, files: [] }] });
 
 let calls: { url: string; method: string; body?: any }[]; // eslint-disable-line @typescript-eslint/no-explicit-any
 let pieceRows: object[];
@@ -181,5 +181,21 @@ describe('what a job row shows', () => {
     const r2 = await rowOf(2);
     expect(within(r2).getByText('Batches').nextElementSibling?.textContent).toBe('2 batches');
     expect(within(r2).getByText('3 not priced')).toBeInTheDocument();
+  });
+});
+
+describe('what a batch row shows', () => {
+  it('has the envelope, provider, service and weight bands under the batch number, then print files, mailpieces, pages and sell price', async () => {
+    show();
+    await userEvent.click(within(await rowOf(3)).getByRole('button', { name: 'Show the batches in job 3' }));
+    const b1 = await screen.findByLabelText('Batch 7001');
+    expect(within(b1).getByText('C5 white window envelope; Royal Mail; 2nd Class; Weight band 100g, 250g')).toBeInTheDocument();
+    const labels = within(b1).getAllByText(/^(Print files|Mailpieces|Pages|Sell price)$/).map((e) => e.textContent);
+    expect(labels).toEqual(['Print files', 'Mailpieces', 'Pages', 'Sell price']);
+    expect(within(b1).getByText('Pages').nextElementSibling?.textContent).toBe('20');
+    expect(within(b1).getByText('Sell price').nextElementSibling?.textContent).toBe('£7.50');
+    const b2 = screen.getByLabelText('Batch 7002');
+    expect(within(b2).getByText('DL envelope; DPD; Next Day')).toBeInTheDocument();   // no bands: nothing said about them
+    expect(within(b2).getByText('2 not priced')).toBeInTheDocument();
   });
 });
