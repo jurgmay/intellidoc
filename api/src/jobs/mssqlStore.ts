@@ -9,13 +9,21 @@ const like = (s: string): string => `%${s.replace(/[\\%_[]/g, (c) => `\\${c}`)}%
 const ROW = `j.job_id, j.account_id, a.account_code, a.name AS account_name, j.base_name, j.pdf_file_name, j.export_date, j.status, j.pack_count, j.page_count, j.pdf_error, j.run_sheets_emailed_at,
   (SELECT COUNT(*) FROM intellidoc.batch b WHERE b.job_id = j.job_id) AS batch_count,
   (SELECT COUNT(*) FROM intellidoc.batch b WHERE b.job_id = j.job_id AND EXISTS (SELECT 1 FROM intellidoc.batch_file f WHERE f.batch_id = b.batch_id)) AS composed_count
-  FROM intellidoc.job AS j INNER JOIN intellidoc.account AS a ON a.account_id = j.account_id`;
+  , s.mailpiece_count, s.sell, s.unpriced
+  FROM intellidoc.job AS j INNER JOIN intellidoc.account AS a ON a.account_id = j.account_id
+  CROSS APPLY (
+    SELECT COUNT(*) AS mailpiece_count,
+           SUM(CASE WHEN m.priced_at IS NOT NULL THEN m.production_sell + m.postage_sell ELSE 0 END) AS sell,
+           SUM(CASE WHEN m.priced_at IS NULL THEN 1 ELSE 0 END) AS unpriced
+    FROM intellidoc.mailpiece m INNER JOIN intellidoc.batch b ON b.batch_id = m.batch_id
+    WHERE b.job_id = j.job_id AND m.is_cancelled = 0) s`;
 
 function row(r: R): JobRow {
   return {
     id: Number(r['job_id']), accountId: Number(r['account_id']), customerCode: r['account_code'], customerName: r['account_name'], baseName: r['base_name'], pdfFileName: r['pdf_file_name'],
     receivedAt: (r['export_date'] as Date).toISOString(), status: r['status'] as JobStatus, packCount: r['pack_count'] ?? null, pageCount: r['page_count'] ?? null, pdfError: r['pdf_error'] ?? null,
     batchCount: r['batch_count'], composedBatchCount: r['composed_count'],
+    mailpieceCount: Number(r['mailpiece_count'] ?? 0), priceSell: Math.round(Number(r['sell'] ?? 0) * 1e4) / 1e4, unpriced: Number(r['unpriced'] ?? 0),
     runSheetsEmailedAt: r['run_sheets_emailed_at'] ? (r['run_sheets_emailed_at'] as Date).toISOString() : null,
   };
 }

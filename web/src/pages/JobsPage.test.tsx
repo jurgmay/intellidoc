@@ -5,11 +5,11 @@ import { Notifications } from '@mantine/notifications';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { theme } from '../theme';
-import { JobsPage, printFilesLabel } from './JobsPage';
+import { JobsPage } from './JobsPage';
 
 const job = (id: number, over: object = {}) => ({
   id, accountId: 5, customerCode: 'ACME', customerName: 'Acme Energy Ltd', baseName: `ACME_${id}`, pdfFileName: `ACME_${id}.pdf`, receivedAt: '2026-11-20T09:30:00.000Z', status: 'Received',
-  packCount: 10, pageCount: 30, pdfError: null, batchCount: 2, composedBatchCount: 0, runSheetsEmailedAt: null, ...over,
+  packCount: 10, pageCount: 30, pdfError: null, batchCount: 2, composedBatchCount: 0, mailpieceCount: 10, priceSell: 12.5, unpriced: 0, runSheetsEmailedAt: null, ...over,
 });
 const mailpiece = (over: object = {}) => ({
   mailpieceId: 901, sequenceNumber: 1, batchCode: 7001, batchStatus: 'Created', job: 'ACME_3', releaseDate: '2026-11-20T00:00:00.000Z', addressLines: ['Ann Patel', '1 High Street', 'Town'], postcode: 'AB1 2CD', isCancelled: false,
@@ -43,22 +43,14 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 const show = () => render(<MantineProvider theme={theme}><Notifications /><MemoryRouter><JobsPage /></MemoryRouter></MantineProvider>);
-const rowOf = async (id: number) => (await screen.findAllByTestId('job')).find((r) => within(r).queryByText(`ACME_${id}.pdf`))!;
-
-describe('printFilesLabel', () => {
-  it('says none, all or some', () => {
-    expect(printFilesLabel(job(1, { batchCount: 0 }) as never)).toBe('No batches');
-    expect(printFilesLabel(job(1) as never)).toBe('Not made');
-    expect(printFilesLabel(job(1, { composedBatchCount: 2 }) as never)).toBe('Made (2 batches)');
-    expect(printFilesLabel(job(1, { composedBatchCount: 1 }) as never)).toBe('1 of 2 batches');
-  });
-});
+const rowOf = async (id: number) => (await screen.findAllByTestId('job')).find((r) => r.getAttribute('aria-label') === `Job ${id}`)!;
 
 describe('JobsPage', () => {
   it('lists the jobs with their status and print files, and offers the button only where it applies', async () => {
     show();
     const r3 = await rowOf(3);
-    expect(within(r3).getByText('Not made')).toBeInTheDocument();
+    expect(within(r3).getByText('Acme Energy Ltd')).toBeInTheDocument(); expect(within(r3).getByText('Job 3')).toBeInTheDocument();
+    expect(within(r3).queryByText('ACME_3.pdf')).toBeNull(); expect(within(r3).queryByText(/\(ACME\)/)).toBeNull();
     expect(within(r3).getByRole('button', { name: 'Make print files' })).toBeEnabled();
     expect(within(await rowOf(2)).getByRole('button', { name: 'Make again' })).toBeInTheDocument();
     const r1 = await rowOf(1);
@@ -174,5 +166,20 @@ describe('JobsPage', () => {
     show();
     await userEvent.click(within(await rowOf(5)).getByRole('button', { name: 'Details' }));
     expect(await screen.findByRole('button', { name: 'E-mail run sheets' })).toBeInTheDocument();
+  });
+});
+
+describe('what a job row shows', () => {
+  it('has the customer name as the title, the job number under it, and mailpieces, batches and sell price', async () => {
+    rows = [job(3, { mailpieceCount: 1234, batchCount: 1, priceSell: 1234.5 }), job(2, { batchCount: 2, unpriced: 3 })];
+    show();
+    const r3 = await rowOf(3);
+    expect(within(r3).getByText('Mailpieces').nextElementSibling?.textContent).toBe('1234');
+    expect(within(r3).getByText('Batches').nextElementSibling?.textContent).toBe('1 batch');
+    expect(within(r3).getByText('Sell price').nextElementSibling?.textContent).toBe('£1234.50');
+    expect(within(r3).queryByText('Letters')).toBeNull(); expect(within(r3).queryByText('Print files')).toBeNull(); expect(within(r3).queryByText('Customer')).toBeNull();
+    const r2 = await rowOf(2);
+    expect(within(r2).getByText('Batches').nextElementSibling?.textContent).toBe('2 batches');
+    expect(within(r2).getByText('3 not priced')).toBeInTheDocument();
   });
 });

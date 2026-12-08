@@ -6,6 +6,8 @@ export interface JobRow {
   /** When the job was received (ISO, UTC). */
   receivedAt: string; status: JobStatus; packCount: number | null; pageCount: number | null; pdfError: string | null;
   batchCount: number;
+  /** The job's mailpieces that are not cancelled, the total sell price of those that are priced, and how many are not priced yet. */
+  mailpieceCount: number; priceSell: number; unpriced: number;
   /** Batches that have print files. */
   composedBatchCount: number;
   /** When the run sheets were last e-mailed (ISO, UTC), or null. */
