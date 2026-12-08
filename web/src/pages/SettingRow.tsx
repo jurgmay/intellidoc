@@ -53,7 +53,7 @@ export function SettingRow({ setting: s, value, changed, error, onChange, onRemo
               <TextInput label={label} value={value as string} onChange={(e) => onChange(e.currentTarget.value)} error={error} autoComplete="off" style={{ flex: 1 }} />
               <Button variant="default" onClick={() => setPicking(true)} aria-label={`Browse for ${s.label}`}>Browse…</Button>
             </Group>
-            <FolderPickerModal opened={picking} onClose={() => setPicking(false)} title={s.label} start={(value as string).trim() !== '' ? (value as string) : browseFrom ?? ''} onPick={(p) => { onChange(p); setPicking(false); }} />
+            <FolderPickerModal opened={picking} onClose={() => setPicking(false)} title={s.label} starts={[value as string, browseFrom ?? '']} onPick={(p) => { onChange(p); setPicking(false); }} />
           </>
         );
         break;
