@@ -14,7 +14,13 @@ export interface JobRow {
   runSheetsEmailedAt: string | null;
 }
 export interface JobFile { fileName: string; segment: number; mailpieces: number; pages: number }
-export interface JobBatch { id: number; batchCode: number; status: string; mailpieceCount: number; files: JobFile[] }
+export interface JobBatch {
+  id: number; batchCode: number; status: string; mailpieceCount: number; files: JobFile[];
+  /** The outer envelope's description, the postal provider and service, and the (heaviest weight of each) weight band its mailpieces fall in, lightest first. */
+  envelope: string; postalProvider: string; postalService: string; weightBandsG: number[];
+  /** Pages and total sell price of the batch's mailpieces that are not cancelled, and how many of them are not priced yet. */
+  pageCount: number; priceSell: number; unpriced: number;
+}
 export interface JobDetail extends JobRow { batches: JobBatch[] }
 
 export interface JobQuery { search: string | null; status: JobStatus | null; limit: number }
