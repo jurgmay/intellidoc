@@ -4,7 +4,7 @@ import type { SettingValue, SettingView } from '../api/settings';
 import { FolderPickerModal } from './FolderPickerModal';
 import { SecretInput } from './SecretInput';
 
-interface Props { setting: SettingView; value: SettingValue; changed: boolean; error?: string; onChange: (v: SettingValue) => void; /** For a secret that is saved: removes it. */ onRemoveSecret?: () => void; /** Where Browse opens for a folder setting that is empty (the workflow server's share, when it is set). */ browseFrom?: string }
+interface Props { setting: SettingView; value: SettingValue; changed: boolean; error?: string; onChange: (v: SettingValue) => void; /** For a secret that is saved: removes it. */ onRemoveSecret?: () => void; /** Where Browse opens for a folder setting that is empty (the workflow server's share, when it is set). */ browseFrom?: string; /** Just the field, with no description beside it (for the marks preview). */ compact?: boolean }
 
 /** Fixed control widths (px): numbers all 140, medium for short text and choices, wide for addresses and passwords (the left column is at most 400 px). Folders fill the row. */
 const W = { small: 140, withUnit: 140, medium: 240, wide: 400 };
@@ -18,7 +18,7 @@ export function workflowShare(networkPath: string, sharedFolder: string): string
   return server && share ? `${server}\\${share}` : '';
 }
 
-export function SettingRow({ setting: s, value, changed, error, onChange, onRemoveSecret, browseFrom }: Props) {
+export function SettingRow({ setting: s, value, changed, error, onChange, onRemoveSecret, browseFrom, compact }: Props) {
   const [picking, setPicking] = useState(false);
   const label = (
     <Group gap="xs">
@@ -76,6 +76,7 @@ export function SettingRow({ setting: s, value, changed, error, onChange, onRemo
       control = <TextInput w={W.wide} maw="100%" styles={FULL} label={label} value={value as string} onChange={(e) => onChange(e.currentTarget.value)} placeholder="name@latcham.co.uk, name2@latcham.co.uk" error={error} />;
       break;
   }
+  if (compact) return <Box>{control}</Box>;
   return (
     <Flex columnGap="3rem" rowGap="lg" align="flex-start" direction={{ base: 'column', md: s.folder ? 'column' : 'row' }}>
       <Box w={{ base: '100%', md: s.folder ? '100%' : 400 }} style={{ flex: 'none' }}>
