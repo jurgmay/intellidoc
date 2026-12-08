@@ -34,6 +34,17 @@ export function rotatedTextOrigin(cx: number, cy: number, textWidth: number, cap
   return { x: cx - (hx * cos - hy * sin), y: cy - (hx * sin + hy * cos) };
 }
 
+/**
+ * The OCR code's box turned clockwise by its rotation about its own top left corner (Left, Top). Returns the four corners in millimetres from the
+ * top left of the page (y down), in the order top left, top right, bottom right, bottom left of the unturned box, and the box centre.
+ */
+export function ocrBoxMm(o: { leftMm: number; topMm: number; widthMm: number; heightMm: number; rotationDeg?: number }): { corners: [number, number][]; centre: [number, number] } {
+  const a = ((o.rotationDeg ?? 0) * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
+  const at = (u: number, v: number): [number, number] => [o.leftMm + u * cos - v * sin, o.topMm + u * sin + v * cos];
+  const w = o.widthMm, h = o.heightMm;
+  return { corners: [at(0, 0), at(w, 0), at(w, h), at(0, h)], centre: at(w / 2, h / 2) };
+}
+
 /** "Right("00000" & code; 5)": the last `n` characters, zero-padded on the left. */
 export const rightPad = (v: number | string, n: number): string => `00000000000000000000${v}`.slice(-n);
 /** Text printed in the address window: batch code and sequence, e.g. 1042/000123. */
@@ -102,7 +113,8 @@ export function drawMrdfMarks(page: PDFPage, ocg: PDFRef, font: PDFFont, m: NonN
   drawMatrix(page, text.matrix, m.dm, trim);
   const o = m.ocr, tw = font.widthOfTextAtSize(text.ocr, o.fontPt), capH = font.heightAtSize(o.fontPt, { descender: false });
   const deg = o.rotationDeg ?? 0;
-  const at = rotatedTextOrigin(trim.x + (o.leftMm + o.widthMm / 2) * MM, trim.y + trim.height - (o.topMm + o.heightMm / 2) * MM, tw, capH, deg);
+  const [cxMm, cyMm] = ocrBoxMm(o).centre;
+  const at = rotatedTextOrigin(trim.x + cxMm * MM, trim.y + trim.height - cyMm * MM, tw, capH, deg);
   page.drawText(text.ocr, { font, size: o.fontPt, color: BLACK, x: at.x, y: at.y, rotate: degrees(-deg) });
   endLayer(page);
 }

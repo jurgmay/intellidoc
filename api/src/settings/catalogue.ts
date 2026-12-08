@@ -340,7 +340,7 @@ export const SETTINGS: SettingDef[] = [
   },
   {
     key: 'mrdfOcrRotationDeg', column: 'mrdf_ocr_rotation_deg', group: 'MRDF OCR code', label: 'Rotation', type: 'integer', unit: '°', allowed: [0, 90, 180, 270],
-    description: 'Turns the OCR code clockwise about the centre of its box: 0 reads left to right, 90 reads downwards, 180 upside down, 270 upwards. The box is the area the code occupies on the page and stays as you set it, so for 90 or 270 make it tall and narrow; the text is centred in it.',
+    description: 'Turns the OCR code, and its box, clockwise about the box\'s top left corner (Left, Top): 0 reads left to right, 90 reads downwards, 180 upside down, 270 upwards. Left and Top stay where the box is pinned, so at 90 the box hangs below and to the left of that point, at 180 above and to the left, at 270 above and to the right. Width and Height are the box\'s own size before it is turned; the text is centred in it.',
     usedBy: 'Print file composition: the MRDF codes printed on the front of every sheet for customers that use MRDF, read by the Bluecrest inserter.',
     appliesTo: 'Next print file composed. Files already made are not changed.',
   },

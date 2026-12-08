@@ -59,3 +59,31 @@ export function resizeDot(x: number, y: number, d: number, dx: number, dy: numbe
   const room = 2 * Math.min(x - bounds.left, bounds.left + bounds.width - x, y - bounds.top, bounds.top + bounds.height - y);
   return round(clamp(snapMm(d + grow, snap), MIN_MM, room));
 }
+
+/**
+ * A box turned clockwise by `deg` about its own top left corner (the pivot), as the OCR code is. `turnedBox` is the smallest upright box that holds it.
+ */
+export function turnedBox(b: Box, deg: number): Box {
+  const a = (deg * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
+  const xs = [0, b.width, b.width, 0].map((u, i) => u * cos - [0, 0, b.height, b.height][i]! * sin);
+  const ys = [0, b.width, b.width, 0].map((u, i) => u * sin + [0, 0, b.height, b.height][i]! * cos);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  return { left: round(b.left + x0), top: round(b.top + y0), width: round(x1 - x0), height: round(y1 - y0) };
+}
+/** Moves a turned box by (dx, dy): the pivot (Left, Top) is snapped, and the box as turned is kept inside the bounds. */
+export function moveTurned(b: Box, deg: number, dx: number, dy: number, { snap, bounds }: Limits): Box {
+  const t = turnedBox(b, deg), ox = t.left - b.left, oy = t.top - b.top;
+  const shifted: Box = { left: bounds.left - ox, top: bounds.top - oy, width: bounds.width, height: bounds.height };
+  const m = moveBox({ left: b.left, top: b.top, width: t.width, height: t.height }, dx, dy, { snap, bounds: shifted });
+  return { ...b, left: m.left, top: m.top };
+}
+/** A movement on the page (dx, dy), as along the box's own turned width and height. */
+export function toLocal(dx: number, dy: number, deg: number): [number, number] {
+  const a = (-deg * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
+  return [dx * cos - dy * sin, dx * sin + dy * cos];
+}
+/** Stretches a turned box along its own width and height by the local movement (lx, ly): the pivot stays put and the new width and height are snapped. */
+export function stretchTurned(b: Box, handle: Handle, lx: number, ly: number, snap: boolean): Box {
+  const g = resizeBox({ left: 0, top: 0, width: b.width, height: b.height }, handle, lx, ly, { snap, bounds: { left: 0, top: 0, width: 1e6, height: 1e6 } });
+  return { left: b.left, top: b.top, width: g.width, height: g.height };
+}

@@ -1,9 +1,9 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { MarksPreviewPage, SettingValue } from '../api/settings';
-import { dotBox, isInside, intersect, moveBox, resizeBox, resizeDot, SNAP_MM, type Box, type Handle, type Limits } from './marksEditor';
+import { dotBox, isInside, intersect, moveBox, moveTurned, resizeBox, stretchTurned, resizeDot, SNAP_MM, toLocal, turnedBox, type Box, type Handle, type Limits } from './marksEditor';
 
 /** The marks that can be dragged: which settings give each box, and whether it is kept square or inside the envelope window. */
-interface Item { id: string; label: string; pages: MarksPreviewPage[]; kind: 'box' | 'dot'; square?: boolean; inWindow?: boolean; keys: { left: string; top: string; width: string; height: string } | { x: string; y: string; d: string } }
+interface Item { id: string; label: string; pages: MarksPreviewPage[]; kind: 'box' | 'dot'; square?: boolean; inWindow?: boolean; /** The setting that turns the box clockwise about its top left corner. */ rotationKey?: string; keys: { left: string; top: string; width: string; height: string } | { x: string; y: string; d: string } }
 const box = (p: string) => ({ left: `${p}LeftMm`, top: `${p}TopMm`, width: `${p}WidthMm`, height: `${p}HeightMm` });
 export const ITEMS: Item[] = [
   { id: 'window', label: 'envelope window', pages: ['window'], kind: 'box', keys: { left: 'windowLeftMm', top: 'windowTopMm', width: 'windowWidthMm', height: 'windowHeightMm' } },
@@ -11,7 +11,7 @@ export const ITEMS: Item[] = [
   { id: 'dm', label: 'Data Matrix', pages: ['window'], kind: 'box', square: true, inWindow: true, keys: box('markDm') },
   { id: 'dot', label: 'pack start dot', pages: ['window'], kind: 'dot', keys: { x: 'markDotXMm', y: 'markDotYMm', d: 'markDotDiameterMm' } },
   { id: 'mrdfDm', label: 'MRDF Data Matrix', pages: ['window', 'mrdf'], kind: 'box', square: true, keys: box('mrdfDm') },
-  { id: 'mrdfOcr', label: 'MRDF OCR code', pages: ['window', 'mrdf'], kind: 'box', keys: box('mrdfOcr') },
+  { id: 'mrdfOcr', label: 'MRDF OCR code', pages: ['window', 'mrdf'], kind: 'box', rotationKey: 'mrdfOcrRotationDeg', keys: box('mrdfOcr') },
 ];
 const HANDLES: Array<[Handle, number, number, string]> = [['nw', 0, 0, 'nwse'], ['n', 0.5, 0, 'ns'], ['ne', 1, 0, 'nesw'], ['e', 1, 0.5, 'ew'], ['se', 1, 1, 'nwse'], ['s', 0.5, 1, 'ns'], ['sw', 0, 1, 'nesw'], ['w', 0, 0.5, 'ew']];
 
@@ -29,6 +29,8 @@ export function boxOf(item: Item, values: Record<string, SettingValue>): Box | n
   const side = item.square ? Math.min(width, height) : 0;
   return item.square ? { left, top, width: side, height: side } : { left, top, width, height };
 }
+/** How far the item is turned (0, 90, 180 or 270), clockwise about its top left corner. */
+export const rotationOf = (item: Item, values: Record<string, SettingValue>): number => { const v = item.rotationKey ? num(values, item.rotationKey) : null; return v === null ? 0 : ((v % 360) + 360) % 360; };
 /** The settings to change so that the item occupies `b`. */
 export function updatesFor(item: Item, b: Box): Record<string, number> {
   if (item.kind === 'dot') { const k = item.keys as { x: string; y: string; d: string }; return { [k.x]: round(b.left + b.width / 2), [k.y]: round(b.top + b.height / 2), [k.d]: round(b.width) }; }
@@ -61,8 +63,14 @@ export function MarksOverlay({ page, values, keepInWindow, onEdit }: Props) {
   const items = ITEMS.filter((i) => i.pages.includes(page)).flatMap((i) => { const b = boxOf(i, values); return b ? [{ item: i, box: drag?.id === i.id ? drag.now : b }] : []; });
   const mmPerPx = (): number => { const w = ref.current?.getBoundingClientRect().width ?? 0; return w > 0 ? pageW / w : 0; };
 
-  const compute = (item: Item, d: Pick<Drag, 'mode' | 'start' | 'startX' | 'startY'>, x: number, y: number, snap: boolean): Box => {
-    const k = mmPerPx(); const dx = (x - d.startX) * k, dy = (y - d.startY) * k; const lim = limitsFor(item, snap);
+  const compute = (item: Item, d: Pick<Drag, 'mode' | 'start' | 'startX' | 'startY' | 'now'>, x: number, y: number, snap: boolean): Box => {
+    const k = mmPerPx(); const dx = (x - d.startX) * k, dy = (y - d.startY) * k; const lim = limitsFor(item, snap); const deg = rotationOf(item, values);
+    if (deg !== 0) { // turned: move the pivot, or stretch along the box's own axes (only the edges away from the pivot, so it stays put)
+      if (d.mode === 'move') return moveTurned(d.start, deg, dx, dy, lim);
+      const [lx, ly] = toLocal(dx, dy, deg);
+      const grown = stretchTurned(d.start, d.mode, lx, ly, snap);
+      return isInside(turnedBox(grown, deg), lim.bounds) ? grown : d.now;
+    }
     if (d.mode === 'move') return moveBox(d.start, dx, dy, lim);
     if (item.kind === 'dot') { const c = { x: d.start.left + d.start.width / 2, y: d.start.top + d.start.height / 2 }; return dotBox(c.x, c.y, resizeDot(c.x, c.y, d.start.width, dx, dy, lim)); }
     return resizeBox(d.start, d.mode, dx, dy, lim, item.square);
@@ -84,6 +92,13 @@ export function MarksOverlay({ page, values, keepInWindow, onEdit }: Props) {
     const d: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
     const m = d[e.key]; if (!m) return;
     e.preventDefault();
+    const deg = rotationOf(item, values);
+    if (deg !== 0) {
+      const lim = limitsFor(item, true), [lx, ly] = toLocal(m[0], m[1], deg);
+      const grown = stretchTurned(b, 'se', lx, ly, true);
+      const next = e.ctrlKey || e.metaKey ? (isInside(turnedBox(grown, deg), lim.bounds) ? grown : b) : moveTurned(b, deg, m[0], m[1], lim);
+      onEdit(updatesFor(item, next)); return;
+    }
     const next = e.ctrlKey || e.metaKey ? (item.kind === 'dot' ? dotBox(b.left + b.width / 2, b.top + b.height / 2, resizeDot(b.left + b.width / 2, b.top + b.height / 2, b.width, m[0], m[1], limitsFor(item, true))) : resizeBox(b, 'se', m[0], m[1], limitsFor(item, true), item.square)) : moveBox(b, m[0], m[1], limitsFor(item, true));
     onEdit(updatesFor(item, next));
   };
@@ -92,15 +107,16 @@ export function MarksOverlay({ page, values, keepInWindow, onEdit }: Props) {
   return (
     <div ref={ref} data-testid="marks-overlay" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
       {items.map(({ item, box: b }) => {
-        const on = selected === item.id;
+        const on = selected === item.id, deg = rotationOf(item, values);
+        const handles = HANDLES.filter(([h]) => (item.kind === 'dot' ? h === 'se' : deg === 0 || h === 'e' || h === 's' || h === 'se'));
         return (
           <div key={item.id} role="button" tabIndex={0} aria-label={`Move the ${item.label}`} aria-pressed={on} data-testid={`mark-${item.id}`}
             title={`${item.label}: drag to move${on ? ', or use the handles to resize' : ''}. Hold Alt to turn snapping off.`}
             onPointerDown={(e) => begin(item, b, 'move', e)} onPointerMove={(e) => move(item, e)} onPointerUp={(e) => end(item, e)} onPointerCancel={() => setDrag(null)}
             onFocus={() => setSelected(item.id)} onKeyDown={(e) => nudge(item, b, e)}
-            style={{ position: 'absolute', left: pct(b.left, pageW), top: pct(b.top, pageH), width: pct(b.width, pageW), height: pct(b.height, pageH), pointerEvents: 'auto', cursor: drag?.id === item.id ? 'grabbing' : 'grab', touchAction: 'none',
+            style={{ position: 'absolute', left: pct(b.left, pageW), top: pct(b.top, pageH), width: pct(b.width, pageW), height: pct(b.height, pageH), transform: deg ? `rotate(${deg}deg)` : undefined, transformOrigin: '0 0', pointerEvents: 'auto', cursor: drag?.id === item.id ? 'grabbing' : 'grab', touchAction: 'none',
               borderRadius: item.kind === 'dot' ? '50%' : 2, outline: on ? '2px solid var(--mantine-color-brand-6)' : undefined, outlineOffset: 1, background: on || drag?.id === item.id ? 'rgba(34,139,230,0.12)' : 'transparent' }}>
-            {on && HANDLES.filter(([h]) => item.kind !== 'dot' || h === 'se').map(([h, fx, fy, cursor]) => (
+            {on && handles.map(([h, fx, fy, cursor]) => (
               <span key={h} data-testid={`handle-${item.id}-${h}`} aria-hidden onPointerDown={(e) => begin(item, b, h, e)}
                 style={{ position: 'absolute', left: `${fx * 100}%`, top: `${fy * 100}%`, width: 10, height: 10, marginLeft: -5, marginTop: -5, background: 'white', border: '1.5px solid var(--mantine-color-brand-6)', borderRadius: 2, cursor: `${cursor}-resize`, touchAction: 'none' }} />
             ))}
