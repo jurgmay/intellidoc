@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { PDFDict, PDFDocument, PDFName } from 'pdf-lib';
 import { buildMarksPreviewPdf, GhostscriptPng, renderMarksPreview, type PngRenderer } from '../src/compose/preview.js';
-import { DEFAULT_PAGE_MM, MM, rotatedTextOrigin } from '../src/compose/marks.js';
+import { DEFAULT_PAGE_MM, MM, ocrBoxMm, rotatedTextOrigin } from '../src/compose/marks.js';
 
 const marks = { seq: { fontPt: 8, leftMm: 20, topMm: 40, widthMm: 45, heightMm: 4 }, dm: { leftMm: 20, topMm: 30, widthMm: 8, heightMm: 8 }, dot: { xMm: 205.5, yMm: 269, diameterMm: 2 },
   mrdf: { dm: { leftMm: 10, topMm: 10, widthMm: 8, heightMm: 8 }, ocr: { fontPt: 8.2, leftMm: 20, topMm: 10, widthMm: 30, heightMm: 4 } } };
@@ -68,6 +68,21 @@ describe('the MRDF OCR code rotation', () => {
     expect(d(90)).toEqual({ dx: 0, dy: -1 }); // PDF y points up, so downwards is negative
     expect(d(180)).toEqual({ dx: -1, dy: 0 });
     expect(d(270)).toEqual({ dx: 0, dy: 1 });
+  });
+  it('turns the box clockwise about its top left corner (Left, Top)', () => {
+    const o = { leftMm: 50, topMm: 20, widthMm: 30, heightMm: 10 };
+    const at = (deg: number) => ocrBoxMm({ ...o, rotationDeg: deg });
+    const near = (a: [number, number], b: [number, number]) => { expect(a[0]).toBeCloseTo(b[0], 9); expect(a[1]).toBeCloseTo(b[1], 9); };
+    // 0: where it was set
+    near(at(0).corners[2]!, [80, 30]); near(at(0).centre, [65, 25]);
+    // 90: hangs down and to the left of the pivot
+    near(at(90).corners[0]!, [50, 20]); near(at(90).corners[1]!, [50, 50]); near(at(90).corners[3]!, [40, 20]); near(at(90).centre, [45, 35]);
+    // 180: up and to the left
+    near(at(180).corners[1]!, [20, 20]); near(at(180).centre, [35, 15]);
+    // 270: up and to the right
+    near(at(270).corners[1]!, [50, -10]); near(at(270).corners[3]!, [60, 20]); near(at(270).centre, [55, 5]);
+    // the pivot never moves
+    for (const d of [0, 90, 180, 270]) near(at(d).corners[0]!, [50, 20]);
   });
   it('is drawn in the preview for every angle', async () => {
     for (const rotationDeg of [0, 90, 180, 270]) {

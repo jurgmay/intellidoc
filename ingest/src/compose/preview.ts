@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import fontkit from '@pdf-lib/fontkit';
 import { PDFDocument, StandardFonts, grayscale, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
-import { addMarksLayer, dataMatrixText, drawMarks, drawMrdfMarks, loadOcrbFont, MM, sequenceText, type MarkSettings, type PageSize } from './marks.js';
+import { addMarksLayer, dataMatrixText, drawMarks, drawMrdfMarks, loadOcrbFont, MM, ocrBoxMm, sequenceText, type MarkSettings, type OcrBox, type PageSize } from './marks.js';
 import { mrdfPageCodes } from './mrdf.js';
 
 const run = promisify(execFile);
@@ -50,23 +50,27 @@ function drawGrid(page: PDFPage, f: Frame, font: PDFFont, size: PageSize): void 
   }
 }
 
-/**
- * A dashed box. `startEdgeDeg` also draws the edge the text starts at solid and heavier: the left edge at 0, the top at 90 (the text reads
- * downwards), the right at 180 and the bottom at 270. The box itself is never turned: it is the area the code occupies on the page.
- */
-function outline(page: PDFPage, r: ReturnType<typeof rect>, startEdgeDeg?: number): void {
+/** A dashed box. */
+function outline(page: PDFPage, r: ReturnType<typeof rect>): void {
   page.drawRectangle({ ...r, borderColor: BOX_LINE, borderWidth: 0.4, borderDashArray: [2, 1.5] });
-  if (startEdgeDeg === undefined) return;
-  const [x0, y0, x1, y1] = ({ 0: [r.x, r.y, r.x, r.y + r.height], 90: [r.x, r.y + r.height, r.x + r.width, r.y + r.height],
-    180: [r.x + r.width, r.y, r.x + r.width, r.y + r.height], 270: [r.x, r.y, r.x + r.width, r.y] } as Record<number, [number, number, number, number]>)[((startEdgeDeg % 360) + 360) % 360] ?? [r.x, r.y, r.x, r.y + r.height];
-  page.drawLine({ start: { x: x0, y: y0 }, end: { x: x1, y: y1 }, thickness: 1.2, color: BOX_LINE });
+}
+
+/**
+ * The OCR code's box: turned clockwise about its top left corner (Left, Top) like the text, with the edge the text starts at (the box's own left
+ * edge) solid and heavier.
+ */
+function outlineTurned(page: PDFPage, frame: Frame, o: OcrBox): void {
+  const pt = ([x, y]: [number, number]) => ({ x: frame.left + x * MM, y: frame.bottom + frame.height - y * MM });
+  const c = ocrBoxMm(o).corners.map(pt);
+  for (let i = 0; i < 4; i++) page.drawLine({ start: c[i]!, end: c[(i + 1) % 4]!, thickness: 0.4, color: BOX_LINE, dashArray: [2, 1.5] });
+  page.drawLine({ start: c[3]!, end: c[0]!, thickness: 1.2, color: BOX_LINE });
 }
 
 /** The dashed boxes the MRDF Data Matrix and OCR code are fitted in. */
 function drawMrdfBoxes(page: PDFPage, frame: Frame, m: NonNullable<MarkSettings['mrdf']>): void {
   const side = Math.min(m.dm.widthMm, m.dm.heightMm);
   outline(page, rect(frame, { leftMm: m.dm.leftMm, topMm: m.dm.topMm, widthMm: side, heightMm: side }));
-  outline(page, rect(frame, m.ocr), m.ocr.rotationDeg ?? 0);
+  outlineTurned(page, frame, m.ocr);
 }
 
 /** The preview as a one-page PDF of the given page size (the trim box is the whole page). */

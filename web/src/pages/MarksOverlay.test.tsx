@@ -123,3 +123,34 @@ describe('windowWarnings', () => {
     expect(windowWarnings({ ...values, markDmLeftMm: 105 }, false)).toEqual([]);
   });
 });
+
+describe('the MRDF OCR code turned about its top left corner', () => {
+  const turned = (deg: number, extra: Record<string, number> = {}) => show({ page: 'mrdf', v: { mrdfOcrRotationDeg: deg, ...extra } });
+  it('turns the box with the text, about Left/Top', () => {
+    turned(270);
+    const el = screen.getByTestId('mark-mrdfOcr');
+    expect(el.style.transform).toBe('rotate(270deg)'); expect(el.style.transformOrigin).toBe('0px 0px');
+    expect(parseFloat(el.style.left)).toBeCloseTo((120 / 210) * 100, 3); expect(parseFloat(el.style.width)).toBeCloseTo((30 / 210) * 100, 3);
+  });
+  it('is not turned at 0', () => { turned(0); expect(screen.getByTestId('mark-mrdfOcr').style.transform).toBe(''); });
+  it('moves the pivot by the distance dragged', () => {
+    const onEdit = turned(90);
+    drag(screen.getByTestId('mark-mrdfOcr'), [0, 0], [4 * 3, 4 * 2]);
+    expect(onEdit).toHaveBeenCalledWith({ mrdfOcrLeftMm: 123, mrdfOcrTopMm: 12, mrdfOcrWidthMm: 30, mrdfOcrHeightMm: 5 });
+  });
+  it('keeps the turned box on the page: at 90 it hangs to the left of Left and below Top', () => {
+    const onEdit = turned(90, { mrdfOcrLeftMm: 20, mrdfOcrTopMm: 10 });
+    drag(screen.getByTestId('mark-mrdfOcr'), [0, 0], [-4 * 500, -4 * 500]);
+    expect(onEdit).toHaveBeenCalledWith({ mrdfOcrLeftMm: 5, mrdfOcrTopMm: 0, mrdfOcrWidthMm: 30, mrdfOcrHeightMm: 5 });   // the box is 5 mm across once turned
+  });
+  it('offers only the handles that leave the pivot alone', () => {
+    turned(90); fireEvent.focus(screen.getByTestId('mark-mrdfOcr'));
+    for (const h of ['e', 's', 'se']) expect(screen.getByTestId(`handle-mrdfOcr-${h}`)).toBeInTheDocument();
+    for (const h of ['nw', 'n', 'ne', 'w', 'sw']) expect(screen.queryByTestId(`handle-mrdfOcr-${h}`)).toBeNull();
+  });
+  it('stretches along its own length: at 90 dragging down makes it longer', () => {
+    const onEdit = turned(90); fireEvent.focus(screen.getByTestId('mark-mrdfOcr'));
+    drag(screen.getByTestId('handle-mrdfOcr-e'), [0, 0], [0, 4 * 10]);   // 10 mm down the page is 10 mm along the box
+    expect(onEdit).toHaveBeenCalledWith({ mrdfOcrLeftMm: 120, mrdfOcrTopMm: 10, mrdfOcrWidthMm: 40, mrdfOcrHeightMm: 5 });
+  });
+});
