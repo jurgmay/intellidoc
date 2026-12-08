@@ -10,6 +10,7 @@ import { composeJob, emailRunSheets, getJob, JOB_STATUSES, listJobs, runSheetsUr
 const PAGE = 50;
 const STATUS_COLOUR: Record<string, string> = { Received: 'green', 'Awaiting PDF': 'yellow', 'PDF Rejected': 'red' };
 const when = (iso: string): string => new Date(iso).toLocaleString('en-GB', { timeZone: 'Europe/London', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const money = (n: number): string => `£${n.toFixed(2)}`;
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
 /** Who the run sheets went to, for a notification. */
@@ -22,13 +23,6 @@ function batches_email(res: { runSheetEmail: RunSheetEmail | null }): { color: s
   const r = res.runSheetEmail;
   if (!r) return null;
   return r.sent ? { color: 'green', title: 'Run sheets e-mailed', message: emailSummary(r) } : { color: 'orange', title: 'Run sheets not e-mailed', message: r.error ?? 'Unknown problem', autoClose: false };
-}
-
-/** What a job's print files look like in the list: none yet, all made, or some. */
-export function printFilesLabel(j: JobRow): string {
-  if (j.batchCount === 0) return 'No batches';
-  if (j.composedBatchCount === 0) return 'Not made';
-  return j.composedBatchCount === j.batchCount ? `Made (${plural(j.batchCount, 'batch', 'batches')})` : `${j.composedBatchCount} of ${plural(j.batchCount, 'batch', 'batches')}`;
 }
 
 /** Jobs received from the customers' exports, and the button that makes their print files. */
@@ -154,15 +148,15 @@ export function JobsPage() {
                 <Group {...bandProps(isOpen, `the batches in job ${j.id}`, () => toggleJob(j.id))} justify="space-between" align="flex-start" wrap="nowrap" p="sm" bg="var(--mantine-color-default-hover)">
                   {chevron(isOpen)}
                   <div style={{ minWidth: 0, flex: '1 1 14rem' }}>
-                    <Group gap="xs" wrap="nowrap"><Text fw={600}>Job {j.id}</Text><Badge size="xs" color={STATUS_COLOUR[j.status] ?? 'gray'} variant="light" title={j.pdfError ?? undefined}>{j.status}</Badge></Group>
-                    <Text size="sm" c="dimmed">{j.pdfFileName}</Text>
+                    <Group gap="xs" wrap="nowrap"><Text fw={600}>{j.customerName}</Text><Badge size="xs" color={STATUS_COLOUR[j.status] ?? 'gray'} variant="light" title={j.pdfError ?? undefined}>{j.status}</Badge></Group>
+                    <Text size="sm" c="dimmed">Job {j.id}</Text>
                   </div>
                   <div style={{ flex: '3 1 28rem', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(9.5rem, 1fr))', gap: 'var(--mantine-spacing-sm) var(--mantine-spacing-xl)', alignItems: 'start' }}>
-                    <Field label="Customer">{j.customerName} <Text span c="dimmed" size="xs">({j.customerCode})</Text></Field>
                     <Field label="Received">{when(j.receivedAt)}</Field>
-                    <Field label="Letters">{j.packCount ?? ''}</Field>
+                    <Field label="Mailpieces">{j.mailpieceCount}</Field>
                     <Field label="Pages">{j.pageCount ?? ''}</Field>
-                    <Field label="Print files">{printFilesLabel(j)}</Field>
+                    <Field label="Batches">{plural(j.batchCount, 'batch', 'batches')}</Field>
+                    <Field label="Sell price">{money(j.priceSell)}{j.unpriced > 0 && <Text size="xs" c="orange">{j.unpriced} not priced</Text>}</Field>
                   </div>
                   <Group gap="xs" wrap="nowrap" justify="flex-end">
                     <Button size="xs" variant="subtle" onClick={(e) => { e.stopPropagation(); void show(j); }}>Details</Button>
