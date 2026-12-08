@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActionIcon, Alert, Box, Button, Center, Group, Loader, Modal, SegmentedControl, Stack, Text, Title, Tooltip, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Alert, Box, Button, Center, Group, Loader, Modal, SegmentedControl, Stack, Switch, Text, Title, Tooltip, UnstyledButton } from '@mantine/core';
 import { IconAlertCircle, IconChevronDown, IconChevronRight, IconZoomIn, IconZoomOut } from '@tabler/icons-react';
 import { getMarksPreview, type MarksPreviewPage, type SettingsPayload, type SettingValue } from '../api/settings';
 import { SettingRow } from './SettingRow';
+import { MarksOverlay, windowWarnings } from './MarksOverlay';
 
 /** The magnifications, 1 = the whole page fits the box. Each click (or notch of the wheel) moves to the next one. */
 export const ZOOM_LEVELS = [1, 1.25, 1.5, 2, 2.5, 3, 4, 5] as const;
@@ -62,6 +63,8 @@ export function MarksPreviewModal({ opened, onClose, fields, values, changed, er
   const drawnRef = useRef<string>('');
   const valuesRef = useRef(values); valuesRef.current = values;
   const urlRef = useRef<string | null>(null);
+  /** Keep the Data Matrix and the sequence number inside the envelope window while they are dragged. On whenever the window opens. */
+  const [keepInWindow, setKeepInWindow] = useState(true);
   const groupNames = [...new Set(fields.map((f) => f.group))];
   const imgRef = useRef<HTMLImageElement | null>(null);
 
@@ -88,7 +91,7 @@ export function MarksPreviewModal({ opened, onClose, fields, values, changed, er
 
   // Opening the window (or changing the page) starts again: every group closed, a fresh picture of the values on screen.
   useEffect(() => {
-    if (opened) { setOpenGroups([]); drawnRef.current = JSON.stringify(valuesRef.current); }
+    if (opened) { setOpenGroups([]); setKeepInWindow(true); drawnRef.current = JSON.stringify(valuesRef.current); }
     else setDrawn(null);
   }, [opened]);
   useEffect(() => { if (opened) { setUrl(null); setError(null); } }, [opened, page]);
@@ -125,6 +128,14 @@ export function MarksPreviewModal({ opened, onClose, fields, values, changed, er
     }
   };
 
+  /** A drag or a key press ended: the settings change and the picture is drawn again. */
+  const editBy = (updates: Record<string, number>): void => {
+    for (const [k, v] of Object.entries(updates)) onChange(k, v);
+    const next = { ...valuesRef.current, ...updates };
+    drawnRef.current = JSON.stringify(next); setDrawn(next);
+  };
+  const warnings = windowWarnings(values, keepInWindow);
+
   return (
     <Modal opened={opened} onClose={onClose} title="Where the control marks fall" size="min(1200px, 95vw)" yOffset={0}
       styles={{ content: { height: '100dvh', maxHeight: '100dvh', display: 'flex', flexDirection: 'column' }, body: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } }}>
@@ -152,18 +163,24 @@ export function MarksPreviewModal({ opened, onClose, fields, values, changed, er
         {!error && !url && <Center h={300} style={{ flex: 1 }}><Loader /></Center>}
         {url && (
           <>
-            <Group gap="xs" justify="flex-end">
+            <Group gap="xs" justify="space-between">
+              <Switch size="sm" checked={keepInWindow} onChange={(e) => setKeepInWindow(e.currentTarget.checked)} label="Keep the Data Matrix and sequence number inside the envelope window" />
+              <Group gap="xs">
               <Tooltip label="Zoom out"><ActionIcon variant="default" aria-label="Zoom out" disabled={zoom <= MIN_ZOOM} onClick={() => setZoom(zoomDown)}><IconZoomOut size={18} /></ActionIcon></Tooltip>
               <Text size="sm" w={48} ta="center" aria-label="Zoom level">{Math.round(zoom * 100)}%</Text>
               <Tooltip label="Zoom in"><ActionIcon variant="default" aria-label="Zoom in" disabled={zoom >= MAX_ZOOM} onClick={() => setZoom(zoomUp)}><IconZoomIn size={18} /></ActionIcon></Tooltip>
               <Button variant="default" size="compact-sm" disabled={zoom === 1} onClick={() => setZoom(1)}>Fit page</Button>
+              </Group>
             </Group>
+            {warnings.map((w) => <Alert key={w} color="yellow" py={4} icon={<IconAlertCircle size={16} />}>{w}</Alert>)}
             <Box ref={setBox} mih={200} style={{ flex: 1, minHeight: 0, overflow: 'auto', border: '1px solid var(--mantine-color-gray-4)', background: 'var(--mantine-color-gray-0)' }}>
-              <img ref={imgRef} src={url} onLoad={measure}
-                style={{ display: 'block', margin: '0 auto', maxWidth: 'none', width: fitWidth ? fitWidth * zoom : `${zoom * 100}%` }}
-                alt={page === 'window' ? 'The first page of a mailpiece with the envelope window and control marks' : 'A sheet front with the MRDF page codes'} />
+              <div data-testid="page-frame" style={{ position: 'relative', margin: '0 auto', width: fitWidth ? fitWidth * zoom : `${zoom * 100}%` }}>
+                <img ref={imgRef} src={url} onLoad={measure} style={{ display: 'block', maxWidth: 'none', width: '100%' }}
+                  alt={page === 'window' ? 'The first page of a mailpiece with the envelope window and control marks' : 'A sheet front with the MRDF page codes'} />
+                <MarksOverlay page={page} values={values} keepInWindow={keepInWindow} onEdit={editBy} />
+              </div>
             </Box>
-            <Text size="xs" c="dimmed">Use the buttons, or hold Ctrl and turn the mouse wheel, to zoom. When zoomed in, scroll or drag the scroll bars to move around.</Text>
+            <Text size="xs" c="dimmed">Drag a box on the picture to move it, and drag the handles that appear on the selected box to resize it. Positions snap to 0.5 mm; hold Alt to turn snapping off. With a box selected the arrow keys move it by 0.5 mm (Shift: 5 mm; Ctrl: resize). Use the buttons, or hold Ctrl and turn the mouse wheel, to zoom.</Text>
           </>
         )}
       </Stack>
