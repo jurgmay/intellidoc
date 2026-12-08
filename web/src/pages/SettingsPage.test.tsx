@@ -297,6 +297,18 @@ describe('SettingsPage', () => {
       await new Promise((r) => setTimeout(r, 20));
       expect(previews()).toHaveLength(1);
     });
+    it('has a switch, on whenever the window opens, to keep the Data Matrix and sequence number inside the window', async () => {
+      const user = userEvent.setup(); wrap(); await open(user);
+      const keep = () => within(screen.getByRole('dialog')).getByRole('switch', { name: /inside the envelope window/ });
+      await screen.findByRole('img');
+      expect(keep()).toBeChecked();
+      await user.click(keep()); expect(keep()).not.toBeChecked();
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await user.click(screen.getByRole('button', { name: 'Preview positions' }));
+      await screen.findByRole('img');
+      expect(keep()).toBeChecked();
+    });
     it('starts with every group closed each time the window is opened', async () => {
       const user = userEvent.setup(); wrap(); await open(user);
       await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Show Page size' }));
@@ -314,7 +326,7 @@ describe('SettingsPage', () => {
       await user.click(screen.getByRole('button', { name: 'Zoom in' }));
       await user.click(screen.getByRole('button', { name: 'Zoom in' }));
       expect(level()).toBe('150%');
-      expect(img.style.width).toBe('150%'); // no measured size in jsdom, so a share of the box
+      expect(img.parentElement!.style.width).toBe('150%'); // no measured size in jsdom, so a share of the box
       await user.click(screen.getByRole('button', { name: 'Zoom out' }));
       expect(level()).toBe('125%');
       // the levels are 100, 125, 150, 200, 250, 300, 400 and 500, and the buttons stop at both ends
