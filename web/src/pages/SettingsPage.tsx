@@ -168,7 +168,8 @@ export function SettingsPage() {
         <Tabs.Panel value="log" pt="lg"><ChangeLog version={logVersion} /></Tabs.Panel>
       </Tabs>
       {(tab === 'general' || tab === 'marks' || tab === 'network' || tab === 'connectivity' || tab === 'docuware') && saveBar}
-      <MarksPreviewModal opened={previewing} onClose={() => setPreviewing(false)} values={Object.fromEntries(Object.entries(draft).filter(([k]) => CONTROL_MARK.test(k)))} />
+      <MarksPreviewModal opened={previewing} onClose={() => setPreviewing(false)} fields={data.settings.filter((s) => CONTROL_MARK.test(s.key))}
+        values={Object.fromEntries(Object.entries(draft).filter(([k]) => CONTROL_MARK.test(k)))} changed={dirty} errors={errors} onChange={(k, v) => setDraft((d) => ({ ...d, [k]: v }))} />
     </Stack>
   );
 }

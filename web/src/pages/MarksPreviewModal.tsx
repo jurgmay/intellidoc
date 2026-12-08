@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActionIcon, Alert, Box, Button, Center, Group, Loader, Modal, SegmentedControl, Stack, Text, Tooltip } from '@mantine/core';
-import { IconAlertCircle, IconZoomIn, IconZoomOut } from '@tabler/icons-react';
-import { getMarksPreview, type MarksPreviewPage, type SettingValue } from '../api/settings';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { ActionIcon, Alert, Box, Button, Center, Group, Loader, Modal, SegmentedControl, Stack, Text, Title, Tooltip, UnstyledButton } from '@mantine/core';
+import { IconAlertCircle, IconChevronDown, IconChevronRight, IconZoomIn, IconZoomOut } from '@tabler/icons-react';
+import { getMarksPreview, type MarksPreviewPage, type SettingsPayload, type SettingValue } from '../api/settings';
+import { SettingRow } from './SettingRow';
 
 /** The magnifications, 1 = the whole page fits the box. Each click (or notch of the wheel) moves to the next one. */
 export const ZOOM_LEVELS = [1, 1.25, 1.5, 2, 2.5, 3, 4, 5] as const;
@@ -18,10 +19,34 @@ export function fitWidthFor(outerWidth: number, outerHeight: number, naturalWidt
 export const zoomUp = (z: number): number => ZOOM_LEVELS.find((l) => l > z + 1e-9) ?? MAX_ZOOM;
 export const zoomDown = (z: number): number => [...ZOOM_LEVELS].reverse().find((l) => l < z - 1e-9) ?? MIN_ZOOM;
 
-interface Props { opened: boolean; onClose: () => void; /** The values on screen, saved or not. */ values: Record<string, SettingValue> }
+interface Props {
+  opened: boolean; onClose: () => void;
+  /** Every Control marks setting, so each can be edited here. */
+  fields: SettingsPayload['settings'];
+  /** The values on screen, saved or not. */
+  values: Record<string, SettingValue>;
+  /** The keys whose values differ from what is saved, and the problems found when saving. */
+  changed: string[]; errors: Record<string, string>;
+  onChange: (key: string, value: SettingValue) => void;
+}
+
+/** A group of fields under its title, opened and closed by clicking the title. Its fields are only built while it is open. */
+function FieldGroup({ title, open, onToggle, children }: { title: string; open: boolean; onToggle: () => void; children: ReactNode }) {
+  return (
+    <Box style={{ borderBottom: '1px solid var(--mantine-color-gray-3)' }}>
+      <UnstyledButton onClick={onToggle} aria-expanded={open} aria-label={`${open ? 'Hide' : 'Show'} ${title}`} w="100%" py={8}>
+        <Group gap="xs" wrap="nowrap">
+          {open ? <IconChevronDown size={16} aria-hidden /> : <IconChevronRight size={16} aria-hidden />}
+          <Title order={5} c="brand.6">{title}</Title>
+        </Group>
+      </UnstyledButton>
+      {open && <Stack gap="sm" pb="sm" pl="lg">{children}</Stack>}
+    </Box>
+  );
+}
 
 /** A picture of the page with the envelope window and the control marks where the settings put them, drawn by the same code that makes the print files. */
-export function MarksPreviewModal({ opened, onClose, values }: Props) {
+export function MarksPreviewModal({ opened, onClose, fields, values, changed, errors, onChange }: Props) {
   const [page, setPage] = useState<MarksPreviewPage>('window');
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -30,6 +55,14 @@ export function MarksPreviewModal({ opened, onClose, values }: Props) {
   /** The width in pixels at which the whole page fits the box; 0 until the picture has loaded and been measured. */
   const [fitWidth, setFitWidth] = useState(0);
   const [box, setBox] = useState<HTMLDivElement | null>(null);
+  /** The groups that are open: none when the window opens. */
+  const [openGroups, setOpenGroups] = useState<string[]>([]);
+  /** The values the picture was last asked for; null until something is edited, when the values from the moment the window opened are used. */
+  const [drawn, setDrawn] = useState<Record<string, SettingValue> | null>(null);
+  const drawnRef = useRef<string>('');
+  const valuesRef = useRef(values); valuesRef.current = values;
+  const urlRef = useRef<string | null>(null);
+  const groupNames = [...new Set(fields.map((f) => f.group))];
   const imgRef = useRef<HTMLImageElement | null>(null);
 
   const measure = useCallback(() => {
@@ -53,27 +86,67 @@ export function MarksPreviewModal({ opened, onClose, values }: Props) {
     return () => { box.removeEventListener('wheel', onWheel); resized?.disconnect(); };
   }, [box, measure]);
 
+  // Opening the window (or changing the page) starts again: every group closed, a fresh picture of the values on screen.
+  useEffect(() => {
+    if (opened) { setOpenGroups([]); drawnRef.current = JSON.stringify(valuesRef.current); }
+    else setDrawn(null);
+  }, [opened]);
+  useEffect(() => { if (opened) { setUrl(null); setError(null); } }, [opened, page]);
+
+  // The picture is drawn when the window opens, the page is changed, or an edit is finished (see `commit`). The old picture stays until the new one is ready.
   useEffect(() => {
     if (!opened) return;
-    let cancelled = false, made: string | null = null;
-    setUrl(null); setError(null);
-    getMarksPreview(page, values).then((blob) => {
+    let cancelled = false;
+    getMarksPreview(page, drawn ?? valuesRef.current).then((blob) => {
       if (cancelled) return;
-      made = URL.createObjectURL(blob); setUrl(made);
+      const made = URL.createObjectURL(blob);
+      if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+      urlRef.current = made; setUrl(made); setError(null);
     }).catch((e: Error) => { if (!cancelled) setError(e.message); });
-    return () => { cancelled = true; if (made) URL.revokeObjectURL(made); };
-    // The picture is drawn when the window opens or the page is changed; values on screen at that moment are used.
+    return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [opened, page]);
+  }, [opened, page, drawn]);
+  useEffect(() => { if (!opened && urlRef.current) { URL.revokeObjectURL(urlRef.current); urlRef.current = null; } }, [opened]);
+
+  /** Draws the picture again when the values on screen differ from those it shows. Called when a field loses focus, after the field has handed over its final value. */
+  const commit = (): void => {
+    setTimeout(() => {
+      const now = valuesRef.current; const text = JSON.stringify(now);
+      if (text === drawnRef.current) return;
+      drawnRef.current = text; setDrawn({ ...now });
+    }, 0);
+  };
+  /** Dropdowns and switches have no moment of 'leaving' that the user notices, so they redraw as soon as they change. */
+  const edit = (f: SettingsPayload['settings'][number], value: SettingValue): void => {
+    onChange(f.key, value);
+    if (f.type === 'select' || f.type === 'boolean' || f.allowed) {
+      const next = { ...valuesRef.current, [f.key]: value };
+      drawnRef.current = JSON.stringify(next); setDrawn(next);
+    }
+  };
 
   return (
     <Modal opened={opened} onClose={onClose} title="Where the control marks fall" size="min(1200px, 95vw)" yOffset={0}
       styles={{ content: { height: '100dvh', maxHeight: '100dvh', display: 'flex', flexDirection: 'column' }, body: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } }}>
-      <Stack gap="sm" style={{ flex: 1, minHeight: 0 }}>
+      <Group align="stretch" gap="md" wrap="nowrap" style={{ flex: 1, minHeight: 0 }}>
+      <Box w={380} style={{ flex: 'none', overflowY: 'auto' }} aria-label="Control marks settings" role="group" pr="xs">
+        {groupNames.map((g) => (
+          <FieldGroup key={g} title={g} open={openGroups.includes(g)} onToggle={() => setOpenGroups((o) => (o.includes(g) ? o.filter((x) => x !== g) : [...o, g]))}>
+            <Box onBlur={commit}>
+              <Stack gap="sm">
+                {fields.filter((f) => f.group === g).map((f) => (
+                  <SettingRow key={f.key} compact setting={f} value={values[f.key]!} changed={changed.includes(f.key)} error={errors[f.key]} onChange={(v) => edit(f, v)} />
+                ))}
+              </Stack>
+            </Box>
+          </FieldGroup>
+        ))}
+      </Box>
+      <Stack gap="sm" style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
         <SegmentedControl value={page} onChange={(v) => setPage(v as MarksPreviewPage)} data={[
           { value: 'window', label: 'First page of a mailpiece' }, { value: 'mrdf', label: 'MRDF page codes' }]} />
         <Text size="xs" c="dimmed">
-          Drawn from the values on screen, including changes you have not saved. To check a change, close this window, edit, and open it again. The blue box is the envelope window; the orange dashes are the boxes the marks are fitted in (the solid edge of the OCR box is where its text starts; the box is not turned, so make it tall for 90° or 270°). The grid starts at the top left of the page: faint lines every 1 mm, stronger lines every 10 mm.
+          Drawn from the values on screen, including changes you have not saved. Open a group on the left and change a value: the picture is redrawn when you leave the field. The blue box is the envelope window; the orange dashes are the boxes the marks are fitted in (the solid edge of the OCR box is where its text starts; the box is not turned, so make it tall for 90° or 270°). The grid starts at the top left of the page: faint lines every 1 mm, stronger lines every 10 mm.
         </Text>
         {error && <Alert color="red" icon={<IconAlertCircle />} title="Could not draw the preview">{error}</Alert>}
         {!error && !url && <Center h={300} style={{ flex: 1 }}><Loader /></Center>}
@@ -94,6 +167,7 @@ export function MarksPreviewModal({ opened, onClose, values }: Props) {
           </>
         )}
       </Stack>
+      </Group>
     </Modal>
   );
 }

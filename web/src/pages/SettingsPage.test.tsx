@@ -259,6 +259,52 @@ describe('SettingsPage', () => {
       expect(body.values).not.toHaveProperty('autoCompose');
       expect(calls.some((c) => c.method === 'PUT')).toBe(false); // previewing saves nothing
     });
+    it('lists every Control marks setting in the preview, in groups that all start closed, and opens and closes them', async () => {
+      const user = userEvent.setup(); wrap(); await open(user);
+      const dialog = within(await screen.findByRole('dialog'));
+      const titles = ['Page size', 'Envelope window', 'Sequence number'];
+      for (const t of titles) expect(dialog.getByRole('button', { name: `Show ${t}` })).toHaveAttribute('aria-expanded', 'false');
+      expect(dialog.queryByLabelText(/Font size/)).toBeNull();
+      await user.click(dialog.getByRole('button', { name: 'Show Sequence number' }));
+      expect(dialog.getByLabelText(/Font size/)).toBeInTheDocument();
+      expect(dialog.getByRole('button', { name: 'Hide Sequence number' })).toHaveAttribute('aria-expanded', 'true');
+      expect(dialog.getByRole('button', { name: 'Show Page size' })).toHaveAttribute('aria-expanded', 'false');
+      await user.click(dialog.getByRole('button', { name: 'Hide Sequence number' }));
+      expect(dialog.queryByLabelText(/Font size/)).toBeNull();
+    });
+    it('redraws the picture when an edited field loses focus, not before, and the edit is kept on the page behind', async () => {
+      const user = userEvent.setup(); wrap(); await open(user);
+      const dialog = within(await screen.findByRole('dialog'));
+      await screen.findByRole('img');
+      expect(previews()).toHaveLength(1);
+      await user.click(dialog.getByRole('button', { name: 'Show Sequence number' }));
+      const font = dialog.getByLabelText(/Font size/);
+      await user.clear(font); await user.type(font, '11');
+      expect(previews()).toHaveLength(1); // still typing
+      await user.tab(); // leaves the field
+      await waitFor(() => expect(previews()).toHaveLength(2));
+      expect((previews()[1]!.body as { values: Record<string, unknown> }).values).toMatchObject({ markSeqFontPt: 11 });
+      await user.click(dialog.getByRole('button', { name: 'Hide Sequence number' }));   // closes it again
+      await user.click(dialog.getByRole('button', { name: 'Show Sequence number' }));
+      expect(dialog.getByLabelText(/Font size/)).toHaveValue('11');
+    });
+    it('does not redraw when a field is left unchanged', async () => {
+      const user = userEvent.setup(); wrap(); await open(user);
+      const dialog = within(await screen.findByRole('dialog'));
+      await screen.findByRole('img');
+      await user.click(dialog.getByRole('button', { name: 'Show Sequence number' }));
+      await user.click(dialog.getByLabelText(/Font size/)); await user.tab();
+      await new Promise((r) => setTimeout(r, 20));
+      expect(previews()).toHaveLength(1);
+    });
+    it('starts with every group closed each time the window is opened', async () => {
+      const user = userEvent.setup(); wrap(); await open(user);
+      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Show Page size' }));
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await user.click(screen.getByRole('button', { name: 'Preview positions' }));
+      expect(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Show Page size' })).toHaveAttribute('aria-expanded', 'false');
+    });
     it('zooms the picture in and out and back to the whole page', async () => {
       const user = userEvent.setup(); wrap(); await open(user);
       const img = await screen.findByRole('img');
