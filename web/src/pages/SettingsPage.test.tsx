@@ -235,6 +235,15 @@ describe('SettingsPage', () => {
       await user.click(screen.getByRole('tab', { name: 'Control marks' }));
       await user.click(screen.getByRole('button', { name: 'Preview positions' }));
     };
+    it('has one block of help text, under the field groups and not above or below the picture', async () => {
+      const user = userEvent.setup(); wrap(); await open(user);
+      const help = await screen.findByTestId('marks-help');
+      expect(help).toHaveTextContent(/redrawn when you leave a field/); expect(help).toHaveTextContent(/Drag a box on the picture/);
+      const groups = screen.getByRole('group', { name: 'Control marks settings' });
+      expect(groups).toContainElement(help);
+      expect(within(groups).getAllByRole('button', { name: /^(Show|Hide) / }).length).toBeGreaterThan(0);
+      expect(screen.getAllByText(/Drag a box on the picture/)).toHaveLength(1);
+    });
     it('keeps the page size and envelope window with the other marks settings, away from General', async () => {
       const user = userEvent.setup(); wrap();
       await screen.findByText('Make print files automatically');

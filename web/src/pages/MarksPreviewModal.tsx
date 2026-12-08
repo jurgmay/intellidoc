@@ -152,13 +152,14 @@ export function MarksPreviewModal({ opened, onClose, fields, values, changed, er
             </Box>
           </FieldGroup>
         ))}
+        <Text size="xs" c="dimmed" mt="sm" data-testid="marks-help">
+          The picture is drawn from the values on screen, including changes you have not saved; it is redrawn when you leave a field. The blue box is the envelope window and the orange dashes are the boxes the marks are fitted in. The OCR box turns with its text about its top left corner (Left, Top), and its heavier edge is where the text starts. The grid starts at the top left of the page: faint lines every 1 mm, stronger lines every 10 mm.
+          {' '}Drag a box on the picture to move it, and drag the handles on the selected box to resize it. Positions snap to 0.5 mm; hold Alt to turn snapping off. With a box selected the arrow keys move it by 0.5 mm (Shift: 5 mm; Ctrl: resize). Use the buttons, or hold Ctrl and turn the mouse wheel, to zoom.
+        </Text>
       </Box>
       <Stack gap="sm" style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
         <SegmentedControl value={page} onChange={(v) => setPage(v as MarksPreviewPage)} data={[
           { value: 'window', label: 'First page of a mailpiece' }, { value: 'mrdf', label: 'MRDF page codes' }]} />
-        <Text size="xs" c="dimmed">
-          Drawn from the values on screen, including changes you have not saved. Open a group on the left and change a value: the picture is redrawn when you leave the field. The blue box is the envelope window; the orange dashes are the boxes the marks are fitted in (the solid edge of the OCR box is where its text starts; the box is not turned, so make it tall for 90° or 270°). The grid starts at the top left of the page: faint lines every 1 mm, stronger lines every 10 mm.
-        </Text>
         {error && <Alert color="red" icon={<IconAlertCircle />} title="Could not draw the preview">{error}</Alert>}
         {!error && !url && <Center h={300} style={{ flex: 1 }}><Loader /></Center>}
         {url && (
@@ -180,7 +181,6 @@ export function MarksPreviewModal({ opened, onClose, fields, values, changed, er
                 <MarksOverlay page={page} values={values} keepInWindow={keepInWindow} onEdit={editBy} />
               </div>
             </Box>
-            <Text size="xs" c="dimmed">Drag a box on the picture to move it, and drag the handles that appear on the selected box to resize it. Positions snap to 0.5 mm; hold Alt to turn snapping off. With a box selected the arrow keys move it by 0.5 mm (Shift: 5 mm; Ctrl: resize). Use the buttons, or hold Ctrl and turn the mouse wheel, to zoom.</Text>
           </>
         )}
       </Stack>
