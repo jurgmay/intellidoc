@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActionIcon, Alert, Box, Button, Center, Group, Loader, Modal, SegmentedControl, Stack, Switch, Text, Title, Tooltip, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Alert, Box, Button, Center, Group, Loader, Modal, Stack, Switch, Text, Title, Tooltip, UnstyledButton } from '@mantine/core';
 import { IconAlertCircle, IconChevronDown, IconChevronRight, IconZoomIn, IconZoomOut } from '@tabler/icons-react';
 import { getMarksPreview, type MarksPreviewPage, type SettingsPayload, type SettingValue } from '../api/settings';
 import { SettingRow } from './SettingRow';
@@ -48,7 +48,8 @@ function FieldGroup({ title, open, onToggle, children }: { title: string; open: 
 
 /** A picture of the page with the envelope window and the control marks where the settings put them, drawn by the same code that makes the print files. */
 export function MarksPreviewModal({ opened, onClose, fields, values, changed, errors, onChange }: Props) {
-  const [page, setPage] = useState<MarksPreviewPage>('window');
+  /** The first page of a mailpiece shows every mark, the MRDF ones included, so there is only the one picture. */
+  const page: MarksPreviewPage = 'window';
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** 1 = the whole page fits in the box; larger values enlarge it and the box scrolls. */
@@ -140,7 +141,8 @@ export function MarksPreviewModal({ opened, onClose, fields, values, changed, er
     <Modal opened={opened} onClose={onClose} title="Where the control marks fall" size="min(1200px, 95vw)" yOffset={0}
       styles={{ content: { height: '100dvh', maxHeight: '100dvh', display: 'flex', flexDirection: 'column' }, body: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } }}>
       <Group align="stretch" gap="md" wrap="nowrap" style={{ flex: 1, minHeight: 0 }}>
-      <Box w={380} style={{ flex: 'none', overflowY: 'auto' }} aria-label="Control marks settings" role="group" pr="xs">
+      <Box w={380} style={{ flex: 'none', display: 'flex', flexDirection: 'column', minHeight: 0 }} aria-label="Control marks settings" role="group" pr="xs">
+        <Box style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
         {groupNames.map((g) => (
           <FieldGroup key={g} title={g} open={openGroups.includes(g)} onToggle={() => setOpenGroups((o) => (o.includes(g) ? o.filter((x) => x !== g) : [...o, g]))}>
             <Box onBlur={commit}>
@@ -152,14 +154,13 @@ export function MarksPreviewModal({ opened, onClose, fields, values, changed, er
             </Box>
           </FieldGroup>
         ))}
-        <Text size="xs" c="dimmed" mt="sm" data-testid="marks-help">
+        </Box>
+        <Text size="xs" c="dimmed" pt="sm" data-testid="marks-help" style={{ flex: 'none', borderTop: '1px solid var(--mantine-color-gray-3)' }}>
           The picture is drawn from the values on screen, including changes you have not saved; it is redrawn when you leave a field. The blue box is the envelope window and the orange dashes are the boxes the marks are fitted in. The OCR box turns with its text about its top left corner (Left, Top), and its heavier edge is where the text starts. The grid starts at the top left of the page: faint lines every 1 mm, stronger lines every 10 mm.
           {' '}Drag a box on the picture to move it, and drag the handles on the selected box to resize it. Positions snap to 0.5 mm; hold Alt to turn snapping off. With a box selected the arrow keys move it by 0.5 mm (Shift: 5 mm; Ctrl: resize). Use the buttons, or hold Ctrl and turn the mouse wheel, to zoom.
         </Text>
       </Box>
       <Stack gap="sm" style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
-        <SegmentedControl value={page} onChange={(v) => setPage(v as MarksPreviewPage)} data={[
-          { value: 'window', label: 'First page of a mailpiece' }, { value: 'mrdf', label: 'MRDF page codes' }]} />
         {error && <Alert color="red" icon={<IconAlertCircle />} title="Could not draw the preview">{error}</Alert>}
         {!error && !url && <Center h={300} style={{ flex: 1 }}><Loader /></Center>}
         {url && (

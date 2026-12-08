@@ -241,6 +241,7 @@ describe('SettingsPage', () => {
       expect(help).toHaveTextContent(/redrawn when you leave a field/); expect(help).toHaveTextContent(/Drag a box on the picture/);
       const groups = screen.getByRole('group', { name: 'Control marks settings' });
       expect(groups).toContainElement(help);
+      expect(groups.lastElementChild).toBe(help);   // pinned to the bottom of the column, below the scrolling groups
       expect(within(groups).getAllByRole('button', { name: /^(Show|Hide) / }).length).toBeGreaterThan(0);
       expect(screen.getAllByText(/Drag a box on the picture/)).toHaveLength(1);
     });
@@ -354,12 +355,12 @@ describe('SettingsPage', () => {
       fireEvent.wheel(box, { deltaY: -100, ctrlKey: true });
       expect(screen.getByLabelText('Zoom level').textContent).toBe('125%');
     });
-    it('draws the MRDF page when asked', async () => {
+    it('has no page tabs: the one picture is the first page, which carries the MRDF marks too', async () => {
       const user = userEvent.setup(); wrap(); await open(user);
       await screen.findByRole('img');
-      await user.click(screen.getByText('MRDF page codes', { selector: 'label, label *' }));
-      await waitFor(() => expect(previews()).toHaveLength(2));
-      expect((previews()[1]!.body as { page: string }).page).toBe('mrdf');
+      expect(screen.queryByText('First page of a mailpiece')).toBeNull(); expect(screen.queryByText('MRDF page codes', { selector: 'label, label *' })).toBeNull();
+      expect(previews()).toHaveLength(1);
+      expect((previews()[0]!.body as { page: string }).page).toBe('window');
     });
     it('shows the reason when the picture cannot be drawn', async () => {
       const user = userEvent.setup(); wrap();
