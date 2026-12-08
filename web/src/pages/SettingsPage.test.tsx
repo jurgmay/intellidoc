@@ -415,6 +415,47 @@ describe('folder picker', () => {
       expect(await run('', '\\\\wf01', '')).toBe('');
     });
   });
+  describe('when the saved folder is not there', () => {
+    const folder = (value: string) => ({ key: 'folderIn', group: 'Workflow server', label: "'In' folder", type: 'text', folder: true, description: 'Where files arrive.', usedBy: 'Watcher.', appliesTo: 'Restart.', value });
+    const open = async (value: string, exists: string[]) => {
+      const asked: string[] = [];
+      const settings = payload.settings.map((x) => (x.key === 'workflowNetworkPath' ? { ...x, value: '\\\\wf01' } : x));
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        if (url.startsWith('/api/settings/browse-folders')) {
+          const p = decodeURIComponent(url.split('path=')[1] ?? ''); asked.push(p);
+          return p === '' || exists.includes(p) ? new Response(JSON.stringify({ path: p, parent: null, windows: true, folders: [] }), { status: 200 }) : new Response(JSON.stringify({ error: `${p} is not a folder.` }), { status: 409 });
+        }
+        return new Response(JSON.stringify({ ...payload, settings: [...settings, { key: 'workflowSharedFolder', group: 'Workflow server', label: 'Shared folder', type: 'text', description: 'x', usedBy: 'x', appliesTo: 'x', value: 'IntelliDoc' }, folder(value)] }), { status: 200 });
+      }));
+      wrap();
+      await screen.findByText('Make print files automatically');
+      await userEvent.click(screen.getByRole('tab', { name: 'Network' }));
+      await userEvent.click(await screen.findByRole('button', { name: "Browse for 'In' folder" }));
+      await waitFor(() => expect(screen.getByLabelText('Folder')).toBeInTheDocument());
+      return asked;
+    };
+    it('opens the workflow share instead, and says so', async () => {
+      const asked = await open('D:\\Gone', ['\\\\wf01\\IntelliDoc']);
+      expect(await screen.findByText(/"D:\\Gone" could not be opened, so this is "\\\\wf01\\IntelliDoc" instead/)).toBeInTheDocument();
+      expect(asked).toEqual(['D:\\Gone', '\\\\wf01\\IntelliDoc']);
+      expect(screen.getByLabelText('Folder')).toHaveValue('\\\\wf01\\IntelliDoc');
+    });
+    it('lists the drives when neither the saved folder nor the share is there, and says so', async () => {
+      const asked = await open('D:\\Gone', []);
+      expect(await screen.findByText(/could not be opened, so these are the drives instead/)).toBeInTheDocument();
+      expect(asked).toEqual(['D:\\Gone', '\\\\wf01\\IntelliDoc', '']);
+    });
+    it('says nothing when the saved folder opens', async () => {
+      await open('D:\\In', ['D:\\In']);
+      await waitFor(() => expect(screen.getByLabelText('Folder')).toHaveValue('D:\\In'));
+      expect(screen.queryByText(/could not be opened/)).toBeNull();
+    });
+    it('goes straight to the drives, with no message, when nothing is saved and there is no share', async () => {
+      const asked = await open('', []);
+      expect(asked[0]).toBe('\\\\wf01\\IntelliDoc'); // the share is tried first when the folder is empty, and is not there
+      expect(await screen.findByText(/so these are the drives instead/)).toBeInTheDocument();
+    });
+  });
   it('joins the network path and shared folder with one backslash', () => {
     expect(workflowShare('\\\\wf01\\', '\\IntelliDoc')).toBe('\\\\wf01\\IntelliDoc');
     expect(workflowShare('', 'x')).toBe(''); expect(workflowShare('\\\\wf01', '  ')).toBe('');
