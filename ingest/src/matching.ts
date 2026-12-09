@@ -1,6 +1,6 @@
 import type { IngestPack, MatchExclusionReason, ParsedPack } from './types.js';
 import type { AccountConfig, ReferenceData } from './reference.js';
-import { isAnonymousAddressee, normaliseLine, normalisePostcode } from './address.js';
+import { addressKey, isAnonymousAddressee, normalisePostcode } from './address.js';
 import type { NormalisedAddress } from './types.js';
 
 export function exclusionFor(pack: ParsedPack, address: NormalisedAddress, acct: AccountConfig, ref: ReferenceData): MatchExclusionReason | null {
@@ -69,10 +69,7 @@ export function groupPacks(packs: IngestPack[], ref: ReferenceData): IngestPack[
 /** Belt and braces: independent of the hash, verify every pack in a group has the identical addressee + address. */
 export function assertSingleRecipient(g: IngestPack[]): void {
   if (g.length < 2) return;
-  const sig = (p: IngestPack): string => [
-    normaliseLine(p.parsed.address.firstName), normaliseLine(p.parsed.address.surname),
-    ...p.address.lines.map(normaliseLine), normalisePostcode(p.address.postcode),
-  ].join('\u001f');
+  const sig = (p: IngestPack): string => addressKey(p.parsed.address.firstName, p.parsed.address.surname, p.address.lines, normalisePostcode(p.address.postcode), p.address.country);
   const s0 = sig(g[0]!);
   for (const p of g) {
     if (p.matchExclusion) throw new Error(`GDPR violation: excluded pack ${p.parsed.guid} grouped with others`);

@@ -33,12 +33,22 @@ describe('GDPR: one recipient per envelope', () => {
     expect(r.mailpieces).toHaveLength(1);
     expect(r.mailpieces[0]!.sheets).toBe(2);
   });
-  it('different house numbers do not merge ("10 4" vs "104")', async () => {
+  it('spacing does not matter: "10 4" merges with "104"', async () => {
     const r = await run([
       { first: 'A', surname: 'B', lines: ['A B', '10 4 High St', 'AB1 2CD'] },
       { first: 'A', surname: 'B', lines: ['A B', '104 High St', 'AB1 2CD'] },
     ]);
-    expect(r.mailpieces).toHaveLength(2);
+    expect(r.mailpieces).toHaveLength(1);
+  });
+  it('a slash is kept: Scottish flat "25/4" never merges with "254", but spacing around it is ignored', async () => {
+    const lines = (l: string): string[] => ['A B', l, 'AB1 2CD'];
+    expect((await run([{ first: 'A', surname: 'B', lines: lines('25/4 High St') }, { first: 'A', surname: 'B', lines: lines('254 High St') }])).mailpieces).toHaveLength(2);
+    expect((await run([{ first: 'A', surname: 'B', lines: lines('25/4 High St') }, { first: 'A', surname: 'B', lines: lines('25 / 4 High St') }])).mailpieces).toHaveLength(1);
+  });
+  it("apostrophes do not matter: ST DAVIDS HILL merges with ST DAVID'S HILL", async () => {
+    const lines = (l: string): string[] => ['A B', l, 'Exeter', 'EX4 4DW'];
+    const r = await run([{ first: 'A', surname: 'B', lines: lines('71 ST DAVIDS HILL') }, { first: 'A', surname: 'B', lines: lines("71 ST DAVID'S HILL") }, { first: 'A', surname: 'B', lines: lines('71 St David’s Hill') }]);
+    expect(r.mailpieces).toHaveLength(1);
   });
   it('randomised: any mix of people/addresses never produces a multi-recipient mailpiece', async () => {
     let seed = 12345; const rnd = (n: number): number => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
