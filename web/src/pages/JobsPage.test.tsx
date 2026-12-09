@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MantineProvider } from '@mantine/core';
 import { Notifications } from '@mantine/notifications';
@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { theme } from '../theme';
 import { JobsPage } from './JobsPage';
+import { periodByKey, ukToday } from './jobPeriods';
 
 const job = (id: number, over: object = {}) => ({
   id, accountId: 5, customerCode: 'ACME', customerName: 'Acme Energy Ltd', baseName: `ACME_${id}`, pdfFileName: `ACME_${id}.pdf`, receivedAt: '2026-11-20T09:30:00.000Z', status: 'Received',
@@ -200,5 +201,53 @@ describe('what a batch row shows', () => {
     const b2 = screen.getByLabelText('Batch 7002');
     for (const l of ['DL envelope', 'DPD', 'Next Day']) expect(within(b2).getByText(l)).toBeInTheDocument();   // no bands: nothing said about them
     expect(within(b2).getByText('2 not priced')).toBeInTheDocument();
+  });
+});
+
+describe('the date filter and the order', () => {
+  const lastJobsUrl = () => new URL([...calls].reverse().find((c) => c.url.startsWith('/api/jobs?') || c.url === '/api/jobs')!.url, 'http://x');
+  const pick = async (label: string) => {
+    const combo = await screen.findByRole('combobox', { name: 'Period' });
+    await userEvent.click(combo);
+    await userEvent.click(within(document.getElementById(combo.getAttribute('aria-controls')!)!).getByRole('option', { name: label, hidden: true }));
+  };
+  it('asks for no dates until some are chosen, and says the list is A to Z', async () => {
+    show(); await rowOf(3);
+    expect(lastJobsUrl().searchParams.get('from')).toBeNull();
+    expect(screen.getByText(/A to Z by customer/)).toBeInTheDocument(); expect(screen.getByText(/newest 100 jobs/)).toBeInTheDocument();
+  });
+  it('fills both dates from a ready-made period and asks for those days', async () => {
+    show(); await rowOf(3);
+    await pick('Yesterday');
+    const y = periodByKey('yesterday')!.range(ukToday());
+    await waitFor(() => expect(lastJobsUrl().searchParams.get('from')).toBe(y.from));
+    expect(lastJobsUrl().searchParams.get('to')).toBe(y.to); expect(lastJobsUrl().searchParams.get('limit')).toBe('500');
+    expect(screen.getByLabelText('Received from')).toHaveValue(y.from); expect(screen.getByLabelText('Received to')).toHaveValue(y.to);
+  });
+  it('takes a single day: the same date in both, and a typed date clears the period', async () => {
+    show(); await rowOf(3);
+    await pick('Last month');
+    fireEvent.change(screen.getByLabelText('Received from'), { target: { value: '2026-11-20' } });
+    expect(screen.getByRole('combobox', { name: 'Period' })).toHaveValue('');
+    fireEvent.change(screen.getByLabelText('Received to'), { target: { value: '2026-11-20' } });
+    await waitFor(() => expect(lastJobsUrl().searchParams.get('to')).toBe('2026-11-20'));
+    expect(lastJobsUrl().searchParams.get('from')).toBe('2026-11-20');
+  });
+  it('clearing the period clears the dates', async () => {
+    show(); await rowOf(3);
+    await pick('This year');
+    await userEvent.click(screen.getByLabelText('Clear period'));
+    await waitFor(() => expect(screen.getByLabelText('Received from')).toHaveValue(''));
+    await waitFor(() => expect(lastJobsUrl().searchParams.get('from')).toBeNull());
+  });
+  it('says so, and does not ask, when the end date is before the start date', async () => {
+    show(); await rowOf(3);
+    fireEvent.change(screen.getByLabelText('Received from'), { target: { value: '2026-11-21' } });
+    await waitFor(() => expect(lastJobsUrl().searchParams.get('from')).toBe('2026-11-21'));
+    const before = calls.length;
+    fireEvent.change(screen.getByLabelText('Received to'), { target: { value: '2026-11-20' } });
+    expect(await screen.findByText('The end date is before the start date')).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 400));
+    expect(calls.length).toBe(before);
   });
 });

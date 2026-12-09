@@ -1,4 +1,4 @@
-import type { JobRow } from '../jobs/types.js';
+import type { JobQuery, JobRow } from '../jobs/types.js';
 
 /** One file stem in the watcher's inbox: its XML and/or PDF. */
 export interface InboxItem {
@@ -41,7 +41,7 @@ export interface InboxReader {
    */
   restoreFailed(name: string, withPartner: boolean): Promise<string[]>;
 }
-export interface ActivityDeps { store: ActivityStore; inbox: InboxReader; settings: { read(): Promise<Record<string, unknown>> }; jobs: { list(q: { search: null; status: null; limit: number }): Promise<JobRow[]> } }
+export interface ActivityDeps { store: ActivityStore; inbox: InboxReader; settings: { read(): Promise<Record<string, unknown>> }; jobs: { list(q: JobQuery): Promise<JobRow[]> } }
 export interface ActivityResponse {
   inbox: InboxItem[]; inboxUnavailable: string | null;
   running: ActivityRow[]; recent: ActivityRow[]; jobs: JobRow[];

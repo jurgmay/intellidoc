@@ -29,9 +29,9 @@ const get = (url: string) => app.inject({ method: 'GET', url });
 const post = (url: string, body?: unknown) => app.inject({ method: 'POST', url, payload: body as object | undefined });
 
 describe('jobs API', () => {
-  it('lists newest first and says whether print files can be made here', async () => {
+  it('lists A to Z by customer name (newest first within a customer) and says whether print files can be made here', async () => {
     const r = (await get('/api/jobs')).json();
-    expect(r.rows.map((j: JobDetail) => j.id)).toEqual([3, 2, 1]);
+    expect(r.rows.map((j: JobDetail) => j.id)).toEqual([3, 1, 2]);
     expect(r).toMatchObject({ canCompose: true, composeUnavailable: null });
     composer.reason = 'COMPOSE_OUT_DIR is not set';
     expect((await get('/api/jobs')).json()).toMatchObject({ canCompose: false, composeUnavailable: 'COMPOSE_OUT_DIR is not set' });
@@ -40,6 +40,20 @@ describe('jobs API', () => {
     expect((await get('/api/jobs?search=odevo')).json().rows.map((j: JobDetail) => j.id)).toEqual([2]);
     expect((await get('/api/jobs?status=PDF%20Rejected')).json().rows.map((j: JobDetail) => j.id)).toEqual([3]);
     expect((await get('/api/jobs?limit=1')).json().rows).toHaveLength(1);
+  });
+  it('limits the jobs to the days they were received on, UK time, both days included', async () => {
+    store.jobs = [job(1, { receivedAt: '2026-11-20T09:30:00.000Z' }), job(2, { receivedAt: '2026-06-30T23:30:00.000Z' }), job(3, { receivedAt: '2026-07-01T10:00:00.000Z' })];
+    const ids = async (q: string) => (await get(`/api/jobs?${q}`)).json().rows.map((j: JobDetail) => j.id).sort();
+    expect(await ids('from=2026-11-20&to=2026-11-20')).toEqual([1]);
+    expect(await ids('from=2026-07-01&to=2026-07-01')).toEqual([2, 3]);   // 23:30 UTC on 30 June is 00:30 on 1 July in London
+    expect(await ids('from=2026-11-01')).toEqual([1]);
+    expect(await ids('to=2026-06-30')).toEqual([]);
+    expect(await ids('from=2026-06-01&to=2026-12-31')).toEqual([1, 2, 3]);
+  });
+  it('refuses a bad date, or an end date before the start', async () => {
+    const a = await get('/api/jobs?from=21/11/2026'); expect(a.statusCode).toBe(422); expect(a.json().errors.from).toBeDefined();
+    const b = await get('/api/jobs?to=2026-02-30'); expect(b.statusCode).toBe(422); expect(b.json().errors.to).toBeDefined();
+    const c = await get('/api/jobs?from=2026-11-21&to=2026-11-20'); expect(c.statusCode).toBe(422); expect(c.json().errors.to).toMatch(/before/);
   });
   it('refuses a bad status or limit', async () => {
     const a = await get('/api/jobs?status=Done'); expect(a.statusCode).toBe(422); expect(a.json().errors.status).toBeDefined();

@@ -7,11 +7,14 @@ export class MemoryJobStore implements JobStore {
   async list(q: JobQuery): Promise<JobDetail[]> {
     const s = q.search?.toLowerCase();
     return this.jobs
-      .filter((j) => (!s || [j.customerCode, j.customerName, j.baseName].some((v) => v.toLowerCase().includes(s))) && (!q.status || j.status === q.status))
+      .filter((j) => (!s || [j.customerCode, j.customerName, j.baseName].some((v) => v.toLowerCase().includes(s))) && (!q.status || j.status === q.status) && inRange(j.receivedAt, q.from, q.to))
       .sort((a, b) => b.id - a.id).slice(0, q.limit);
   }
   async get(id: number): Promise<JobDetail> { const j = this.jobs.find((x) => x.id === id); if (!j) throw new NotFoundError('Job not found'); return j; }
 }
+
+const londonDay = (iso: string): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
+const inRange = (iso: string, from: string | null, to: string | null): boolean => { if (!from && !to) return true; const d = londonDay(iso); return (!from || d >= from) && (!to || d <= to); };
 
 export class MemoryJobComposer implements JobComposer {
   reason: string | null = null;
