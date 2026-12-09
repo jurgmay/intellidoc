@@ -17,7 +17,7 @@ import type { IngestIssue, IngestPack, IngestResult, Mailpiece, ParsedPack } fro
 export interface IngestOptions { checkPostcodes?: boolean; progress?: Progress }
 
 /** Brand: the passthrough "Brand" (taken from the letter template, always right), else the brand in brackets in the envelope text,
- *  else the account's envelope config for the stock code, else a brand name found in the text. */
+ *  else the account's envelope config for the stock code, else a brand name found in the text. The caller keeps it only if the account has it. */
 function deriveBrand(p: ParsedPack, acct: AccountConfig, textBrand: string | null, ref: string): string | null {
   const pt = p.passthrough['Brand'];
   if (pt) return pt;
@@ -27,9 +27,8 @@ function deriveBrand(p: ParsedPack, acct: AccountConfig, textBrand: string | nul
   const t = p.options.envelopeValue.toUpperCase();
   const named = acct.brands.find((b) => t.includes(b.toUpperCase()));
   if (named) return named;
-  // A reference the account has configured without a brand is just a reference ("Any brand"), not a brand name
-  if (ref && acct.envelopes.some((e) => e.reference === ref && !e.brand)) return null;
-  return ref || null;
+  // Whatever is left (a reference, configured or not) is just a reference, never a brand name
+  return null;
 }
 
 export function validatePageRanges(packs: Pick<ParsedPack, 'guid' | 'pageCount' | 'startPage' | 'endPage'>[], pdfPages: number): IngestIssue[] {
@@ -84,7 +83,10 @@ export async function ingest(
     }
     const address = normaliseAddress(p);
     const text = parseEnvelopeText(p.options.envelopeValue, acct.envelopes.map((e) => e.reference), acct.brands);
-    const brand = deriveBrand(p, acct, text.brand, text.reference);
+    // Brands are only ever created by a person (Customers > Brands): one the account does not have is ignored, with a warning
+    const derived = deriveBrand(p, acct, text.brand, text.reference);
+    const brand = derived === null ? null : (acct.brands.find((b) => b.toLowerCase() === derived.toLowerCase()) ?? null);
+    if (derived !== null && brand === null) issues.push({ severity: 'warning', packGuid: p.guid, message: `Brand "${derived}" is not set up for ${acct.code}, so it was ignored. Add it under Customers > Brands to use it` });
     const reference = resolveReference(acct, brand, text.reference, p.options.envelopeCode, p.options.deliveryMethod);
     const seqKey = acct.packSequence ? p.passthrough[acct.packSequence.key] : undefined;
     const ip: IngestPack = {
