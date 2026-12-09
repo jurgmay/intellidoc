@@ -293,3 +293,43 @@ describe('brands are never invented by an ingest', () => {
     expect(r.issues.filter((i) => /not set up/.test(i.message))).toHaveLength(0);
   });
 });
+
+describe('a generic-envelope letter joins the same recipient\'s one specific envelope', () => {
+  const ref = fixtureReference();
+  for (const code of ['WH03977', 'WH03978', 'C5_ENVELOPE']) ref.stock.set(code, { code, weightG: 8, thicknessMm: 0.2 });
+  const c5 = (code: string, reference: string, deliveryBand = '2nd Class') => ({ brand: null, reference, postalFormat: 'Letter', size: 'C5', stockCode: code, deliveryBand, minWeightG: 0, maxWeightG: 100 });
+  ref.accounts.set('MATCH', { code: 'MATCH', customerCode: 'MATCH', invoicingCode: 'MATCH', brands: [], batchingKey: null, matchingEnabled: true, matchIncludeKeys: [], matchExclude: [],
+    envelopes: [c5('C5_ENVELOPE', ''), c5('C5_ENVELOPE', '', '1st Class'), c5('WH03977', "'Do Not Redirect'"), c5('WH03978', "'Return To Sender'")] });
+  const GENERIC: [string, string] = ['C5_ENVELOPE', 'C5 Envelope'];
+  const DNR: [string, string] = ['WH03977', "C5 Envelope ref: 'Do Not Redirect'"];
+  const RTS: [string, string] = ['WH03978', "C5 Envelope ref: 'Return To Sender'"];
+  const to = (who: string, [envCode, envText]: [string, string], extra: Partial<PackSpec> = {}): PackSpec =>
+    ({ account: 'MATCH', brand: null, first: who, surname: 'Smith', lines: [`${who} Smith`, '1 High Street', 'Town', 'AB1 2CD'], envCode, envText, ...extra });
+  const codes = (r: Awaited<ReturnType<typeof run>>) => r.mailpieces.map((m) => `${m.envelopeCode}x${m.packs.length}`).sort();
+
+  it('one specific envelope: the generic letter goes into it, and the mailpiece takes the specific envelope', async () => {
+    const r = await run([to('Jane', GENERIC), to('Jane', DNR)], { ref });
+    expect(r.persisted).toBe(true);
+    expect(codes(r)).toEqual(['WH03977x2']);
+  });
+  it('the generic letter can come first or last, and several generic letters all join', async () => {
+    expect(codes(await run([to('Jane', DNR), to('Jane', GENERIC)], { ref }))).toEqual(['WH03977x2']);
+    expect(codes(await run([to('Jane', GENERIC), to('Jane', DNR), to('Jane', GENERIC)], { ref }))).toEqual(['WH03977x3']);
+  });
+  it('two different specific envelopes: the generic letter stays in its own generic envelope', async () => {
+    const r = await run([to('Jane', GENERIC), to('Jane', DNR), to('Jane', RTS)], { ref });
+    expect(codes(r)).toEqual(['C5_ENVELOPEx1', 'WH03977x1', 'WH03978x1']);
+  });
+  it('only specific envelopes of the same kind still match each other, as before', async () => {
+    expect(codes(await run([to('Jane', DNR), to('Jane', DNR), to('Jane', RTS)], { ref }))).toEqual(['WH03977x2', 'WH03978x1']);
+  });
+  it('a different recipient never joins', async () => {
+    const r = await run([to('Jane', GENERIC), to('Bob', DNR)], { ref });
+    expect(codes(r)).toEqual(['C5_ENVELOPEx1', 'WH03977x1']);
+  });
+  it('a different delivery method never joins', async () => {
+    const r = await run([to('Jane', GENERIC, { method: '1st Class' }), to('Jane', DNR)], { ref });
+    expect(r.issues.filter((i) => i.severity === 'error')).toEqual([]);
+    expect(codes(r)).toEqual(['C5_ENVELOPEx1', 'WH03977x1']);
+  });
+});
