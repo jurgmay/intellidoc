@@ -189,13 +189,16 @@ describe('what a batch row shows', () => {
     show();
     await userEvent.click(within(await rowOf(3)).getByRole('button', { name: 'Show the batches in job 3' }));
     const b1 = await screen.findByLabelText('Batch 7001');
-    expect(within(b1).getByText('C5 white window envelope; Royal Mail; 2nd Class; Weight band 100g, 250g')).toBeInTheDocument();
+    const lines = ['C5 white window envelope', 'Royal Mail', '2nd Class', 'Weight band 100g, 250g'];
+    const els = lines.map((l) => within(b1).getByText(l));
+    expect(els.map((e) => e.textContent)).toEqual(lines);
+    expect(new Set(els).size).toBe(4); // each on its own line, not one joined string
     const labels = within(b1).getAllByText(/^(Print files|Mailpieces|Pages|Sell price)$/).map((e) => e.textContent);
     expect(labels).toEqual(['Print files', 'Mailpieces', 'Pages', 'Sell price']);
     expect(within(b1).getByText('Pages').nextElementSibling?.textContent).toBe('20');
     expect(within(b1).getByText('Sell price').nextElementSibling?.textContent).toBe('£7.50');
     const b2 = screen.getByLabelText('Batch 7002');
-    expect(within(b2).getByText('DL envelope; DPD; Next Day')).toBeInTheDocument();   // no bands: nothing said about them
+    for (const l of ['DL envelope', 'DPD', 'Next Day']) expect(within(b2).getByText(l)).toBeInTheDocument();   // no bands: nothing said about them
     expect(within(b2).getByText('2 not priced')).toBeInTheDocument();
   });
 });
