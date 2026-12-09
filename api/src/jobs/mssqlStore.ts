@@ -16,8 +16,8 @@ const ROW = `j.job_id, j.account_id, a.account_code, a.name AS account_name, j.b
     SELECT COUNT(*) AS mailpiece_count,
            SUM(CASE WHEN m.priced_at IS NOT NULL THEN m.production_sell + m.postage_sell ELSE 0 END) AS sell,
            SUM(CASE WHEN m.priced_at IS NULL THEN 1 ELSE 0 END) AS unpriced
-    FROM intellidoc.mailpiece m INNER JOIN intellidoc.batch b ON b.batch_id = m.batch_id
-    WHERE b.job_id = j.job_id AND m.is_cancelled = 0) s`;
+    FROM intellidoc.mailpiece m   -- by job_id, which has an index (batch_id has none)
+    WHERE m.job_id = j.job_id AND m.batch_id IS NOT NULL AND m.is_cancelled = 0) s`;
 
 function row(r: R): JobRow {
   return {
@@ -52,16 +52,15 @@ export class MssqlJobStore implements JobStore {
               INNER JOIN intellidoc.stock_item si ON si.stock_item_id = b.outer_stock_item_id
               INNER JOIN intellidoc.postal_service ps ON ps.postal_service_id = b.postal_service_id
               INNER JOIN intellidoc.postal_provider pp ON pp.postal_provider_id = ps.postal_provider_id
-              CROSS APPLY (
-                SELECT SUM(m.page_count) AS pages,
+              LEFT JOIN (
+                SELECT m.batch_id, SUM(m.page_count) AS pages,
                        SUM(CASE WHEN m.priced_at IS NOT NULL THEN m.production_sell + m.postage_sell ELSE 0 END) AS sell,
                        SUM(CASE WHEN m.priced_at IS NULL THEN 1 ELSE 0 END) AS unpriced
-                FROM intellidoc.mailpiece m WHERE m.batch_id = b.batch_id AND m.is_cancelled = 0) s
+                FROM intellidoc.mailpiece m WHERE m.job_id = @id AND m.is_cancelled = 0 GROUP BY m.batch_id) s ON s.batch_id = b.batch_id
               WHERE b.job_id = @id ORDER BY b.batch_code`),
       this.pool.request().input('id', sql.BigInt, id).query(`SELECT DISTINCT m.batch_id, r.max_weight_g FROM intellidoc.mailpiece m
-                                                              INNER JOIN intellidoc.batch b ON b.batch_id = m.batch_id
                                                               INNER JOIN intellidoc.postal_rate r ON r.postal_rate_id = m.postal_rate_id
-                                                              WHERE b.job_id = @id AND m.is_cancelled = 0 ORDER BY m.batch_id, r.max_weight_g`),
+                                                              WHERE m.job_id = @id AND m.batch_id IS NOT NULL AND m.is_cancelled = 0 ORDER BY m.batch_id, r.max_weight_g`),
       this.pool.request().input('id', sql.BigInt, id).query(`SELECT f.batch_id, f.segment_number, f.file_name, f.mailpiece_count, f.page_count FROM intellidoc.batch_file AS f
                                                               INNER JOIN intellidoc.batch AS b ON b.batch_id = f.batch_id WHERE b.job_id = @id ORDER BY f.batch_id, f.segment_number`),
     ]);
