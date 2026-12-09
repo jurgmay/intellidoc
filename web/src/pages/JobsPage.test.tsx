@@ -189,7 +189,7 @@ describe('what a batch row shows', () => {
     show();
     await userEvent.click(within(await rowOf(3)).getByRole('button', { name: 'Show the batches in job 3' }));
     const b1 = await screen.findByLabelText('Batch 7001');
-    const lines = ['C5 white window envelope', 'Royal Mail', '2nd Class', 'Weight band 100g, 250g'];
+    const lines = ['C5 white window envelope', 'Royal Mail', '2nd Class', '100g, 250g'];
     const els = lines.map((l) => within(b1).getByText(l));
     expect(els.map((e) => e.textContent)).toEqual(lines);
     expect(new Set(els).size).toBe(4); // each on its own line, not one joined string
