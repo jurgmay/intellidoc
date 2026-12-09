@@ -21,6 +21,7 @@ describe.skipIf(!hasDb)('live mark and database role', () => {
     await expect(resetAndSeed(pool)).rejects.toThrow(/marked live/);
     const { runScript } = await import('../../src/mssql/devDb.js');
     await expect(runScript(pool, 'dev/test_seed.sql')).rejects.toThrow(/marked live/);
+    await expect(runScript(pool, 'dev/clear_jobs.sql')).rejects.toThrow(/marked live/);
     await setLive(pool, false);
     expect(await isLive(pool)).toBe(false);
   }, 120_000);
