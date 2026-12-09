@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { basename, parse } from 'node:path';
 import { ingest } from '../ingest.js';
+import { readOwnerAccounts } from '../parser.js';
 import { summarise } from '../summary.js';
 import type { PdfInspector } from '../pdf.js';
 import type { PackInk, PdfTracker, Repository } from '../repository.js';
@@ -93,5 +94,30 @@ export function makeAttachProcessor(d: AttachDeps): (pdfPath: string, progress?:
       if (isTransient(e)) return { kind: 'retry', message: `Database not available (${(e as Error).message})` };
       return { kind: 'failed', summary: {}, message: `${(e as Error).name}: ${(e as Error).message}` };
     }
+  };
+}
+
+export interface NamerDeps {
+  /** Customer name by submitting account code (see loadCustomerNames). */
+  loadNames: () => Promise<Map<string, string>>;
+  save: (fileName: string, customerName: string) => Promise<void>;
+}
+
+/**
+ * Names the customer of an XML before it is imported: a quick scan of its submitting accounts, looked up in the account tree, and saved for the Activity screen.
+ * More than one customer in a file is shown as "A, B". An unknown account gives null (the import then fails with its own message). A database problem is thrown so the
+ * watcher can ask again later; an unreadable file is simply not named.
+ */
+export function makeCustomerNamer(d: NamerDeps): (xmlPath: string) => Promise<string | null> {
+  return async (xmlPath) => {
+    let accounts: string[];
+    try { accounts = readOwnerAccounts(decodeXml(await readFile(xmlPath))); } catch { return null; }
+    if (accounts.length === 0) return null;
+    const names = await d.loadNames();
+    const customers = [...new Set(accounts.map((a) => names.get(a)).filter((n): n is string => n !== undefined))];
+    if (customers.length === 0) return null;
+    const name = customers.length > 3 ? `${customers.slice(0, 3).join(', ')} and ${customers.length - 3} more` : customers.join(', ');
+    await d.save(basename(xmlPath), name);
+    return name;
   };
 }

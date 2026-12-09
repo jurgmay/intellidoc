@@ -26,6 +26,8 @@ export interface ActivityStore {
   get(id: number): Promise<ActivityRow | null>;
   /** Takes a Failed row off the list (it was retried): it becomes Abandoned, its text is kept. Does nothing to any other row. */
   dismiss(id: number): Promise<void>;
+  /** The customer the watcher named for each XML file, before it was imported: file name (lower case) -> customer name. */
+  fileCustomers(): Promise<Record<string, string>>;
 }
 /** Reads the watcher's inbox folder. */
 export interface InboxReader {
@@ -43,6 +45,8 @@ export interface ActivityDeps { store: ActivityStore; inbox: InboxReader; settin
 export interface ActivityResponse {
   inbox: InboxItem[]; inboxUnavailable: string | null;
   running: ActivityRow[]; recent: ActivityRow[]; jobs: JobRow[];
+  /** Customer names for files not yet imported (or still being imported): XML file name in lower case -> name. */
+  fileCustomers: Record<string, string>;
   /** The "Make print files automatically" setting; when off, nothing makes print files until someone presses the button. */
   autoCompose: boolean;
 }

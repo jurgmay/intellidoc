@@ -23,6 +23,12 @@ export class MssqlActivityStore implements ActivityStore {
   async dismiss(id: number): Promise<void> {
     await this.pool.request().input('i', sql.BigInt, id).query(`UPDATE intellidoc.activity SET state = N'Abandoned', updated_at = SYSUTCDATETIME() WHERE activity_id = @i AND state = N'Failed'`);
   }
+  async fileCustomers(): Promise<Record<string, string>> {
+    try {
+      const rs = (await this.pool.request().query('SELECT file_name, customer_name FROM intellidoc.inbox_customer')).recordset as R[];
+      return Object.fromEntries(rs.map((r) => [String(r['file_name']).toLowerCase(), String(r['customer_name'])]));
+    } catch { return {}; } // an older database without the table: no early names, nothing else is affected
+  }
   async recent(limit: number): Promise<ActivityRow[]> {
     return ((await this.pool.request().input('n', sql.Int, limit).query(`SELECT TOP (@n) ${COLS} FROM intellidoc.activity WHERE state <> N'Running' ORDER BY activity_id DESC`)).recordset as R[]).map((r) => row(r));
   }

@@ -4,7 +4,8 @@ import { execFileSync } from 'node:child_process';
 import sql from 'mssql';
 import { FolderWatcher } from './watcher/folderWatcher.js';
 import { loadConfig, ConfigError } from './watcher/config.js';
-import { makeProcessor, makeAttachProcessor } from './watcher/processor.js';
+import { makeProcessor, makeAttachProcessor, makeCustomerNamer } from './watcher/processor.js';
+import { loadCustomerNames, saveInboxCustomer, tidyInboxCustomers } from './mssql/inboxCustomer.js';
 import { PdfWatchdog } from './watcher/pdfWatchdog.js';
 import { AutoComposer } from './compose/auto.js';
 import { DbActivity, noActivity, type ActivityLog } from './activity.js';
@@ -91,7 +92,9 @@ const attach = makeAttachProcessor({ repo: real, pdf, notify: async (_to, subjec
 const dbActivity = new DbActivity(pool, (m) => log('warn', m));
 const activity: ActivityLog = cfg.dryRun ? noActivity : dbActivity;
 if (!cfg.dryRun) await dbActivity.tidy(live.activityKeepDays);
+const nameCustomer = cfg.dryRun ? undefined : makeCustomerNamer({ loadNames: () => loadCustomerNames(pool), save: (f, c) => saveInboxCustomer(pool, f, c) });
 const watcher = new FolderWatcher(dirs, {
+  nameCustomer,
   process: (x, p) => tracked(activity, 'Import', x, (report) => process1(x, p, report), { sizeOf: p, withPdf: true }),
   processXmlOnly: (x: string) => tracked(activity, 'Import', x, (report) => process1(x, null, report)),
   attachPdf: (p: string) => tracked(activity, 'PDF check', p, (report) => attach(p, report), { withPdf: true }), xmlFirstEnabled: () => live.xmlFirst,
@@ -139,7 +142,7 @@ if (!cfg.dryRun && !cfg.once) {
   const tick = (): void => { settingsCheck(); rollJobNumbers(); void composer?.run(); void dockets.run(); void archive?.run(); void mrdf.run(); refreshSettings().then(() => (live.xmlFirst ? dog.check() : 0)).catch((e) => log('error', `PDF check failed: ${(e as Error).message}`)); };
   const timer = setInterval(tick, 60_000);
   // Finished Activity rows older than the Settings value are cleared every hour (and at start-up, above)
-  const tidyTimer = setInterval(() => { void dbActivity.tidy(live.activityKeepDays); }, 3_600_000);
+  const tidyTimer = setInterval(() => { void dbActivity.tidy(live.activityKeepDays); void tidyInboxCustomers(pool, live.activityKeepDays).catch(() => undefined); }, 3_600_000);
   abortSignalCleanup(timer); abortSignalCleanup(tidyTimer);
   // Recipient address lines past their retention period (Settings, Data retention; or the customer's own) are removed once a day, and shortly after start-up
   const purgeRecipients = (): void => {

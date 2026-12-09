@@ -51,6 +51,10 @@ describe('GET /api/activity', () => {
     expect(r.recent.map((x: { id: number }) => x.id)).toEqual([3, 1]);   // newest first, running excluded
     expect(r.jobs).toEqual([]);
   });
+  it('returns the customer names the watcher found in files not yet imported', async () => {
+    store.customers = { 'a.xml': 'B-hive Partners' };
+    expect((await app.inject({ method: 'GET', url: '/api/activity' })).json().fileCustomers).toEqual({ 'a.xml': 'B-hive Partners' });
+  });
   it('says whether "Make print files automatically" is on', async () => {
     expect((await app.inject({ method: 'GET', url: '/api/activity' })).json().autoCompose).toBe(false);
     settings.values.autoCompose = true;

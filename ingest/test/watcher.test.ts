@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdtemp, readdir, readFile, rm, writeFile, utimes } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FolderWatcher, type Outcome, type WatcherDirs } from '../src/watcher/folderWatcher.js';
-import { makeProcessor, isTransient, decodeXml } from '../src/watcher/processor.js';
+import { makeProcessor, makeCustomerNamer, isTransient, decodeXml } from '../src/watcher/processor.js';
 import { loadConfig, ConfigError } from '../src/watcher/config.js';
 import { InMemoryRepository } from '../src/repository.js';
 import { fixtureReference } from '../src/fixtureReference.js';
+import { readOwnerAccounts } from '../src/parser.js';
 import { buildXml, FakePdf, type PackSpec } from './helpers.js';
 
 let root: string; let dirs: WatcherDirs; let t: number; let logs: string[]; let calls: string[]; let next: Outcome;
@@ -189,5 +190,68 @@ describe('config', () => {
     expect(() => loadConfig({ WATCH_DIR: '/x' }, [])).toThrow(ConfigError);
     expect(() => loadConfig({ ...env, PDF_ENGINE: 'nope' }, [])).toThrow(ConfigError);
     expect(() => loadConfig({ ...env, POLL_SECONDS: '-1' }, [])).toThrow(ConfigError);
+  });
+});
+
+describe('XML first: naming the customer', () => {
+  let events: string[]; let nameFails: Set<string>;
+  const base = (f: string): string => f.split(/[\\/]/).pop()!;
+  const mkNaming = (): FolderWatcher => new FolderWatcher(dirs, {
+    process: async (x) => { events.push(`import ${base(x)}`); if (base(x) === 'a.xml') await put('late.xml', 'x'); t += 11_000; /* a long import */ return next; },
+    nameCustomer: async (x) => { if (nameFails.has(base(x))) { nameFails.delete(base(x)); throw new Error('db busy'); } events.push(`name ${base(x)}`); return `Customer of ${base(x)}`; },
+    log: (l, m) => { logs.push(`${l}:${m}`); }, now: () => t,
+  }, opts);
+  beforeEach(() => { events = []; nameFails = new Set(); });
+
+  it('names every ready XML, smallest first, before the first import starts', async () => {
+    const w = mkNaming(); await w.init();
+    await put('b.xml', 'x'.repeat(50)); await put('b.pdf'); await put('a.xml', 'x'.repeat(5)); await put('a.pdf'); await put('c.xml', 'x'.repeat(20)); await put('c.pdf');
+    await w.scanOnce(); t += 11_000; await w.scanOnce();
+    expect(events.slice(0, 3)).toEqual(['name a.xml', 'name c.xml', 'name b.xml']);
+    expect(events.slice(3).filter((e) => e.startsWith('import'))).toEqual(['import a.xml', 'import c.xml', 'import b.xml']);
+  });
+  it('does not name an XML that is still being copied', async () => {
+    const w = mkNaming(); await w.init();
+    await put('a.xml'); await w.scanOnce(); t += 5_000; await w.scanOnce();
+    expect(events).toEqual([]);
+    t += 6_000; await w.scanOnce();
+    expect(events).toEqual(['name a.xml']);
+  });
+  it('names an XML that arrives during an import before the later files are started', async () => {
+    const w = mkNaming(); await w.init();
+    await put('a.xml', 'x'); await put('a.pdf'); await put('b.xml', 'x'.repeat(10)); await put('b.pdf'); await put('z.xml', 'x'.repeat(30)); await put('z.pdf');
+    await w.scanOnce(); t += 11_000; await w.scanOnce();   // each import takes 11s; a.xml's import drops late.xml into the inbox
+    expect(events.indexOf('name late.xml')).toBeGreaterThan(events.indexOf('import a.xml'));
+    expect(events.indexOf('name late.xml')).toBeLessThan(events.indexOf('import z.xml'));
+  });
+  it('names each file once, and a naming failure neither stops the import nor is forgotten', async () => {
+    const w = mkNaming(); await w.init();
+    nameFails.add('a.xml');
+    await put('a.xml'); await put('a.pdf');
+    await w.scanOnce(); t += 11_000; await w.scanOnce();
+    expect(events).toEqual(['import a.xml']);                       // naming failed once; the import went ahead
+    expect(logs.some((l) => l.startsWith('warn:a.xml: could not name the customer'))).toBe(true);
+    await put('b.xml'); await w.scanOnce(); t += 11_000; await w.scanOnce(); await w.scanOnce();
+    expect(events.filter((e) => e === 'name b.xml')).toHaveLength(1);
+  });
+});
+
+describe('customer namer', () => {
+  it('reads the submitting accounts of an XML, once each, in order', () => {
+    const { xml } = buildXml([{ account: 'B-HIVE-1' }, { account: 'B-HIVE-2' }, { account: 'B-HIVE-1' }]);
+    expect(readOwnerAccounts(xml)).toEqual(['B-HIVE-1', 'B-HIVE-2']);
+    expect(readOwnerAccounts('not xml at all')).toEqual([]);
+    expect(readOwnerAccounts('<Source Guid="g" OwnerAccount="A &amp; B" OwnerUser="u" />')).toEqual(['A & B']);
+  });
+  it('saves the customer name of the account that holds the settings, and says nothing for an unknown account', async () => {
+    const saved: [string, string][] = [];
+    const namer = makeCustomerNamer({ loadNames: async () => new Map([['B-HIVE-1', 'B-hive Partners'], ['B-HIVE-2', 'B-hive Partners'], ['FEXCO', 'Fexco']]), save: async (f, c) => { saved.push([f, c]); } });
+    await mkdir(root, { recursive: true });
+    const file = async (name: string, accounts: string[]): Promise<string> => { const p = join(root, name); await writeFile(p, buildXml(accounts.map((account) => ({ account }))).xml); return p; };
+    expect(await namer(await file('one.xml', ['B-HIVE-1', 'B-HIVE-2']))).toBe('B-hive Partners');
+    expect(await namer(await file('two.xml', ['B-HIVE-1', 'FEXCO']))).toBe('B-hive Partners, Fexco');
+    expect(await namer(await file('three.xml', ['NOBODY']))).toBeNull();
+    expect(await namer(join(root, 'missing.xml'))).toBeNull();
+    expect(saved).toEqual([['one.xml', 'B-hive Partners'], ['two.xml', 'B-hive Partners, Fexco']]);
   });
 });
