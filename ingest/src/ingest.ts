@@ -4,7 +4,7 @@ import { basename } from 'node:path';
 import { parseHpodV6 } from './parser.js';
 import { normaliseAddress } from './address.js';
 import { comparePacks } from './packOrder.js';
-import { exclusionFor, groupPacks, matchKey } from './matching.js';
+import { exclusionFor, groupPacks, isSpecificEnvelope, matchKey } from './matching.js';
 import { parseEnvelopeText } from './envelopeText.js';
 import { choosePhysical, PhysicalError, resolveReference } from './physical.js';
 import { batchKey, buildBatches, routeFor } from './batching.js';
@@ -117,6 +117,8 @@ export async function ingest(
     for (const g of groupPacks(packs, ref)) {
       g.sort((a, b) => a.documentSequence - b.documentSequence || a.parsed.startPage - b.parsed.startPage);
       const first = g[0]!;
+      // The brand, reference and envelope come from a specific-envelope letter when the group holds a generic one as well
+      const lead = g.find(isSpecificEnvelope) ?? first;
       const acct = ref.accounts.get(first.accountCode)!;
       // union of inserts, one per code per mailpiece (quantity = max over packs)
       const q = new Map<string, number>();
@@ -127,10 +129,10 @@ export async function ingest(
       }
       const insertCodes = [...q].map(([code, quantity]) => ({ code, quantity })).sort((a, b) => a.code.localeCompare(b.code));
       try {
-        const phys = choosePhysical(g, insertCodes, acct, first.brand, first.brandReference, { code: first.parsed.options.envelopeCode, value: first.parsed.options.envelopeValue }, first.parsed.options.deliveryMethod, ref);
+        const phys = choosePhysical(g, insertCodes, acct, lead.brand, lead.brandReference, { code: lead.parsed.options.envelopeCode, value: lead.parsed.options.envelopeValue }, first.parsed.options.deliveryMethod, ref);
         if (phys.fallback) for (const p of g) issues.push({ severity: 'warning', packGuid: p.parsed.guid, message: `No configured envelope fits; used the selected envelope ${phys.envelope.stockCode} (${phys.postalFormat}, ${phys.weightG}g)` });
         const base = {
-          addressHash: first.address.hash, packs: g, accountCode: first.customerCode, invoicingCode: first.invoicingCode, brand: first.brand,
+          addressHash: first.address.hash, packs: g, accountCode: first.customerCode, invoicingCode: first.invoicingCode, brand: lead.brand,
           sheets: phys.sheets, insertCodes, weightG: phys.weightG, thicknessMm: phys.thicknessMm,
           postalFormat: phys.postalFormat, envelopeCode: phys.envelope.stockCode, envelopeSize: phys.envelope.size,
           postalService: first.parsed.options.deliveryMethod,

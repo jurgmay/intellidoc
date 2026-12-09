@@ -26,7 +26,20 @@ export function matchKey(p: IngestPack, acct: AccountConfig): string {
   ].join('\u001f');
 }
 
-/** Group packs into mailpiece groups; asserts the GDPR invariant before returning. */
+/** An envelope is specific when it has a brand or a reference; otherwise it is the customer's generic envelope. */
+export function isSpecificEnvelope(p: IngestPack): boolean { return p.brand !== null || p.brandReference !== ''; }
+
+/** The matchKey without the brand and the envelope: what a generic and a specific letter must still share to be put together. */
+function baseMatchKey(p: IngestPack, acct: AccountConfig): string {
+  const inc = acct.matchIncludeKeys.map((k) => `${k}=${p.parsed.passthrough[k] ?? ''}`);
+  return [p.address.hash, p.customerCode, p.invoicingCode, p.accountCode, p.parsed.options.deliveryMethod, p.parsed.options.paper, p.batchingValue, ...inc].join('\u001f');
+}
+
+/**
+ * Group packs into mailpiece groups; asserts the GDPR invariant before returning.
+ * A recipient's generic-envelope letters join their specific-envelope letters when there is exactly one specific envelope (by brand or
+ * reference) for that recipient in the job; with two or more specific envelopes the generic letters stay in their own mailpiece.
+ */
 export function groupPacks(packs: IngestPack[], ref: ReferenceData): IngestPack[][] {
   const groups = new Map<string, IngestPack[]>();
   for (const p of packs) {
@@ -34,6 +47,19 @@ export function groupPacks(packs: IngestPack[], ref: ReferenceData): IngestPack[
     const k = p.matchKey || matchKey(p, acct);
     const g = groups.get(k);
     if (g) g.push(p); else groups.set(k, [p]);
+  }
+  const byBase = new Map<string, { generic: string[]; specific: string[] }>();
+  for (const [k, g] of groups) {
+    const lead = g[0]!;
+    if (lead.matchExclusion) continue;
+    const base = baseMatchKey(lead, ref.accounts.get(lead.accountCode)!);
+    const e = byBase.get(base) ?? byBase.set(base, { generic: [], specific: [] }).get(base)!;
+    (isSpecificEnvelope(lead) ? e.specific : e.generic).push(k);
+  }
+  for (const { generic, specific } of byBase.values()) {
+    if (specific.length !== 1) continue;
+    const into = groups.get(specific[0]!)!;
+    for (const k of generic) { into.push(...groups.get(k)!); groups.delete(k); }
   }
   const out = [...groups.values()];
   for (const g of out) assertSingleRecipient(g);

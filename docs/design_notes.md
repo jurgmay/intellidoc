@@ -39,6 +39,7 @@ Companion to `intellidoc_core_schema.sql`. Everything here is derived from the F
   - it had the notice line;
   - the account does not use address matching.
 - Packs sharing `(job, match_key)` and not excluded become one mailpiece, ordered by `document_sequence`. This comes from `pack_sequence_rule`, keyed on the passthrough value of `account.pack_sequence_key_id`; 99 means unlisted.
+- **Generic envelopes.** Brand and envelope are part of the grouping, so letters for one recipient in different envelopes stay separate, with one exception: a *generic* letter (no brand and no envelope reference) joins that recipient's *specific* letters (a brand or a reference) when there is exactly one specific envelope for the recipient in the job, and the mailpiece takes the specific envelope. With two or more different specific envelopes the generic letters stay in their own mailpiece. The recipient, customer, invoicing account, delivery method, paper, batching value and include-rule values must still agree, and excluded packs never join (`groupPacks` in `ingest/src/matching.ts`).
 - **Database guarantee.** `pack` has a foreign key `(mailpiece_id, job_id, account_id, address_id)` into `mailpiece`. A pack can only attach to a mailpiece whose address row is identical, so a cross-recipient merge is rejected by SQL Server even if the code is wrong. `v_rule_violations` is a second check for tests and audits.
 
 ## 4. Mailpiece: physical derivation
