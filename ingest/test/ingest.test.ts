@@ -248,3 +248,29 @@ describe('page colour per pack', () => {
     expect(r.mailpieces[0]!.packs[0]!.ink).toBeUndefined();
   });
 });
+
+describe('different outer envelopes in one job', () => {
+  const ref = fixtureReference();
+  ref.stock.set('WH03977', { code: 'WH03977', weightG: 8, thicknessMm: 0.2 });
+  ref.stock.set('C5_ENVELOPE', { code: 'C5_ENVELOPE', weightG: 8, thicknessMm: 0.2 });
+  const c5 = (code: string, reference: string) => ({ brand: null, reference, postalFormat: 'Letter', size: 'C5', stockCode: code, deliveryBand: '2nd Class', minWeightG: 0, maxWeightG: 100 });
+  ref.accounts.set('DNR', { code: 'DNR', customerCode: 'DNR', invoicingCode: 'DNR', brands: [], batchingKey: null, matchingEnabled: false, matchIncludeKeys: [], matchExclude: [],
+    envelopes: [c5('C5_ENVELOPE', ''), c5('WH03977', "'Do Not Redirect'")] });
+  const spec = (n: number, envCode: string, envText: string): PackSpec => ({ account: 'DNR', brand: null, first: `P${n}`, surname: `Person${n}`, lines: [`P${n} Person${n}`, `${n} High Street`, 'Town', 'AB1 2CD'], envCode, envText });
+
+  it("the customer's envelope wins and a 'Do Not Redirect' envelope gets its own batch, even when the text has no 'ref:'", async () => {
+    const r = await run([
+      spec(1, 'WH03977', "C5 'Do Not Redirect' Envelope"), spec(2, 'C5_ENVELOPE', 'C5 Envelope'),
+      spec(3, 'WH03977', "C5 'Do Not Redirect' Envelope"), spec(4, 'C5_ENVELOPE', 'C5 Envelope'),
+    ], { ref });
+    expect(r.persisted).toBe(true);
+    expect(r.mailpieces.map((m) => m.envelopeCode).sort()).toEqual(['C5_ENVELOPE', 'C5_ENVELOPE', 'WH03977', 'WH03977']);
+    expect(r.batches).toHaveLength(2);
+    expect(r.issues.filter((i) => i.severity === 'warning' && /selected envelope/.test(i.message))).toHaveLength(0);
+  });
+  it('the same holds with the ref: form of the text', async () => {
+    const r = await run([spec(1, 'WH03977', "C5 Envelope ref: 'Do Not Redirect'"), spec(2, 'C5_ENVELOPE', 'C5 Envelope')], { ref });
+    expect(r.mailpieces.map((m) => m.envelopeCode).sort()).toEqual(['C5_ENVELOPE', 'WH03977']);
+    expect(r.batches).toHaveLength(2);
+  });
+});
