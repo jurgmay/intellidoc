@@ -20,8 +20,10 @@ export interface ComposeBatchResult { batchCode: number; files: string[]; mrdfFi
 export interface RunSheetEmail { sent: boolean; to: string[]; cc: string[]; testMode: boolean; error: string | null }
 export interface JobList { rows: JobRow[]; canCompose: boolean; composeUnavailable: string | null }
 
-export const listJobs = (search: string, status: string | null): Promise<JobList> => {
+/** `from` and `to` are days (YYYY-MM-DD) the job was received on, both included; either may be empty. A date range lifts the usual limit of 100 jobs. */
+export const listJobs = (search: string, status: string | null, from = '', to = ''): Promise<JobList> => {
   const q = new URLSearchParams(); if (search.trim()) q.set('search', search.trim()); if (status) q.set('status', status);
+  if (from) q.set('from', from); if (to) q.set('to', to); if (from || to) q.set('limit', '500');
   return api(`/api/jobs${q.size ? `?${q}` : ''}`);
 };
 export const getJob = (id: number): Promise<JobDetail> => api(`/api/jobs/${id}`);

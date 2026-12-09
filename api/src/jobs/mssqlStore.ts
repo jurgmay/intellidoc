@@ -6,6 +6,7 @@ type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-expli
 
 const like = (s: string): string => `%${s.replace(/[\\%_[]/g, (c) => `\\${c}`)}%`;
 
+const LONDON = `AT TIME ZONE N'UTC' AT TIME ZONE N'GMT Standard Time'`;
 const ROW = `j.job_id, j.account_id, a.account_code, a.name AS account_name, j.base_name, j.pdf_file_name, j.export_date, j.status, j.pack_count, j.page_count, j.pdf_error, j.run_sheets_emailed_at,
   (SELECT COUNT(*) FROM intellidoc.batch b WHERE b.job_id = j.job_id) AS batch_count,
   (SELECT COUNT(*) FROM intellidoc.batch b WHERE b.job_id = j.job_id AND EXISTS (SELECT 1 FROM intellidoc.batch_file f WHERE f.batch_id = b.batch_id)) AS composed_count
@@ -33,8 +34,10 @@ export class MssqlJobStore implements JobStore {
 
   async list(q: JobQuery): Promise<JobRow[]> {
     const rs = await this.pool.request().input('n', sql.Int, q.limit).input('q', sql.NVarChar(210), q.search ? like(q.search) : null).input('s', sql.NVarChar(30), q.status)
+      .input('from', sql.Date, q.from).input('to', sql.Date, q.to)
       .query(`SELECT TOP (@n) ${ROW}
               WHERE (@s IS NULL OR j.status = @s)
+                AND (@from IS NULL OR CAST(j.export_date ${LONDON} AS DATE) >= @from) AND (@to IS NULL OR CAST(j.export_date ${LONDON} AS DATE) <= @to)
                 AND (@q IS NULL OR a.account_code LIKE @q ESCAPE N'\\' OR a.name LIKE @q ESCAPE N'\\' OR j.base_name LIKE @q ESCAPE N'\\')
               ORDER BY j.job_id DESC`);
     return (rs.recordset as R[]).map(row);

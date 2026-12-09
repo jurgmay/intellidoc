@@ -29,18 +29,25 @@ describe.skipIf(!cs)('MssqlJobStore', { timeout: 120_000 }, () => {
   afterAll(async () => { await pool?.close(); await ipool?.close(); });
 
   it('lists the job with its customer, status and how many batches have print files', async () => {
-    const [j] = (await store.list({ search: null, status: null, limit: 10 })).filter((x) => x.id === jobId);
+    const [j] = (await store.list({ search: null, status: null, from: null, to: null, limit: 10 })).filter((x) => x.id === jobId);
     expect(j).toMatchObject({ customerCode: code, baseName: 'job-list', pdfFileName: 'job-list.pdf', composedBatchCount: 0, runSheetsEmailedAt: null });
     expect(j!.batchCount).toBeGreaterThan(0);
     expect(new Date(j!.receivedAt).getTime()).not.toBeNaN();
   });
 
+  it('limits the jobs to the days they were received on (UK time, both days included)', async () => {
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date());
+    const ids = async (from: string | null, to: string | null) => (await store.list({ search: null, status: null, from, to, limit: 500 })).map((x) => x.id);
+    expect(await ids(day, day)).toContain(jobId);
+    expect(await ids('2000-01-01', '2000-01-02')).not.toContain(jobId);
+  });
+
   it('searches by customer code and file name, and filters by status', async () => {
-    expect((await store.list({ search: code.slice(0, 3), status: null, limit: 10 })).map((x) => x.id)).toContain(jobId);
-    expect((await store.list({ search: 'job-list', status: null, limit: 10 })).map((x) => x.id)).toContain(jobId);
-    expect(await store.list({ search: 'no-such-thing', status: null, limit: 10 })).toEqual([]);
-    expect(await store.list({ search: '%', status: null, limit: 10 })).toEqual([]); // a wildcard is searched for literally
-    expect(await store.list({ search: null, status: 'Awaiting PDF', limit: 10 })).toEqual([]);
+    expect((await store.list({ search: code.slice(0, 3), status: null, from: null, to: null, limit: 10 })).map((x) => x.id)).toContain(jobId);
+    expect((await store.list({ search: 'job-list', status: null, from: null, to: null, limit: 10 })).map((x) => x.id)).toContain(jobId);
+    expect(await store.list({ search: 'no-such-thing', status: null, from: null, to: null, limit: 10 })).toEqual([]);
+    expect(await store.list({ search: '%', status: null, from: null, to: null, limit: 10 })).toEqual([]); // a wildcard is searched for literally
+    expect(await store.list({ search: null, status: 'Awaiting PDF', from: null, to: null, limit: 10 })).toEqual([]);
   });
 
   it('shows the batches and the print files once they are made', async () => {

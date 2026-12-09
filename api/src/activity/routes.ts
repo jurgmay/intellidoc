@@ -9,7 +9,7 @@ export function activityRoutes(app: FastifyInstance, { store, inbox, jobs, setti
   app.get('/api/activity', async (): Promise<ActivityResponse> => {
     const setting = await settings.read();
     const shown = typeof setting.activityRowsShown === 'number' && setting.activityRowsShown >= 1 ? Math.min(500, Math.floor(setting.activityRowsShown)) : 30;
-    const [files, running, pool, jobRows, fileCustomers] = await Promise.all([inbox.list(), store.running(), store.recent(RECENT_POOL), jobs.list({ search: null, status: null, limit: 40 }), store.fileCustomers()]);
+    const [files, running, pool, jobRows, fileCustomers] = await Promise.all([inbox.list(), store.running(), store.recent(RECENT_POOL), jobs.list({ search: null, status: null, from: null, to: null, limit: 40 }), store.fileCustomers()]);
     // A finished job's start and duration come from the import and PDF check rows that made it, so keep those for every job listed
     // even when they are older than the rows shown (a batch of imports pushes them past the limit).
     const stem = (name: string): string => name.replace(/\.[^.]+$/, '').toLowerCase();

@@ -5,9 +5,13 @@ import { parseCompose, parseJobQuery } from './validate.js';
 
 function idOf(raw: string): number { const n = Number(raw); if (!Number.isInteger(n) || n < 1) throw new NotFoundError('Job not found'); return n; }
 
+/** A to Z by customer name; a customer's own jobs newest first. (The store picks the newest jobs; this only orders them.) */
+export const byCustomer = <T extends { customerName: string; id: number }>(rows: T[]): T[] =>
+  [...rows].sort((a, b) => a.customerName.localeCompare(b.customerName, 'en-GB', { sensitivity: 'base' }) || b.id - a.id);
+
 export function jobRoutes(app: FastifyInstance, { store, composer }: JobDeps): void {
   const running = new Set<number>(); // a job is composed by one request at a time
-  app.get('/api/jobs', async (req) => { const composeUnavailable = await composer.unavailable(); return { rows: await store.list(parseJobQuery(req.query as Record<string, string | undefined>)), canCompose: composeUnavailable === null, composeUnavailable }; });
+  app.get('/api/jobs', async (req) => { const composeUnavailable = await composer.unavailable(); return { rows: byCustomer(await store.list(parseJobQuery(req.query as Record<string, string | undefined>))), canCompose: composeUnavailable === null, composeUnavailable }; });
   app.get<{ Params: { id: string } }>('/api/jobs/:id', async (req) => store.get(idOf(req.params.id)));
   app.post<{ Params: { id: string } }>('/api/jobs/:id/compose', async (req) => {
     const id = idOf(req.params.id);

@@ -23,7 +23,8 @@ export interface JobBatch {
 }
 export interface JobDetail extends JobRow { batches: JobBatch[] }
 
-export interface JobQuery { search: string | null; status: JobStatus | null; limit: number }
+/** `from` and `to` are days (YYYY-MM-DD, UK time, both included) the job was received on. */
+export interface JobQuery { search: string | null; status: JobStatus | null; from: string | null; to: string | null; limit: number }
 
 export interface JobStore {
   list(q: JobQuery): Promise<JobRow[]>;

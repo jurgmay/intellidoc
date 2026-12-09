@@ -5,6 +5,7 @@ import { IconAlertCircle, IconChevronRight } from '@tabler/icons-react';
 import { listBatchMailpieces, type RecipientRow } from '../api/recipients';
 import { Field, MailpieceCard } from './MailpieceCard';
 import { MailpiecePriceModal } from './MailpiecePriceModal';
+import { PERIODS, periodByKey, ukToday } from './jobPeriods';
 import { composeJob, emailRunSheets, getJob, JOB_STATUSES, listJobs, runSheetsUrl, type JobBatch, type JobDetail, type JobRow, type RunSheetEmail } from '../api/jobs';
 
 const PAGE = 50;
@@ -33,6 +34,10 @@ function batches_email(res: { runSheetEmail: RunSheetEmail | null }): { color: s
 export function JobsPage() {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<string | null>(null);
+  const [period, setPeriod] = useState<string | null>(null);
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const rangeError = from !== '' && to !== '' && from > to ? 'The end date is before the start date' : null;
   const [rows, setRows] = useState<JobRow[] | null>(null);
   const [can, setCan] = useState<{ ok: boolean; why: string | null }>({ ok: true, why: null });
   const [error, setError] = useState<string | null>(null);
@@ -52,10 +57,20 @@ export function JobsPage() {
   const fail = (key: string, message: string | null) => setProblems((p) => { const { [key]: _gone, ...rest } = p; return message === null ? rest : { ...rest, [key]: message }; });
 
   const load = useCallback(async () => {
-    try { const r = await listJobs(search, status); setRows(r.rows); setCan({ ok: r.canCompose, why: r.composeUnavailable }); setError(null); }
+    if (rangeError) return;
+    try { const r = await listJobs(search, status, from, to); setRows(r.rows); setCan({ ok: r.canCompose, why: r.composeUnavailable }); setError(null); }
     catch (e) { setError((e as Error).message); }
-  }, [search, status]);
+  }, [search, status, from, to, rangeError]);
   useEffect(() => { const t = setTimeout(() => { void load(); }, 250); return () => clearTimeout(t); }, [load]);
+
+  /** A ready-made period fills in both dates; clearing it clears them. Typing a date makes it a custom range. */
+  function pickPeriod(key: string | null) {
+    setPeriod(key);
+    const r = key ? periodByKey(key)?.range(ukToday()) : undefined;
+    setFrom(r?.from ?? ''); setTo(r?.to ?? '');
+  }
+  const typeFrom = (v: string) => { setPeriod(null); setFrom(v); };
+  const typeTo = (v: string) => { setPeriod(null); setTo(v); };
 
   /** After print files or run sheets change, show the new state in the details box and in an opened job. */
   async function refreshDetail(id: number) {
@@ -137,7 +152,12 @@ export function JobsPage() {
           <TextInput label="Search" placeholder="Customer or file name" style={{ flex: 1 }} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
           <Select label="Status" placeholder="All" clearable data={JOB_STATUSES} value={status} onChange={setStatus} w={200} />
         </Group>
-        <Text size="xs" c="dimmed" mt="xs">The newest 100 jobs. Print files are made automatically when that is switched on in Settings; use the button to make them now, or to make them again after a change to the customer.</Text>
+        <Group align="flex-start" mt="sm">
+          <Select label="Period" placeholder="Any time" clearable clearButtonProps={{ 'aria-label': 'Clear period' }} searchable data={PERIODS.map((p) => ({ value: p.key, label: p.label }))} value={period} onChange={pickPeriod} w={200} />
+          <TextInput label="Received from" type="date" value={from} onChange={(e) => typeFrom(e.currentTarget.value)} max={to || undefined} w={170} />
+          <TextInput label="Received to" type="date" value={to} onChange={(e) => typeTo(e.currentTarget.value)} min={from || undefined} error={rangeError} w={170} />
+        </Group>
+        <Text size="xs" c="dimmed" mt="xs">A to Z by customer. {from || to ? 'Up to 500 jobs received in the dates chosen (for a single day, put the same date in both).' : 'The newest 100 jobs.'} Print files are made automatically when that is switched on in Settings; use the button to make them now, or to make them again after a change to the customer.</Text>
       </Paper>
       {error && <Alert color="red" icon={<IconAlertCircle size={16} />}>{error}</Alert>}
       {!can.ok && <Alert color="yellow" icon={<IconAlertCircle size={16} />} title="Print files cannot be made from here">{can.why}</Alert>}
