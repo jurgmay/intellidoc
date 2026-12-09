@@ -35,7 +35,7 @@ export interface NormalisedAddress {
   lines: string[];
   postcode: string;
   country: string;
-  /** SHA-256 over recipient + all normalised lines + postcode + country. Different people => different hash. */
+  /** SHA-256 of addressKey(): recipient name + address only (name, lines, postcode, country). Different people => different hash. */
   hash: string;
   hadNotice: boolean;
 }

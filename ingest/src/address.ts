@@ -3,14 +3,27 @@ import type { NormalisedAddress, ParsedPack } from './types.js';
 
 const NOTICE = /^\s*IMPORTANT\s+NOTICE\s+ENCLOSED\s*$/i;
 
-/** Conservative normalisation: only ever makes MORE strings equal when they differ in case, spacing or punctuation. */
+/**
+ * Matching normalisation: upper-case, read "&" as AND, then delete everything except letters, digits and "/".
+ * So case, spacing and punctuation never matter (ST DAVIDS HILL = ST DAVID'S HILL = ST DAVID’S HILL; "10 4" = "104").
+ * "/" is kept because in Scotland it separates house and flat number: 25/4 (flat 4) must never equal 254.
+ * Apostrophes are deleted, not turned into a space (DAVID'S -> DAVIDS).
+ */
 export function normaliseLine(s: string): string {
   return s
     .toUpperCase()
-    .replace(/&/g, ' AND ')
-    .replace(/[-.,'’`/]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+    .replace(/&/g, 'AND')
+    .replace(/[\u02BC\u02B9]/g, '') // modifier-letter apostrophes are Unicode letters, so strip them explicitly
+    .replace(/[^\p{L}\p{N}/]/gu, '');
+}
+
+/**
+ * The text the address hash is made from: ONLY the recipient name and the address (name, every address line, postcode, country), normalised
+ * and joined with nothing between them, as the FileMaker address hash does. Job, account, brand, envelope and passthrough values are NOT part
+ * of it; they belong to the match key (matching.ts). Also used by the GDPR safety check so the two can never disagree.
+ */
+export function addressKey(firstName: string, surname: string, lines: readonly string[], postcode: string, country: string): string {
+  return [firstName, surname, ...lines, postcode, country].map(normaliseLine).join('');
 }
 
 export function normalisePostcode(s: string): string {
@@ -45,19 +58,14 @@ export function normaliseAddress(pack: ParsedPack): NormalisedAddress {
   const last = lines[lines.length - 1];
   if (last !== undefined && normalisePostcode(last) === pc) lines = lines.slice(0, -1);
 
-  const canonical = [
-    `R:${normaliseLine(a.firstName)}|${normaliseLine(a.surname)}`,
-    ...lines.map((l, i) => `L${i}:${normaliseLine(l)}`),
-    `P:${pc}`,
-    `C:${a.country.toUpperCase()}`,
-  ].join('\n');
+  const canonical = addressKey(a.firstName, a.surname, lines, pc, a.country);
   const hash = createHash('sha256').update(canonical, 'utf8').digest('hex');
   return { lines, postcode: noPostcode ? '' : a.postcode.trim().toUpperCase(), country: a.country.toLowerCase(), hash, hadNotice };
 }
 
 /** Anonymous addressees (THE OCCUPIER...) never merge. */
 export function isAnonymousAddressee(pack: ParsedPack, address: NormalisedAddress, anonymous: ReadonlySet<string>): boolean {
-  const squash = (s: string): string => normaliseLine(s).replace(/ /g, '');
+  const squash = normaliseLine;
   const candidates = [squash(`${pack.address.firstName} ${pack.address.surname}`)];
   if (address.lines[0] !== undefined) candidates.push(squash(address.lines[0]));
   return candidates.some((c) => anonymous.has(c));
