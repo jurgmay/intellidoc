@@ -242,11 +242,12 @@ export class MssqlRepository implements Repository, PdfTracker {
       SELECT @id = paper_id FROM intellidoc.paper WITH (UPDLOCK, HOLDLOCK) WHERE name = @n;
       IF @id IS NULL BEGIN INSERT INTO intellidoc.paper (name, batch_name) VALUES (@n, UPPER(@n)); SET @id = SCOPE_IDENTITY(); END
       SELECT @id AS id;`, [['n', sql.NVarChar(100), name]]))!.id);
-    const brandId = (name: string | null): Promise<number | null> => name === null ? Promise.resolve(null) : d.brand.get(name, async () => (await db.one<{ id: number }>(`
-      DECLARE @id INT;
-      SELECT @id = brand_id FROM intellidoc.brand WITH (UPDLOCK, HOLDLOCK) WHERE account_id = @a AND name = @n;
-      IF @id IS NULL BEGIN INSERT INTO intellidoc.brand (account_id, name) VALUES (@a, @n); SET @id = SCOPE_IDENTITY(); END
-      SELECT @id AS id;`, [['a', sql.Int, customerId], ['n', sql.NVarChar(200), name]]))!.id) as Promise<number>;
+    // Brands are only created by a person (Customers > Brands), never by an ingest
+    const brandId = (name: string | null): Promise<number | null> => name === null ? Promise.resolve(null) : d.brand.get(name, async () => {
+      const b = await db.one<{ id: number }>('SELECT brand_id AS id FROM intellidoc.brand WHERE account_id = @a AND name = @n', [['a', sql.Int, customerId], ['n', sql.NVarChar(200), name]]);
+      if (!b) throw new ReferenceError_(`Unknown brand "${name}" for this customer`);
+      return b.id;
+    }) as Promise<number | null>;
     const formatId = (name: string): Promise<number> => d.fmt.get(name, async () => {
       const f = await db.one<{ postal_format_id: number }>('SELECT postal_format_id FROM intellidoc.postal_format WHERE name = @n', [['n', sql.NVarChar(50), name]]);
       if (!f) throw new ReferenceError_(`Unknown postal format ${name}`);

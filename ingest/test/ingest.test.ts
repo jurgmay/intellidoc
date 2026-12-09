@@ -273,4 +273,23 @@ describe('different outer envelopes in one job', () => {
     expect(r.mailpieces.map((m) => m.envelopeCode).sort()).toEqual(['C5_ENVELOPE', 'WH03977']);
     expect(r.batches).toHaveLength(2);
   });
+  it('a reference is never turned into a brand', async () => {
+    const r = await run([spec(1, 'C5_ENVELOPE', 'C5 Envelope ref: Somewhere Else'), spec(2, 'WH03977', "C5 Envelope ref: 'Do Not Redirect'")], { ref });
+    expect(r.packs.map((p) => p.brand)).toEqual([null, null]);
+    expect(r.issues.filter((i) => /not set up/.test(i.message))).toHaveLength(0);
+  });
+});
+
+describe('brands are never invented by an ingest', () => {
+  const one = (o: Partial<PackSpec>): PackSpec => ({ first: 'P', surname: 'N0', lines: ['P N0', '1 Rd', 'AB1 2CD'], ...o });
+  it('a brand the account does not have is ignored, with a warning', async () => {
+    const r = await run([one({ brand: 'Nonesuch' })]);
+    expect(r.packs[0]!.brand).toBeNull(); expect(r.mailpieces[0]!.brand).toBeNull();
+    expect(r.issues.filter((i) => i.severity === 'warning' && /Brand "Nonesuch" is not set up/.test(i.message))).toHaveLength(1);
+  });
+  it('a brand the account has is kept, whatever its case', async () => {
+    const r = await run([one({ brand: 'crabtree' })]);
+    expect(r.packs[0]!.brand).toBe('Crabtree');
+    expect(r.issues.filter((i) => /not set up/.test(i.message))).toHaveLength(0);
+  });
 });
