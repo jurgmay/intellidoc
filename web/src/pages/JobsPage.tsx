@@ -11,9 +11,9 @@ const PAGE = 50;
 const STATUS_COLOUR: Record<string, string> = { Received: 'green', 'Awaiting PDF': 'yellow', 'PDF Rejected': 'red' };
 const when = (iso: string): string => new Date(iso).toLocaleString('en-GB', { timeZone: 'Europe/London', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const money = (n: number): string => `£${n.toFixed(2)}`;
-/** "C5 white window envelope; Royal Mail; 2nd Class; 100g, 250g": what the batch is posted in and how. */
-export function batchSummary(b: Pick<JobBatch, 'envelope' | 'postalProvider' | 'postalService' | 'weightBandsG'>): string {
-  return [b.envelope, b.postalProvider, b.postalService, b.weightBandsG.length ? `Weight band ${b.weightBandsG.map((g) => `${g}g`).join(', ')}` : ''].filter((x) => x.trim() !== '').join('; ');
+/** One entry per line: envelope description, postal provider, postal service, weight band (blank ones left out). */
+export function batchSummaryLines(b: Pick<JobBatch, 'envelope' | 'postalProvider' | 'postalService' | 'weightBandsG'>): string[] {
+  return [b.envelope, b.postalProvider, b.postalService, b.weightBandsG.length ? `Weight band ${b.weightBandsG.map((g) => `${g}g`).join(', ')}` : ''].filter((x) => x.trim() !== '');
 }
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
@@ -187,7 +187,7 @@ export function JobsPage() {
                             {chevron(bOpen)}
                             <div style={{ minWidth: 0, flex: '1 1 14rem' }}>
                               <Group gap="xs" wrap="nowrap"><Text fw={600}>Batch {b.batchCode}</Text><Badge size="xs" variant="light" color={b.status === 'Cancelled' ? 'red' : undefined}>{b.status}</Badge></Group>
-                              <Text size="sm" c="dimmed">{batchSummary(b)}</Text>
+                              {batchSummaryLines(b).map((line, i) => <Text key={i} size="sm" c="dimmed">{line}</Text>)}
                             </div>
                             <Group gap="xl" align="flex-start" wrap="wrap" style={{ flex: '3 1 28rem' }}>
                               <Field label="Print files">{b.files.length === 0 ? <Text span c="dimmed" size="sm">None yet</Text> : b.files.map((f) => <div key={f.fileName}>{f.fileName}</div>)}</Field>
