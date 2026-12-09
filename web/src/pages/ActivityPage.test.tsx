@@ -34,6 +34,14 @@ describe('buildLines', () => {
     expect(l[7]!.detail).toMatch(/^Waiting to create print files\./);
     expect(l[8]!.detail).toMatch(/^Print files created\./);
   });
+  it('shows the customer the watcher named from the XML for files waiting, being imported, or failed, before a job exists', () => {
+    const d = { ...data({
+      running: [act(1, { state: 'Running', label: 'A.xml' })],
+      inbox: [{ stem: 'w', xmlName: 'W.xml', xmlBytes: 1, pdfName: null, pdfBytes: null, modifiedAt: '2026-11-22T21:04:30.000Z' }, { stem: 'n', xmlName: 'n.xml', xmlBytes: 2, pdfName: null, pdfBytes: null, modifiedAt: '2026-11-22T21:04:30.000Z' }],
+      recent: [act(2, { state: 'Failed', label: 'bad.xml', finishedAt: '2026-11-22T21:04:00.000Z' })],
+    }), fileCustomers: { 'a.xml': 'Acme', 'w.xml': 'B-hive Partners', 'bad.xml': 'Fexco' } };
+    expect(buildLines(d, NOW).map((x) => `${x.name}:${x.account}`)).toEqual(['A.xml:Acme', 'W.xml:B-hive Partners', 'n.xml:null', 'bad.xml:Fexco']);
+  });
   it('does not list a file twice while it is being imported, and drops old failures', () => {
     const d = data({ running: [act(1, { state: 'Running', label: 'a.xml' })], inbox: [{ stem: 'a', xmlName: 'a.xml', xmlBytes: 1, pdfName: 'a.pdf', pdfBytes: 1, modifiedAt: '2026-11-22T21:00:00.000Z' }],
       recent: [act(2, { state: 'Failed', finishedAt: '2026-11-22T08:00:00.000Z' })] });

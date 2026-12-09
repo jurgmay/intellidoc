@@ -15,6 +15,11 @@ export interface WatcherDeps {
   processXmlOnly?(xmlPath: string): Promise<Outcome>;
   /** XML-first import: when given, a PDF with no XML beside it is offered to jobs waiting for their PDF. 'unmatched' = no such job (yet). */
   attachPdf?(pdfPath: string): Promise<Outcome | { kind: 'unmatched' }>;
+  /**
+   * Names the customer of an XML (and records it for the Activity screen) without importing it. The watcher does this for every XML that has finished copying
+   * before it starts importing any of them, and again between files. Resolves to the name, or null when there is none. A thrown error is logged and tried again later.
+   */
+  nameCustomer?(xmlPath: string): Promise<string | null>;
   /** Checked on every pass; false = wait for the pair even if processXmlOnly/attachPdf are given. Defaults to true. */
   xmlFirstEnabled?(): boolean;
   log(level: 'info' | 'warn' | 'error', msg: string): void;
@@ -46,6 +51,11 @@ export class FolderWatcher {
   private orphanLogged = new Map<string, number>();
   private orphanSince = new Map<string, number>();
   private handledDry = new Set<string>();
+  /** XML files whose size and time were last seen, to know when a copy has finished (before naming the customer). */
+  private xmlSeen = new Map<string, Seen>();
+  /** XML files already named (stem|signature), so each is read once. */
+  private named = new Set<string>();
+  private nameFailed = new Set<string>();
 
   constructor(readonly dirs: WatcherDirs, private readonly deps: WatcherDeps, private readonly opts: WatcherOptions) {}
 
@@ -61,6 +71,8 @@ export class FolderWatcher {
   /** One pass over the inbox. Returns the number of pairs handled. Files are handled strictly one pair at a time, smallest XML first. */
   async scanOnce(): Promise<number> {
     const now = this.deps.now();
+    // XML first: every XML that is ready gets its customer named (smallest first) before any import or PDF work starts.
+    await this.nameCustomers();
     const entries = await readdir(this.dirs.inbox, { withFileTypes: true });
     const stems = new Map<string, { xml?: string; pdf?: string }>();
     for (const e of entries) {
@@ -85,7 +97,10 @@ export class FolderWatcher {
       if (f.xml) { try { n = (await stat(join(this.dirs.inbox, f.xml))).size; } catch { /* vanished: it sorts last and is skipped below */ } }
       size.set(stem, n);
     }
+    let first = true;
     for (const [stem, f] of [...stems].sort((a, b) => (size.get(a[0])! === size.get(b[0])! ? a[0].localeCompare(b[0]) : size.get(a[0])! < size.get(b[0])! ? -1 : 1))) {
+      // An import or PDF check can take a long time: name any XML that arrived meanwhile before starting the next file.
+      if (!first) await this.nameCustomers(); first = false;
       if (!f.xml || !f.pdf) {
         const lone = f.xml ?? f.pdf!;
         const on = this.deps.xmlFirstEnabled ? this.deps.xmlFirstEnabled() : true;
@@ -132,6 +147,42 @@ export class FolderWatcher {
       if (await this.handlePair(stem, f.xml, f.pdf)) handled++;
     }
     return handled;
+  }
+
+  /**
+   * Names the customer of every XML in the inbox that has stopped changing for `stableMs` and has not been named yet, smallest XML first. Only reads files; moves nothing.
+   * A failure (e.g. the database is busy) is logged once per file and the file is tried again on the next pass; naming is a convenience and never stops the import.
+   */
+  private async nameCustomers(): Promise<void> {
+    const name = this.deps.nameCustomer;
+    if (!name) return;
+    const now = this.deps.now();
+    let files: { file: string; stem: string; size: number; sig: string }[] = [];
+    try {
+      for (const e of await readdir(this.dirs.inbox, { withFileTypes: true })) {
+        if (!e.isFile() || parse(e.name).ext.toLowerCase() !== '.xml') continue;
+        try { const st = await stat(join(this.dirs.inbox, e.name)); files.push({ file: e.name, stem: parse(e.name).name.toLowerCase(), size: st.size, sig: `${st.size}:${st.mtimeMs}` }); } catch { /* vanished */ }
+      }
+    } catch { return; }
+    const present = new Set(files.map((f) => f.stem));
+    for (const k of [...this.xmlSeen.keys()]) if (!present.has(k)) this.xmlSeen.delete(k);
+    for (const k of [...this.named]) if (!present.has(k.split('|')[0]!)) this.named.delete(k);
+    for (const k of [...this.nameFailed]) if (!present.has(k.split('|')[0]!)) this.nameFailed.delete(k);
+    files = files.sort((a, b) => (a.size === b.size ? a.stem.localeCompare(b.stem) : a.size - b.size));
+    for (const f of files) {
+      const key = `${f.stem}|${f.sig}`;
+      if (this.named.has(key)) continue;
+      const prev = this.xmlSeen.get(f.stem);
+      if (!prev || prev.sig !== f.sig) { this.xmlSeen.set(f.stem, { sig: f.sig, since: now }); continue; }
+      if (now - prev.since < this.opts.stableMs) continue;
+      try {
+        const customer = await name.call(this.deps, join(this.dirs.inbox, f.file));
+        this.named.add(key);
+        if (customer) this.deps.log('info', `${f.file}: customer ${customer}`);
+      } catch (e) {
+        if (!this.nameFailed.has(key)) { this.nameFailed.add(key); this.deps.log('warn', `${f.file}: could not name the customer yet (${(e as Error).message})`); }
+      }
+    }
   }
 
   /** Pairs seen but not yet handled (still settling). Used by --once to know when to stop. */

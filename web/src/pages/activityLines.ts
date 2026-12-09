@@ -29,6 +29,8 @@ export function buildLines(d: ActivityData, now: number = Date.now()): ActivityL
     const k = stemOf(r.label), seen = doneByStem.get(k);
     doneByStem.set(k, { start: seen && seen.start < r.startedAt ? seen.start : r.startedAt, end: seen && seen.end > r.finishedAt! ? seen.end : r.finishedAt! });
   }
+  /** The customer the watcher named from the XML before the job existed (a file that is waiting or being imported). */
+  const early = (xml: string | null | undefined): string | null => (xml ? d.fileCustomers?.[xml.toLowerCase()] ?? null : null);
   const jobById = new Map(d.jobs.map((j) => [j.id, j]));
   const jobByStem = new Map(d.jobs.map((j) => [j.baseName.toLowerCase(), j]));
   /** The job an activity row is about: by its job number (print files) or by the name its XML and PDF share. */
@@ -51,18 +53,18 @@ export function buildLines(d: ActivityData, now: number = Date.now()): ActivityL
   for (const r of d.running) {
     busy.add(r.label.toLowerCase());
     const printing = r.kind === 'Print files';
-    lines.push({ key: `r${r.id}`, stage: printing ? 'Making print files' : 'Processing', name: fileOf(r), account: jobOf(r)?.customerName ?? null, bytes: null, detail: r.stalled ? 'No progress for a while; the program doing this may have stopped.' : r.detail ?? (printing ? 'Starting.' : r.kind === 'PDF check' ? 'Checking the PDF.' : 'Importing the data.'),
+    lines.push({ key: `r${r.id}`, stage: printing ? 'Making print files' : 'Processing', name: fileOf(r), account: jobOf(r)?.customerName ?? early(r.label) ?? null, bytes: null, detail: r.stalled ? 'No progress for a while; the program doing this may have stopped.' : r.detail ?? (printing ? 'Starting.' : r.kind === 'PDF check' ? 'Checking the PDF.' : 'Importing the data.'),
       progress: r.total ? { done: r.done ?? 0, total: r.total, unit: printing ? 'mailpieces' : 'pages' } : null, start: r.startedAt, end: null, waitingSince: null, stalled: r.stalled });
   }
   for (const f of d.inbox) {
     if ((f.xmlName && busy.has(f.xmlName.toLowerCase())) || (f.pdfName && busy.has(f.pdfName.toLowerCase()))) continue;
-    lines.push({ key: `i${f.stem}`, stage: 'Waiting', name: f.xmlName ?? f.pdfName ?? f.stem, account: jobByStem.get(f.stem.toLowerCase())?.customerName ?? null, bytes: f.xmlBytes ?? f.pdfBytes, detail: f.xmlName ? (f.pdfName ? 'Ready' : 'Waiting for the PDF') + '.' : 'Waiting for the data.', progress: null, start: null, end: null, waitingSince: f.modifiedAt, stalled: false });
+    lines.push({ key: `i${f.stem}`, stage: 'Waiting', name: f.xmlName ?? f.pdfName ?? f.stem, account: jobByStem.get(f.stem.toLowerCase())?.customerName ?? early(f.xmlName) ?? null, bytes: f.xmlBytes ?? f.pdfBytes, detail: f.xmlName ? (f.pdfName ? 'Ready' : 'Waiting for the PDF') + '.' : 'Waiting for the data.', progress: null, start: null, end: null, waitingSince: f.modifiedAt, stalled: false });
   }
   for (const j of d.jobs.filter((x) => x.status === 'Awaiting PDF')) {
     lines.push({ key: `j${j.id}`, stage: 'Awaiting PDF', name: j.pdfFileName, account: j.customerName, bytes: null, detail: 'Data imported; waiting for the PDF file.', progress: null, start: null, end: null, waitingSince: j.receivedAt, stalled: false });
   }
   for (const r of d.recent.filter((x) => x.state === 'Failed' && now - Date.parse(x.finishedAt ?? x.updatedAt) < FAILED_SHOWN_FOR_MS)) {
-    lines.push({ key: `f${r.id}`, stage: 'Failed', retry: { id: r.id, kind: r.kind, jobId: r.jobId }, name: fileOf(r), account: jobOf(r)?.customerName ?? null, bytes: null, detail: r.detail, progress: null, start: r.startedAt, end: r.finishedAt ?? r.updatedAt, waitingSince: null, stalled: false });
+    lines.push({ key: `f${r.id}`, stage: 'Failed', retry: { id: r.id, kind: r.kind, jobId: r.jobId }, name: fileOf(r), account: jobOf(r)?.customerName ?? early(r.label) ?? null, bytes: null, detail: r.detail, progress: null, start: r.startedAt, end: r.finishedAt ?? r.updatedAt, waitingSince: null, stalled: false });
   }
   for (const j of d.jobs.filter((x) => x.status !== 'Awaiting PDF').sort((a, b) => b.id - a.id)) {
     const made = j.batchCount > 0 && j.composedBatchCount === j.batchCount;

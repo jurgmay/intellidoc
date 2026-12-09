@@ -79,6 +79,13 @@ A PDF that arrives before its XML waits in the inbox and is handled together wit
 it is tried again at the next check (once a minute). While e-mail is switched off or has no server in Settings (Email settings), the alerts are only written to the log (with a warning at start-up).
 Switching "Import an XML without waiting for its PDF" off in Settings restores the old behaviour (wait for both files). Existing databases need the new `intellidoc.job` columns: `initDevDb.ts --reset`.
 
+### XML before PDF: naming the customer first
+
+XML files take priority over PDFs so the Activity screen can show the customer name as early as possible. As soon as an XML has settled (same `STABLE_SECONDS` rule), the watcher reads the submitting accounts from it,
+looks up the customer (the account that holds the settings, the same one the job will belong to) and saves the name in `intellidoc.inbox_customer` (migration 0030). When several XMLs are ready it names all of them, smallest first,
+**before** it starts the data import of the first; it checks for newly arrived XMLs again between files, so a long import or PDF check does not delay naming. A lone PDF is handled after the XML files.
+Naming only reads the file: if it fails (database busy) the import carries on and naming is tried again on the next pass. The Activity screen uses the saved name for a file that is waiting, being imported or failed; once the job exists it shows the job's customer as before. Names are cleared after the Activity keep-days. Run `npm run db:migrate` to add the table; without it everything else works, only the early name is missing.
+
 ### Settings (environment variables)
 
 Only what the program needs before it can read the database is in `.env`. Everything else is on the web app's **Settings** screen: the folders (In, Out, Hold, Processed files, and the Bluecrest Input folder for MRDF files), the Ghostscript program, *Check postcodes against the PDF*, the mail server, and the DocuWare service user. The old `WATCH_DIR`, `COMPOSE_OUT_DIR`, `MRDF_OUT_DIR`, `GS_PATH`, `CHECK_POSTCODES`, `DOCUWARE_USERNAME` and `DOCUWARE_PASSWORD` are read only for a setting that is still empty on the screen (the watcher warns), so remove them once the screen has the values.

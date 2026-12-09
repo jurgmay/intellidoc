@@ -93,3 +93,16 @@ export function parseHpodV6(xml: string): ParsedPack[] {
   if (!sawRoot) throw new ParseError('Empty XML document');
   return packs;
 }
+
+/**
+ * The distinct submitting accounts (OwnerAccount of each pack's Source) named in an H-POD v6 export, in order of appearance. A quick scan of the text, not a parse:
+ * it is used to name the customer of a file before the file is imported, so it never throws and says nothing about whether the XML is valid.
+ */
+export function readOwnerAccounts(xml: string): string[] {
+  const found: string[] = [];
+  for (const m of xml.matchAll(/<(?:[\w-]+:)?Source\b[^>]*?\bOwnerAccount\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
+    const v = (m[1] ?? m[2] ?? '').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+    if (v !== '' && !found.includes(v)) found.push(v);
+  }
+  return found;
+}
