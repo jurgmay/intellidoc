@@ -6,7 +6,7 @@ import { normaliseAddress } from './address.js';
 import { comparePacks } from './packOrder.js';
 import { exclusionFor, groupPacks, matchKey } from './matching.js';
 import { parseEnvelopeText } from './envelopeText.js';
-import { choosePhysical, PhysicalError } from './physical.js';
+import { choosePhysical, PhysicalError, resolveReference } from './physical.js';
 import { batchKey, buildBatches, routeFor } from './batching.js';
 import type { PdfInspector } from './pdf.js';
 import { inkPerRange, type PageInk } from './pdfInk.js';
@@ -25,7 +25,11 @@ function deriveBrand(p: ParsedPack, acct: AccountConfig, textBrand: string | nul
   const byCode = acct.envelopes.find((e) => e.stockCode === p.options.envelopeCode && e.brand);
   if (byCode) return byCode.brand;
   const t = p.options.envelopeValue.toUpperCase();
-  return acct.brands.find((b) => t.includes(b.toUpperCase())) ?? (ref || null);
+  const named = acct.brands.find((b) => t.includes(b.toUpperCase()));
+  if (named) return named;
+  // A reference the account has configured without a brand is just a reference ("Any brand"), not a brand name
+  if (ref && acct.envelopes.some((e) => e.reference === ref && !e.brand)) return null;
+  return ref || null;
 }
 
 export function validatePageRanges(packs: Pick<ParsedPack, 'guid' | 'pageCount' | 'startPage' | 'endPage'>[], pdfPages: number): IngestIssue[] {
@@ -80,8 +84,8 @@ export async function ingest(
     }
     const address = normaliseAddress(p);
     const text = parseEnvelopeText(p.options.envelopeValue, acct.envelopes.map((e) => e.reference), acct.brands);
-    const reference = text.reference;
-    const brand = deriveBrand(p, acct, text.brand, reference);
+    const brand = deriveBrand(p, acct, text.brand, text.reference);
+    const reference = resolveReference(acct, brand, text.reference, p.options.envelopeCode, p.options.deliveryMethod);
     const seqKey = acct.packSequence ? p.passthrough[acct.packSequence.key] : undefined;
     const ip: IngestPack = {
       parsed: p, address, accountCode: acct.code, customerCode: acct.customerCode, invoicingCode: acct.invoicingCode, brand, brandReference: reference,

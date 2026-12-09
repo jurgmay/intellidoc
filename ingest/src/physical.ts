@@ -38,7 +38,9 @@ function insertItems(codes: { code: string; quantity: number }[], ref: Reference
  *     depends on which envelope is chosen (C5 8 g vs C4 17 g) and can change the postal format.
  *  2. Formats are tried smallest first (Letter, Large Letter, Small Parcel, Medium Parcel). For each, the account's envelopes for this
  *     brand / reference / delivery band are tried from the lowest weight band up; the pack weight INCLUDING that envelope must fit
- *     the band and the format's weight, thickness and sheet limits. The first fit wins.
+ *     the band and the format's weight, thickness and sheet limits. The first fit wins. Where several envelopes fit equally well (same
+ *     format and weight band), the one the customer selected wins; an alternative is only used when it is a better fit, and it is always
+ *     one configured for the same brand and reference.
  *  3. If nothing configured fits, fall back to the envelope the customer selected (same stock code, else same size) and flag it.
  */
 export function choosePhysical(
@@ -69,7 +71,7 @@ export function choosePhysical(
     if (contentWeight > fmt.maxWeightG) continue;
     if (fmt.maxThicknessMm !== null && thickness > fmt.maxThicknessMm) continue;
     if (fmt.maxSheets !== null && sheets > fmt.maxSheets) continue;
-    for (const opt of optionsFor(account, brand, reference, deliveryMethod).filter((e) => e.postalFormat === fmt.name)) {
+    for (const opt of optionsFor(account, brand, reference, deliveryMethod, requested.code).filter((e) => e.postalFormat === fmt.name)) {
       const weight = Math.ceil(contentWeight + stockWeight(opt.stockCode));
       if (weight <= fmt.maxWeightG && (opt.maxWeightG === undefined || weight <= opt.maxWeightG)) return result(fmt.name, opt, weight, false);
     }
@@ -93,10 +95,27 @@ export function choosePhysical(
   throw new PhysicalError(`Account ${account.code}: no envelope configured for brand=${brand ?? '-'} ref=${reference || '-'} service=${deliveryMethod} that fits ${sheets} sheets / ${Math.ceil(contentWeight)}g, and none matches the selected envelope "${requested.value}"`);
 }
 
-/** Envelopes configured for this brand, reference (exact, else the customer-wide ones) and delivery band, lowest weight band first. */
-function optionsFor(a: AccountConfig, brand: string | null, reference: string, deliveryMethod: string): EnvelopeOption[] {
+/**
+ * The reference to select envelopes by. It is the "ref: " text of the envelope description when there is one. Customer systems do not
+ * always send that form (e.g. "C5 'Do Not Redirect' Envelope"), so otherwise it is the reference the account has configured for the stock code
+ * the customer selected - but only when that is unambiguous (one reference, for this brand and delivery band), so a code shared between
+ * references, or also configured without one, never forces a reference.
+ */
+export function resolveReference(account: AccountConfig, brand: string | null, textReference: string, requestedCode: string, deliveryMethod: string): string {
+  if (textReference) return textReference;
+  const configured = new Set(account.envelopes
+    .filter((e) => e.stockCode === requestedCode && (e.brand ?? null) === (brand ?? null)
+      && (e.deliveryBand === undefined || e.deliveryBand.toUpperCase() === deliveryMethod.toUpperCase()))
+    .map((e) => e.reference));
+  return configured.size === 1 ? [...configured][0]! : '';
+}
+
+/** Envelopes configured for this brand, reference (exact, else the customer-wide ones) and delivery band, lowest weight band first, the customer's selected stock code first among equals. */
+function optionsFor(a: AccountConfig, brand: string | null, reference: string, deliveryMethod: string, requestedCode: string): EnvelopeOption[] {
   const base = a.envelopes.filter((e) => (e.brand ?? null) === (brand ?? null)
     && (e.deliveryBand === undefined || e.deliveryBand.toUpperCase() === deliveryMethod.toUpperCase()));
   const exact = base.filter((e) => e.reference === reference);
-  return (exact.length ? exact : base.filter((e) => e.reference === '')).sort((x, y) => (x.maxWeightG ?? Infinity) - (y.maxWeightG ?? Infinity));
+  const selectedFirst = (e: EnvelopeOption): number => (e.stockCode === requestedCode ? 0 : 1);
+  return (exact.length ? exact : base.filter((e) => e.reference === ''))
+    .sort((x, y) => (x.maxWeightG ?? Infinity) - (y.maxWeightG ?? Infinity) || selectedFirst(x) - selectedFirst(y));
 }
