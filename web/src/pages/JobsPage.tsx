@@ -11,9 +11,9 @@ const PAGE = 50;
 const STATUS_COLOUR: Record<string, string> = { Received: 'green', 'Awaiting PDF': 'yellow', 'PDF Rejected': 'red' };
 const when = (iso: string): string => new Date(iso).toLocaleString('en-GB', { timeZone: 'Europe/London', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const money = (n: number): string => `£${n.toFixed(2)}`;
-/** One entry per line: envelope description, postal provider, postal service, weight band (blank ones left out). */
+/** One entry per line: envelope description, postal provider, postal service, weight(s) in g, e.g. "100g" (blank ones left out). */
 export function batchSummaryLines(b: Pick<JobBatch, 'envelope' | 'postalProvider' | 'postalService' | 'weightBandsG'>): string[] {
-  return [b.envelope, b.postalProvider, b.postalService, b.weightBandsG.length ? `Weight band ${b.weightBandsG.map((g) => `${g}g`).join(', ')}` : ''].filter((x) => x.trim() !== '');
+  return [b.envelope, b.postalProvider, b.postalService, b.weightBandsG.length ? b.weightBandsG.map((g) => `${g}g`).join(', ') : ''].filter((x) => x.trim() !== '');
 }
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
