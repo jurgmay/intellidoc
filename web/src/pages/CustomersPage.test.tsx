@@ -541,6 +541,62 @@ describe('Customer page', () => {
     expect(await screen.findAllByText('Row 1: the value is required')).not.toHaveLength(0);
   });
 
+  describe('pack sequencing rows', () => {
+    const withRules = (sequenceRules: { value: string; number: number }[]) => {
+      respond = ((prev) => (url, method, body) => (url === '/api/customers/7' && method === 'GET' ? { status: 200, json: { ...detail(), packSequenceKey: 'DocType', sequenceRules } } : prev(url, method, body)))(respond);
+    };
+    const open = async () => { wrap('/customers/7'); await userEvent.click(await screen.findByRole('tab', { name: /Matching/ })); await screen.findByLabelText('Value 1'); };
+    const values = () => screen.getAllByLabelText(/^Value \d+$/).map((e) => (e as HTMLInputElement).value);
+    const drag = (from: number, to: number) => {
+      fireEvent.mouseDown(screen.getByLabelText(`Move row ${from}`));
+      const dt = { effectAllowed: '', dropEffect: '', data: {} as Record<string, string>, setData(k: string, v: string) { this.data[k] = v; }, getData(k: string) { return this.data[k]; } };
+      fireEvent.dragStart(screen.getByTestId(`sequence-row-${from}`), { dataTransfer: dt });
+      fireEvent.dragOver(screen.getByTestId(`sequence-row-${to}`), { dataTransfer: dt });
+      fireEvent.drop(screen.getByTestId(`sequence-row-${to}`), { dataTransfer: dt });
+      fireEvent.dragEnd(screen.getByTestId(`sequence-row-${from}`), { dataTransfer: dt });
+    };
+    it('shows the numbers as plain text, 1, 2, 3 from the top, not as boxes to type in', async () => {
+      withRules([{ value: 'Invoice', number: 1 }, { value: 'Reminder', number: 2 }, { value: 'Final', number: 3 }]);
+      await open();
+      expect(screen.queryByRole('spinbutton')).toBeNull();
+      expect(['Position 1', 'Position 2', 'Position 3'].map((l) => screen.getByLabelText(l).textContent)).toEqual(['1', '2', '3']);
+      expect(values()).toEqual(['Invoice', 'Reminder', 'Final']);
+    });
+    it('puts saved rules in their saved order and numbers them from 1, even when the saved numbers have gaps', async () => {
+      withRules([{ value: 'Final', number: 30 }, { value: 'Invoice', number: 5 }, { value: 'Reminder', number: 12 }]);
+      await open();
+      expect(values()).toEqual(['Invoice', 'Reminder', 'Final']);
+      await userEvent.click(screen.getByRole('button', { name: 'Save order' }));
+      await waitFor(() => expect(calls.find((c) => c.url === '/api/customers/7/sequence-rules')?.body).toEqual({ rules: [{ value: 'Invoice', number: 1 }, { value: 'Reminder', number: 2 }, { value: 'Final', number: 3 }] }));
+    });
+    it('drags a row to a new place; every row is numbered again and that is what is saved', async () => {
+      withRules([{ value: 'Invoice', number: 1 }, { value: 'Reminder', number: 2 }, { value: 'Final', number: 3 }]);
+      await open();
+      expect(screen.getByRole('button', { name: 'Save order' })).toBeDisabled();
+      drag(3, 1);
+      expect(values()).toEqual(['Final', 'Invoice', 'Reminder']);
+      await userEvent.click(screen.getByRole('button', { name: 'Save order' }));
+      await waitFor(() => expect(calls.find((c) => c.url === '/api/customers/7/sequence-rules')?.body).toEqual({ rules: [{ value: 'Final', number: 1 }, { value: 'Invoice', number: 2 }, { value: 'Reminder', number: 3 }] }));
+    });
+    it('moves a row with the arrow keys on its handle', async () => {
+      withRules([{ value: 'Invoice', number: 1 }, { value: 'Reminder', number: 2 }]);
+      await open();
+      fireEvent.keyDown(screen.getByLabelText('Move row 1'), { key: 'ArrowDown' });
+      expect(values()).toEqual(['Reminder', 'Invoice']);
+      fireEvent.keyDown(screen.getByLabelText('Move row 1'), { key: 'ArrowUp' });   // already at the top: nothing happens
+      expect(values()).toEqual(['Reminder', 'Invoice']);
+    });
+    it('numbers a new row last and renumbers the rest when a row is removed', async () => {
+      withRules([{ value: 'Invoice', number: 1 }, { value: 'Reminder', number: 2 }, { value: 'Final', number: 3 }]);
+      await open();
+      await userEvent.click(screen.getByRole('button', { name: 'Remove row 1' }));
+      expect(values()).toEqual(['Reminder', 'Final']);
+      expect(['Position 1', 'Position 2'].map((l) => screen.getByLabelText(l).textContent)).toEqual(['1', '2']);
+      await userEvent.click(screen.getByRole('button', { name: 'Add row' }));
+      expect(screen.getByLabelText('Position 3').textContent).toBe('3');
+    });
+  });
+
   it('saves notification e-mails one per line', async () => {
     wrap('/customers/7');
     await userEvent.click(await screen.findByRole('tab', { name: /Notifications/ }));
