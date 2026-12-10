@@ -129,6 +129,21 @@ describe('exclusion rules and include keys ignore case', () => {
   it('still keeps different include key values apart', async () => { expect(await included('Arrears', 'Letter')).toBe(2); });
 });
 
+describe('the batching key ignores case', () => {
+  const batches = async (a: string, b: string) => {
+    const ref = fixtureReference();
+    ref.accounts.get('FEXCO')!.batchingKey = 'Dept';
+    const r = await run([person('A', 'B', { passthrough: { Dept: a } }), person('C', 'D', { passthrough: { Dept: b } })], { ref });
+    return r.batches;
+  };
+  it('keeps letters whose key values differ only in case in one batch', async () => {
+    expect(await batches('Billing', 'Billing')).toHaveLength(1);
+    expect(await batches('Billing', 'BILLING')).toHaveLength(1);
+    expect((await batches('billing', 'Billing'))[0]!.batchingValue).toBe('BILLING');
+  });
+  it('still splits different values into batches', async () => { expect(await batches('Billing', 'Sales')).toHaveLength(2); });
+});
+
 describe('batching and enclosing', () => {
   const many = (n: number, over: Partial<PackSpec> = {}): PackSpec[] => Array.from({ length: n }, (_, i) => { const sn = `${over.surname ?? 'N'}${i}`; return { first: 'P', lines: [`P ${sn}`, '1 Rd', 'AB1 2CD'], ...over, surname: sn }; });
   it('25 mailpieces -> hand; 26 -> machine (C5)', async () => {
