@@ -144,6 +144,25 @@ describe('the batching key ignores case', () => {
   it('still splits different values into batches', async () => { expect(await batches('Billing', 'Sales')).toHaveLength(2); });
 });
 
+describe('pack sequence rules ignore case', () => {
+  const sequenceOf = async (value: string, rules: [string, number][]) => {
+    const ref = fixtureReference();
+    ref.accounts.get('FEXCO')!.packSequence = { key: 'DocType', rules: new Map(rules) };
+    const r = await run([person('A', 'B', { passthrough: { DocType: value } })], { ref });
+    return r.mailpieces[0]!.packs[0]!.documentSequence;
+  };
+  it('finds the rule whatever the case of the value in the XML or of the rule', async () => {
+    expect(await sequenceOf('Arrears', [['Arrears', 2]])).toBe(2);
+    expect(await sequenceOf('ARREARS', [['Arrears', 2]])).toBe(2);
+    expect(await sequenceOf('arrears', [['Arrears', 2]])).toBe(2);
+    expect(await sequenceOf('Arrears', [['ARREARS', 2]])).toBe(2);
+  });
+  it('still gives 99 to a value no rule names', async () => {
+    expect(await sequenceOf('Statement', [['Arrears', 2]])).toBe(99);
+    expect(await sequenceOf('Arrear', [['Arrears', 2]])).toBe(99);
+  });
+});
+
 describe('batching and enclosing', () => {
   const many = (n: number, over: Partial<PackSpec> = {}): PackSpec[] => Array.from({ length: n }, (_, i) => { const sn = `${over.surname ?? 'N'}${i}`; return { first: 'P', lines: [`P ${sn}`, '1 Rd', 'AB1 2CD'], ...over, surname: sn }; });
   it('25 mailpieces -> hand; 26 -> machine (C5)', async () => {
