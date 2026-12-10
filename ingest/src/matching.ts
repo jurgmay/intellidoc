@@ -12,6 +12,9 @@ export function exclusionFor(pack: ParsedPack, address: NormalisedAddress, acct:
   return null;
 }
 
+/** The values of the account's include keys, as upper case text so that case never keeps two letters apart. */
+const includeValues = (p: IngestPack, acct: AccountConfig): string[] => acct.matchIncludeKeys.map((k) => `${k}=${(p.parsed.passthrough[k] ?? '').toUpperCase()}`);
+
 /**
  * Key that decides whether two packs MAY share an envelope. Anything that is part of batch identity must be
  * part of this key too (a mailpiece lives in exactly one batch). The address hash includes the recipient,
@@ -19,7 +22,7 @@ export function exclusionFor(pack: ParsedPack, address: NormalisedAddress, acct:
  */
 export function matchKey(p: IngestPack, acct: AccountConfig): string {
   if (p.matchExclusion) return `X:${p.parsed.guid}`;
-  const inc = acct.matchIncludeKeys.map((k) => `${k}=${p.parsed.passthrough[k] ?? ''}`);
+  const inc = includeValues(p, acct);
   return [
     // Packs from different sub-accounts never share an envelope, and never across invoicing accounts (the opt-in to relax the first is a later step).
     p.address.hash, p.customerCode, p.invoicingCode, p.accountCode, p.brand ?? '', p.parsed.options.envelopeCode,
@@ -32,7 +35,7 @@ export function isSpecificEnvelope(p: IngestPack): boolean { return p.brand !== 
 
 /** The matchKey without the brand and the envelope: what a generic and a specific letter must still share to be put together. */
 function baseMatchKey(p: IngestPack, acct: AccountConfig): string {
-  const inc = acct.matchIncludeKeys.map((k) => `${k}=${p.parsed.passthrough[k] ?? ''}`);
+  const inc = includeValues(p, acct);
   return [p.address.hash, p.customerCode, p.invoicingCode, p.accountCode, p.parsed.options.deliveryMethod, p.parsed.options.paper, p.batchingValue, ...inc].join('\u001f');
 }
 
