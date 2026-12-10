@@ -11,7 +11,7 @@ import { batchKey, buildBatches, routeFor } from './batching.js';
 import type { PdfInspector } from './pdf.js';
 import { inkPerRange, type PageInk } from './pdfInk.js';
 import type { Repository } from './repository.js';
-import type { ReferenceData, AccountConfig } from './reference.js';
+import { sequenceFor, type ReferenceData, type AccountConfig } from './reference.js';
 import type { IngestIssue, IngestPack, IngestResult, Mailpiece, ParsedPack } from './types.js';
 
 export interface IngestOptions { checkPostcodes?: boolean; progress?: Progress }
@@ -94,7 +94,7 @@ export async function ingest(
       sheets: p.options.duplex ? Math.ceil(p.pageCount / 2) : p.pageCount,
       matchExclusion: exclusionFor(p, address, acct, ref),
       batchingValue: acct.batchingKey ? (p.passthrough[acct.batchingKey] ?? '') : '',
-      documentSequence: (seqKey !== undefined ? acct.packSequence?.rules.get(seqKey) : undefined) ?? 99,
+      documentSequence: (acct.packSequence ? sequenceFor(acct.packSequence.rules, seqKey) : undefined) ?? 99,
       matchKey: '',
     };
     if (inkPages) ip.ink = inkPerRange(inkPages, [{ startPage: p.startPage, endPage: p.endPage }])[0];

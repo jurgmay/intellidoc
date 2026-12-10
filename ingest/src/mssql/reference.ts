@@ -106,10 +106,10 @@ export async function loadReferenceData(pool: sql.ConnectionPool): Promise<Refer
     const from = (setting: string): number[] => sourcesOf.get(`${setting}|${a.account_id}`) ?? [];
     const nearest = (setting: string) => held.get(from(setting)[0] ?? -1);
     const myRules = from('matching').flatMap((id) => rules.filter((r) => r.account_id === id));
-    // Pack sequence: the key is the nearest source's; a nearer source's number for a value replaces a further one's.
+    // Pack sequence: the key is the nearest source's; a nearer source's number for a value replaces a further one's (whatever the case of the value).
     const seqKey = nearest('sequence')?.seq_key ?? null;
     const seq = new Map<string, number>();
-    for (const id of from('sequence')) for (const r of seqRules.filter((x) => x.account_id === id)) if (!seq.has(r.passthrough_value)) seq.set(r.passthrough_value, r.sequence_number);
+    for (const id of from('sequence')) for (const r of seqRules.filter((x) => x.account_id === id)) if (![...seq.keys()].some((k) => k.toUpperCase() === r.passthrough_value.toUpperCase())) seq.set(r.passthrough_value, r.sequence_number);
     const brandNames: string[] = [];
     for (const id of from('brands')) for (const b of brands.filter((x) => x.account_id === id)) if (!brandNames.some((n) => n.toLowerCase() === b.name.toLowerCase())) brandNames.push(b.name);
     out.set(a.account_code, {
