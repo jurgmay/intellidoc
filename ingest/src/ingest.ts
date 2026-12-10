@@ -93,7 +93,7 @@ export async function ingest(
       parsed: p, address, accountCode: acct.code, customerCode: acct.customerCode, invoicingCode: acct.invoicingCode, brand, brandReference: reference,
       sheets: p.options.duplex ? Math.ceil(p.pageCount / 2) : p.pageCount,
       matchExclusion: exclusionFor(p, address, acct, ref),
-      batchingValue: acct.batchingKey ? (p.passthrough[acct.batchingKey] ?? '') : '',
+      batchingValue: acct.batchingKey ? (p.passthrough[acct.batchingKey] ?? '').toUpperCase() : '',   // upper case, so the case of the value never splits a batch
       documentSequence: (acct.packSequence ? sequenceFor(acct.packSequence.rules, seqKey) : undefined) ?? 99,
       matchKey: '',
     };
