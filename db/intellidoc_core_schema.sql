@@ -2170,3 +2170,26 @@ GO
    =========================================================================== */
 ALTER TABLE intellidoc.mailpiece ADD postal_service_id INT NULL CONSTRAINT fk_mp_postal_service REFERENCES intellidoc.postal_service (postal_service_id);
 GO
+
+/* ===========================================================================
+   42. PRODUCTION SUMMARY REPORT AND ITS SCHEDULE (migration 0031)
+   =========================================================================== */
+ALTER TABLE intellidoc.settings ADD production_summary_automatic          BIT            NOT NULL CONSTRAINT df_settings_ps_auto DEFAULT (0);
+ALTER TABLE intellidoc.settings ADD production_summary_time               NVARCHAR(5)    NOT NULL CONSTRAINT df_settings_ps_time DEFAULT (N'06:00');
+ALTER TABLE intellidoc.settings ADD production_summary_days               NVARCHAR(30)   NOT NULL CONSTRAINT df_settings_ps_days DEFAULT (N'Mon,Tue,Wed,Thu,Fri');
+ALTER TABLE intellidoc.settings ADD production_summary_skip_bank_holidays BIT            NOT NULL CONSTRAINT df_settings_ps_skip_bh DEFAULT (1);
+ALTER TABLE intellidoc.settings ADD production_summary_folder             NVARCHAR(500)  NOT NULL CONSTRAINT df_settings_ps_folder DEFAULT (N'');
+ALTER TABLE intellidoc.settings ADD production_summary_recipients         NVARCHAR(1000) NOT NULL CONSTRAINT df_settings_ps_to DEFAULT (N'');
+GO
+ALTER TABLE intellidoc.settings ADD CONSTRAINT ck_settings_ps_time CHECK (production_summary_time LIKE N'[01][0-9]:[0-5][0-9]' OR production_summary_time LIKE N'2[0-3]:[0-5][0-9]');
+GO
+
+CREATE TABLE intellidoc.production_summary_file (
+    mailing_date DATE          NOT NULL CONSTRAINT pk_production_summary_file PRIMARY KEY,
+    file_name    NVARCHAR(260) NULL,           -- NULL when no folder was set and the report was only e-mailed
+    batches      INT           NOT NULL,
+    mailpieces   INT           NOT NULL,
+    created_at   DATETIME2(0)  NOT NULL CONSTRAINT df_production_summary_file_at DEFAULT (SYSUTCDATETIME()),
+    emailed_at   DATETIME2(0)  NULL
+);
+GO

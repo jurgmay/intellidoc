@@ -187,6 +187,13 @@ One A4 run sheet per batch, plus one merged PDF per job (FileMaker: "Create Run 
 
 An existing database needs the new sequence/column: re-run `initDevDb.ts --reset` and the reference import (a scratch DB has no jobs worth keeping).
 
+## Production summary
+
+`src/productionSummary/` makes the production summary: the batches to be mailed on a mailing date, by customer and brand, as a PDF laid out like the FileMaker report (`IntelliDoc_Production_Summary_10-12-26.pdf`). What it shows and how it is scheduled are in `docs/production-summary.md`.
+
+- **The watcher** makes it by itself, once a day, when Settings (Production summary) says so: *Make the production summary automatically*, the time (UK), the days of the week and whether bank holidays are skipped. It saves the PDF in the production summary folder and/or e-mails it to the recipients; each date is recorded in `production_summary_file` so it is never made twice.
+- **By hand:** the Reports page (Production summary) shows it for any date and downloads the PDF.
+
 ## Postal dockets
 
 `src/dockets/` makes the mailing summaries and international dockets (Excel) for a posting date from the batches docketed that day, and e-mails one message for each postal provider and service. What they contain, the zone and weight band rules and the schedule are in `docs/docketing.md`.

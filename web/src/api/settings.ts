@@ -3,7 +3,7 @@ import { signInAgain } from './signIn';
 
 export type SettingValue = number | boolean | string;
 export interface SettingView {
-  key: string; group: string; label: string; type: 'number' | 'integer' | 'boolean' | 'select' | 'emails' | 'text' | 'email' | 'url' | 'secret';
+  key: string; group: string; label: string; type: 'number' | 'integer' | 'boolean' | 'select' | 'emails' | 'text' | 'email' | 'url' | 'secret' | 'time' | 'weekdays';
   unit?: string; min?: number; max?: number; step?: number; allowed?: number[];
   /** A folder path: show a Browse button. */
   folder?: boolean;

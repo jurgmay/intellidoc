@@ -60,4 +60,44 @@ describe('ReportsPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Show report' }));
     expect(await screen.findByText('The last day is before the first day.')).toBeInTheDocument();
   });
+
+  describe('production summary', () => {
+    const summary = {
+      mailingDate: '2026-12-10', batches: 3, mailpieces: 143,
+      groups: [
+        { customer: 'Acme', brand: null, rows: [{ batchCode: 82956, enclosing: 'ME', provider: 'The Delivery Group', format: 'Letter', service: 'Mailmark Economy Unsorted', mailpieces: 100 }] },
+        { customer: 'Acme', brand: 'Home', rows: [{ batchCode: 82957, enclosing: 'HP', provider: 'Royal Mail', format: 'Letter', service: '1st Class', mailpieces: 40 }] },
+        { customer: 'Zed Ltd', brand: null, rows: [{ batchCode: 82958, enclosing: 'HP', provider: 'The Delivery Group', format: 'Large Letter', service: 'Handsort', mailpieces: 3 }] },
+      ],
+    };
+    const open = async () => {
+      show();
+      await userEvent.click(screen.getByRole('combobox', { name: 'Report' }));
+      await userEvent.click(await screen.findByRole('option', { name: 'Production summary', hidden: true }));
+    };
+    it('asks for a mailing date (today to start with), shows the batches by customer and brand, and links the PDF for the same date', async () => {
+      respond = () => ({ status: 200, json: summary });
+      await open();
+      expect(screen.queryByRole('combobox', { name: /Invoicing account/ })).not.toBeInTheDocument();
+      const date = screen.getByLabelText('Mailing date');
+      await userEvent.clear(date); await userEvent.type(date, '2026-12-10');
+      await userEvent.click(screen.getByRole('button', { name: 'Show report' }));
+      expect(await screen.findByRole('table', { name: 'Production summary' })).toBeInTheDocument();
+      expect(urls).toContain('/api/reports/production-summary?date=2026-12-10');
+      expect(screen.getByText('82956')).toBeInTheDocument();
+      expect(screen.getByText('Home', { exact: false })).toBeInTheDocument();
+      expect(screen.getByText('Handsort')).toBeInTheDocument();
+      expect(screen.getByText('143')).toBeInTheDocument();   // mailpieces tile
+      expect(screen.getByRole('link', { name: /PDF/ })).toHaveAttribute('href', '/api/reports/production-summary.pdf?date=2026-12-10');
+    });
+    it('says so when nothing is due, and shows the server\'s message next to the date', async () => {
+      respond = () => ({ status: 200, json: { mailingDate: '2026-12-10', groups: [], batches: 0, mailpieces: 0 } });
+      await open();
+      await userEvent.click(screen.getByRole('button', { name: 'Show report' }));
+      expect(await screen.findByText(/No batches are due to be mailed on/)).toBeInTheDocument();
+      respond = () => ({ status: 422, json: { errors: { date: 'Enter the mailing date, like 2026-12-10.' } } });
+      await userEvent.click(screen.getByRole('button', { name: 'Show report' }));
+      expect(await screen.findByText('Enter the mailing date, like 2026-12-10.')).toBeInTheDocument();
+    });
+  });
 });

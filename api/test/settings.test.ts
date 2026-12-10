@@ -31,11 +31,11 @@ describe('GET /api/settings', () => {
     expect(w).toMatchObject({ value: 12, group: 'Enclosing' });
     expect(w.usedBy).toMatch(/machine/i);
     expect(body.settings.find((s: { key: string }) => s.key === 'machineEnclosingEnvelopeSize').options).toEqual(['C5', 'C4']);
-    expect(body.groups).toEqual(['Weights and sizes', 'Enclosing', 'PDF and alerts', 'Print production settings', 'Page size', 'Envelope window', 'Sequence number', 'Data Matrix', 'Pack start dot', 'MRDF OCR code', 'MRDF Data Matrix', 'Network access', 'Workflow server', 'IntelliDoc folders', 'Bluecrest File-Based folders', 'Postal docketing', 'Email settings', 'H-POD API settings', 'DocuWare archive', 'Data retention']);
+    expect(body.groups).toEqual(['Weights and sizes', 'Enclosing', 'PDF and alerts', 'Print production settings', 'Page size', 'Envelope window', 'Sequence number', 'Data Matrix', 'Pack start dot', 'MRDF OCR code', 'MRDF Data Matrix', 'Network access', 'Workflow server', 'IntelliDoc folders', 'Bluecrest File-Based folders', 'Postal docketing', 'Production summary', 'Email settings', 'H-POD API settings', 'DocuWare archive', 'Data retention']);
     expect(body.batchCode).toEqual({ highestUsed: 1041, next: 1042 });
   });
   it('every setting names a column, a group that exists and a description', () => {
-    for (const s of SETTINGS) { expect(s.column).toMatch(/^[a-z0-9_]+$/); expect(['Weights and sizes', 'Enclosing', 'PDF and alerts', 'Print production settings', 'Page size', 'Envelope window', 'Sequence number', 'Data Matrix', 'Pack start dot', 'MRDF OCR code', 'MRDF Data Matrix', 'Network access', 'Workflow server', 'IntelliDoc folders', 'Bluecrest File-Based folders', 'Postal docketing', 'Email settings', 'H-POD API settings', 'DocuWare archive', 'Data retention']).toContain(s.group); expect(s.description.length).toBeGreaterThan(10); expect(s.usedBy.length).toBeGreaterThan(10); }
+    for (const s of SETTINGS) { expect(s.column).toMatch(/^[a-z0-9_]+$/); expect(['Weights and sizes', 'Enclosing', 'PDF and alerts', 'Print production settings', 'Page size', 'Envelope window', 'Sequence number', 'Data Matrix', 'Pack start dot', 'MRDF OCR code', 'MRDF Data Matrix', 'Network access', 'Workflow server', 'IntelliDoc folders', 'Bluecrest File-Based folders', 'Postal docketing', 'Production summary', 'Email settings', 'H-POD API settings', 'DocuWare archive', 'Data retention']).toContain(s.group); expect(s.description.length).toBeGreaterThan(10); expect(s.usedBy.length).toBeGreaterThan(10); }
   });
 });
 
@@ -381,8 +381,8 @@ describe('DocuWare archive settings', () => {
 describe('folder picker', () => {
   it('marks every folder path setting, and only those', () => {
     const folders = SETTINGS.filter((s) => s.folder).map((s) => s.key);
-    expect(folders).toEqual(expect.arrayContaining(['folderIn', 'folderOut', 'folderHold', 'folderProcessed', 'folderPrintFiles', 'bluecrestNetworkPath', 'bluecrestInputFolder', 'bluecrestOutputFolder', 'bluecrestLockFolder', 'bluecrestSelectFolder', 'docketsFolder', 'docketsSignedForFolder', 'docketsTrackedFolder', 'docketsRecordedFolder']));
-    expect(folders).toHaveLength(14);
+    expect(folders).toEqual(expect.arrayContaining(['folderIn', 'folderOut', 'folderHold', 'folderProcessed', 'folderPrintFiles', 'bluecrestNetworkPath', 'bluecrestInputFolder', 'bluecrestOutputFolder', 'bluecrestLockFolder', 'bluecrestSelectFolder', 'docketsFolder', 'docketsSignedForFolder', 'docketsTrackedFolder', 'docketsRecordedFolder', 'productionSummaryFolder']));
+    expect(folders).toHaveLength(15);
     expect(SETTINGS.filter((s) => s.folder).every((s) => s.type === 'text')).toBe(true);
     expect(folders).not.toContain('workflowSharedFolder'); expect(folders).not.toContain('bluecrestArchiveName');
   });
@@ -410,5 +410,29 @@ import { BY_KEY as CATALOGUE } from '../src/settings/catalogue.js';
 describe('setting widths', () => {
   it('shows the network username and the workflow server fields as wide as the password', () => {
     for (const k of ['networkUsername', 'workflowNetworkPath', 'workflowSharedFolder', 'docuwareCabinetId']) expect(CATALOGUE.get(k)?.wide, k).toBe(true);
+  });
+});
+
+describe('production summary settings', () => {
+  it('start off, for 06:00 on Monday to Friday, skipping bank holidays', async () => {
+    const v = (await app.inject({ url: '/api/settings' })).json().settings.filter((x: { group: string }) => x.group === 'Production summary');
+    expect(Object.fromEntries(v.map((x: { key: string; value: unknown }) => [x.key, x.value]))).toEqual({
+      productionSummaryAutomatic: false, productionSummaryTime: '06:00', productionSummaryDays: 'Mon,Tue,Wed,Thu,Fri', productionSummarySkipBankHolidays: true, productionSummaryFolder: '', productionSummaryRecipients: '' });
+    expect(v.map((x: { type: string }) => x.type)).toEqual(['boolean', 'time', 'weekdays', 'boolean', 'text', 'emails']);
+  });
+  it('saves the switch, the time, the days (in week order), the bank holiday choice, the folder and the recipients, with a change log line each', async () => {
+    const r = await put({ productionSummaryAutomatic: true, productionSummaryTime: '05:45', productionSummaryDays: 'Sat, Mon,Wed', productionSummarySkipBankHolidays: false, productionSummaryFolder: ' C:\\summaries ', productionSummaryRecipients: 'a@x.com; b@x.com' });
+    expect(r.statusCode).toBe(200);
+    expect(store.values).toMatchObject({ productionSummaryAutomatic: true, productionSummaryTime: '05:45', productionSummaryDays: 'Mon,Wed,Sat', productionSummarySkipBankHolidays: false, productionSummaryFolder: 'C:\\summaries', productionSummaryRecipients: 'a@x.com, b@x.com' });
+    const audit = (await app.inject({ url: '/api/settings/audit' })).json().rows.map((a: { setting: string; oldValue: string; newValue: string }) => `${a.setting}: ${a.oldValue} -> ${a.newValue}`);
+    expect(audit).toContain('Make it on these days: Mon,Tue,Wed,Thu,Fri -> Mon,Wed,Sat');
+    expect(audit).toContain('Do not make it on bank holidays: on -> off');
+  });
+  it('refuses a time that is not a time of day, and days that are not days or are none', async () => {
+    for (const time of ['24:00', '6:00', '06:60', '', 'six', 600]) expect((await put({ productionSummaryTime: time })).json().errors.productionSummaryTime).toMatch(/time of day/);
+    expect((await put({ productionSummaryDays: 'Mon,Funday' })).json().errors.productionSummaryDays).toMatch(/days of the week/);
+    expect((await put({ productionSummaryDays: 5 })).json().errors.productionSummaryDays).toMatch(/days of the week/);
+    expect((await put({ productionSummaryDays: '' })).json().errors.productionSummaryDays).toMatch(/at least one day/);
+    expect((await put({ productionSummaryRecipients: 'not-an-address' })).statusCode).toBe(422);
   });
 });

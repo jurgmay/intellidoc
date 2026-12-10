@@ -19,7 +19,12 @@ export interface MarginReport {
   totals: MarginCounts;
 }
 
+import type { ProductionSummary } from '../../../ingest/src/productionSummary/data.js';
+export type { ProductionSummary };
+
 export interface ReportStore {
+  /** The batches to be mailed on a day (YYYY-MM-DD), by customer and brand, for production. */
+  productionSummary(mailingDate: string): Promise<ProductionSummary>;
   /** The invoicing accounts that have produced anything (a report is always for one of them). */
   invoicingAccounts(): Promise<InvoicingAccount[]>;
   /** The raw usage lines for one invoicing account between two days, both included. Null if the account does not exist. */

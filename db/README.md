@@ -115,3 +115,8 @@ After the address lines have gone (18 months), the name and postcode go too, onc
 ## Docket data folders (migration 0015, plan 3.4)
 
 - **`settings.dockets_tracked_folder`** and **`settings.dockets_recorded_folder`** (empty to start with) are where the tracked and recorded data files are kept, beside the existing `dockets_signed_for_folder`. Each data file goes in the folder for its kind; the files are listed in `docket_file` as `SignedForData`, `TrackedData` and `RecordedData`. See `docs/docketing.md`.
+
+## Production summary (migration 0031)
+
+- **`settings.production_summary_*`** hold the schedule of the production summary report: `_automatic` (off to start with), `_time` (UK time as `HH:MM`, `06:00` to start with, checked), `_days` (a comma list of `Mon` to `Sun`, Monday to Friday to start with), `_skip_bank_holidays` (on to start with; the days are those in `intellidoc.bank_holiday`), `_folder` and `_recipients` (the first address is the To, the rest Cc; either may be empty).
+- **`intellidoc.production_summary_file`** has one row for each mailing date the watcher has made the report for (the file name, if it was saved, the counts, and when it was e-mailed), so a restart never makes it twice. See `docs/production-summary.md`.

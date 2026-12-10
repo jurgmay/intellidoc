@@ -143,3 +143,37 @@ describe('margin report', () => {
   });
 });
 
+
+describe('production summary', () => {
+  const B = (customer: string, brand: string | null, batchCode: number, department: string, mailpieces: number) =>
+    ({ customer, brand, batchCode, department, provider: 'The Delivery Group', format: 'Letter', service: 'Mailmark Economy Unsorted', mailpieces });
+  beforeEach(() => {
+    store.batches.set('2026-12-10', [B('Zed Ltd', null, 12, 'Hand enclosing', 3), B('Acme', 'Home', 11, 'Machine enclosing', 40), B('Acme', null, 10, 'Machine enclosing', 100)]);
+  });
+  const summary = (qs: string) => app.inject({ method: 'GET', url: `/api/reports/production-summary?${qs}` });
+
+  it('lists the batches for the mailing date by customer and brand, with the totals', async () => {
+    const r = (await summary('date=2026-12-10')).json();
+    expect(r).toMatchObject({ mailingDate: '2026-12-10', batches: 3, mailpieces: 143 });
+    expect(r.groups.map((g: { customer: string; brand: string | null }) => [g.customer, g.brand])).toEqual([['Acme', null], ['Acme', 'Home'], ['Zed Ltd', null]]);
+    expect(r.groups[0].rows[0]).toEqual({ batchCode: 10, enclosing: 'ME', provider: 'The Delivery Group', format: 'Letter', service: 'Mailmark Economy Unsorted', mailpieces: 100 });
+  });
+  it('is empty for a date with nothing due', async () => {
+    expect((await summary('date=2026-12-11')).json()).toEqual({ mailingDate: '2026-12-11', groups: [], batches: 0, mailpieces: 0 });
+  });
+  it('needs a real date', async () => {
+    for (const qs of ['', 'date=', 'date=10/12/2026', 'date=2026-02-30']) {
+      const r = await summary(qs);
+      expect(r.statusCode).toBe(422); expect(r.json().errors.date).toMatch(/mailing date/);
+    }
+  });
+  it('makes the same report as a PDF named like the FileMaker one', async () => {
+    const r = await app.inject({ method: 'GET', url: '/api/reports/production-summary.pdf?date=2026-12-10' });
+    expect(r.statusCode).toBe(200);
+    expect(r.headers['content-type']).toBe('application/pdf');
+    expect(r.headers['content-disposition']).toContain('IntelliDoc_Production_Summary_10-12-26.pdf');
+    expect(r.rawPayload.subarray(0, 5).toString()).toBe('%PDF-');
+    expect((await PDFDocument.load(r.rawPayload)).getPageCount()).toBe(1);
+    expect((await app.inject({ method: 'GET', url: '/api/reports/production-summary.pdf' })).statusCode).toBe(422);
+  });
+});
