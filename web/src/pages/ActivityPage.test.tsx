@@ -265,7 +265,7 @@ describe('ActivityPage retry', () => {
 
   it('offers a retry only on failed rows that can be tried again', () => {
     const l = buildLines(data({ recent: [failedRow(5, { label: 'f1.xml' })], jobs: [job(1, { status: 'PDF Rejected', pdfError: 'Wrong pages' }), job(2)] }), Date.now());
-    expect(l.filter((x) => x.retry).map((x) => [x.name, x.retry])).toEqual([['f1.xml', { id: 5, kind: 'Import', jobId: null }]]);
+    expect(l.filter((x) => x.retry).map((x) => [x.name, x.retry])).toEqual([['f1.xml', { id: 5, kind: 'Import', jobId: null, ids: [5] }]]);
     expect(l.some((x) => x.stage === 'Failed' && !x.retry)).toBe(true);   // the rejected job has no activity row to retry
     expect(l.filter((x) => x.stage === 'Completed').every((x) => !x.retry)).toBe(true);
   });
@@ -292,5 +292,52 @@ describe('ActivityPage retry', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Retry f1.xml' }));
     expect(await screen.findByText(/not in the failed folder/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Retry f1.xml' })).toBeInTheDocument();
+  });
+
+  describe('repeated failures', () => {
+    const attempts = () => [failedRow(12, { kind: 'Print files', label: 'Job 7: j7.pdf', jobId: 7, detail: 'Out of memory (3rd)' }), failedRow(11, { kind: 'Print files', label: 'Job 7: j7.pdf', jobId: 7, detail: 'Out of memory (2nd)' }), failedRow(10, { kind: 'Print files', label: 'Job 7: j7.pdf', jobId: 7, detail: 'Out of memory (1st)' }), failedRow(5, { label: 'f1.xml' })];
+    it('makes one line for every failed attempt at the same job, keeping the newest attempt and listing the rest', () => {
+      const l = buildLines(data({ jobs: [job(7)], recent: attempts() }), Date.now()).filter((x) => x.stage === 'Failed');
+      expect(l.map((x) => x.name)).toEqual(['j7.pdf', 'f1.xml']);
+      expect(l[0]).toMatchObject({ detail: 'Out of memory (3rd)', retry: { id: 12, ids: [12, 11, 10] } });
+      expect(l[0]!.attempts!.map((a) => a.detail)).toEqual(['Out of memory (3rd)', 'Out of memory (2nd)', 'Out of memory (1st)']);
+      expect(l[1]!.attempts).toBeUndefined();   // a single failure is just a row
+    });
+    it('does not join failures of different work, or of a different kind of work on the same file', () => {
+      const l = buildLines(data({ jobs: [job(7), job(8)], recent: [failedRow(4, { kind: 'Print files', label: 'Job 8: j8.pdf', jobId: 8 }), failedRow(3, { kind: 'Print files', label: 'Job 7: j7.pdf', jobId: 7 }), failedRow(2, { kind: 'PDF check', label: 'f1.pdf' }), failedRow(1, { label: 'f1.pdf' })] }), Date.now());
+      expect(l.filter((x) => x.stage === 'Failed')).toHaveLength(4);
+    });
+    it('shows one row with the number of attempts, and the attempts only when it is expanded', async () => {
+      current = data({ jobs: [job(7)], recent: attempts() });
+      page();
+      expect(await screen.findByText('3 attempts')).toBeInTheDocument();
+      expect(screen.queryByText('Out of memory (1st)')).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'Show 3 attempts for j7.pdf' }));
+      expect(screen.getByText('Out of memory (1st)')).toBeInTheDocument();
+      expect(screen.getByText('Attempt 1')).toBeInTheDocument();
+      expect(screen.getByText('Attempt 3')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Hide 3 attempts for j7.pdf' }));
+      expect(screen.queryByText('Out of memory (1st)')).toBeNull();
+    });
+    it('keeps a row open when it fails again', async () => {
+      current = data({ jobs: [job(7)], recent: attempts().slice(1, 4) });
+      render(<MantineProvider theme={theme}><Notifications /><MemoryRouter><ActivityPage refreshMs={50} /></MemoryRouter></MantineProvider>);
+      await userEvent.click(await screen.findByRole('button', { name: 'Show 2 attempts for j7.pdf' }));
+      current = data({ jobs: [job(7)], recent: attempts() });
+      expect(await screen.findByRole('button', { name: 'Hide 3 attempts for j7.pdf' })).toBeInTheDocument();
+      expect(screen.getByText('Out of memory (1st)')).toBeInTheDocument();
+    });
+    it('clears every attempt when the print files are made again', async () => {
+      current = data({ jobs: [job(7)], recent: attempts() });
+      page();
+      await userEvent.click(await screen.findByRole('button', { name: 'Retry j7.pdf' }));
+      await waitFor(() => expect(posts.map((p) => p.url).sort()).toEqual(['/api/activity/10/dismiss', '/api/activity/11/dismiss', '/api/activity/12/dismiss', '/api/jobs/7/compose']));
+    });
+    it('clears the older attempts of an import too, and the server clears the newest', async () => {
+      current = data({ recent: [failedRow(6, { label: 'f1.xml' }), failedRow(5, { label: 'f1.xml' })] });
+      page();
+      await userEvent.click(await screen.findByRole('button', { name: 'Retry f1.xml' }));
+      await waitFor(() => expect(posts.map((p) => p.url)).toEqual(['/api/activity/6/retry', '/api/activity/5/dismiss']));
+    });
   });
 });

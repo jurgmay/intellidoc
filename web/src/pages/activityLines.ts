@@ -9,7 +9,9 @@ export interface ActivityLine {
   waitingSince: string | null;
   stalled: boolean;
   /** On a failed row that can be tried again: the activity row and what it was. */
-  retry?: { id: number; kind: 'Import' | 'PDF check' | 'Print files'; jobId: number | null };
+  retry?: { id: number; kind: 'Import' | 'PDF check' | 'Print files'; jobId: number | null; /** Every failed row this line stands for (the newest first), so a retry can clear them all. */ ids: number[] };
+  /** On a failed row that stands for several failed attempts at the same work: each attempt, newest first (shown when the row is expanded). Absent for a single failure. */
+  attempts?: { id: number; detail: string | null; start: string; end: string }[];
 }
 
 export const ORDER: Stage[] = ['Making print files', 'Processing', 'Waiting', 'Awaiting PDF', 'Failed', 'Completed'];
@@ -63,8 +65,18 @@ export function buildLines(d: ActivityData, now: number = Date.now()): ActivityL
   for (const j of d.jobs.filter((x) => x.status === 'Awaiting PDF')) {
     lines.push({ key: `j${j.id}`, stage: 'Awaiting PDF', name: j.pdfFileName, account: j.customerName, bytes: null, detail: 'Data imported; waiting for the PDF file.', progress: null, start: null, end: null, waitingSince: j.receivedAt, stalled: false });
   }
+  // The same work can fail again and again (the automatic print file maker tries a failed job every few minutes), so every failed row for the same
+  // job, or the same file, becomes one line, newest attempt first, with the earlier attempts kept under it.
+  const failed = new Map<string, typeof d.recent>();
   for (const r of d.recent.filter((x) => x.state === 'Failed' && now - Date.parse(x.finishedAt ?? x.updatedAt) < FAILED_SHOWN_FOR_MS)) {
-    lines.push({ key: `f${r.id}`, stage: 'Failed', retry: { id: r.id, kind: r.kind, jobId: r.jobId }, name: fileOf(r), account: jobOf(r)?.customerName ?? early(r.label) ?? null, bytes: null, detail: r.detail, progress: null, start: r.startedAt, end: r.finishedAt ?? r.updatedAt, waitingSince: null, stalled: false });
+    const k = r.kind === 'Print files' ? `print:${r.jobId ?? r.label.toLowerCase()}` : `${r.kind}:${r.label.toLowerCase()}`;
+    failed.set(k, [...(failed.get(k) ?? []), r]);
+  }
+  for (const [k, rows] of failed) {
+    const r = rows.reduce((a, b) => (b.id > a.id ? b : a));   // the newest attempt
+    const newestFirst = [...rows].sort((a, b) => b.id - a.id);
+    lines.push({ key: `f:${k}`, stage: 'Failed', retry: { id: r.id, kind: r.kind, jobId: r.jobId, ids: newestFirst.map((x) => x.id) }, name: fileOf(r), account: jobOf(r)?.customerName ?? early(r.label) ?? null, bytes: null, detail: r.detail, progress: null, start: r.startedAt, end: r.finishedAt ?? r.updatedAt, waitingSince: null, stalled: false,
+      ...(rows.length > 1 ? { attempts: newestFirst.map((x) => ({ id: x.id, detail: x.detail, start: x.startedAt, end: x.finishedAt ?? x.updatedAt })) } : {}) });
   }
   for (const j of d.jobs.filter((x) => x.status !== 'Awaiting PDF').sort((a, b) => b.id - a.id)) {
     const made = j.batchCount > 0 && j.composedBatchCount === j.batchCount;

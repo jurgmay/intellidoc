@@ -2,24 +2,30 @@ import { useEffect, useState } from 'react';
 import { notifications } from '@mantine/notifications';
 import { Link } from 'react-router-dom';
 import { ActionIcon, Alert, Anchor, Badge, Group, Loader, Paper, Progress, Stack, Table, Text, Title, Tooltip } from '@mantine/core';
-import { IconAlertCircle, IconRefresh } from '@tabler/icons-react';
+import { IconAlertCircle, IconChevronDown, IconChevronRight, IconRefresh } from '@tabler/icons-react';
 import { composeJob } from '../api/jobs';
 import { dismissActivity, getActivity, retryActivity, type ActivityData } from '../api/activity';
-import { buildLines, clock, COLOUR, durationText, ORDER, type ActivityLine, type Stage } from './activityLines';
+import { buildLines, clock, COLOUR, durationText, elapsed, ORDER, type ActivityLine, type Stage } from './activityLines';
 
 /** Badges that always show all their text: Mantine's badge shortens its text with an ellipsis when its cell is narrow. */
 const BADGE_FULL = { root: { overflow: 'visible', maxWidth: 'none' }, label: { overflow: 'visible', textOverflow: 'clip' } } as const;
 
 /** What the watcher is doing: the inbox, what is being imported or printed, and what has finished. Refreshes itself. */
+/** Takes every failed attempt a row stands for off the list (`skipNewest` when the server already did that for the newest). A failure here must not undo the retry. */
+async function clearAttempts(r: NonNullable<ActivityLine['retry']>, skipNewest = false): Promise<void> {
+  await Promise.allSettled(r.ids.filter((id) => !(skipNewest && id === r.id)).map((id) => dismissActivity(id)));
+}
+
 /** Tries a failed row again: an import or PDF check goes back in the inbox; print files are made again for the job (only the batches that have none). */
 async function retryFailed(r: NonNullable<ActivityLine['retry']>): Promise<void> {
   if (r.kind === 'Print files') {
     if (r.jobId === null) throw new Error('This row does not say which job it was for.');
     await composeJob(r.jobId, true);
-    await dismissActivity(r.id);
+    await clearAttempts(r);
     notifications.show({ color: 'green', title: 'Print files made', message: `Job ${r.jobId}` });
   } else {
     const { restored } = await retryActivity(r.id);
+    await clearAttempts(r, true);
     notifications.show({ color: 'green', title: 'Back in the inbox', message: restored.join(', ') });
   }
 }
@@ -51,6 +57,9 @@ export function ActivityPage({ refreshMs }: { refreshMs?: number }) {
   const [data, setData] = useState<ActivityData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
+  /** Failed rows (by line key) whose earlier attempts are showing. */
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const toggle = (key: string) => setOpen((o) => { const n = new Set(o); if (!n.delete(key)) n.add(key); return n; });
 
   useEffect(() => {
     let live = true;
@@ -92,9 +101,9 @@ export function ActivityPage({ refreshMs }: { refreshMs?: number }) {
           <Table highlightOnHover>
             <Table.Thead><Table.Tr><Table.Th data-min-width={180} ta="center" style={{ whiteSpace: 'nowrap' }}>Status</Table.Th><Table.Th data-min-width={300}>Account</Table.Th><Table.Th>Progress</Table.Th><Table.Th ta="center" style={{ whiteSpace: 'nowrap' }}>Start time</Table.Th><Table.Th ta="center" style={{ whiteSpace: 'nowrap' }}>End time</Table.Th><Table.Th ta="center">Duration</Table.Th></Table.Tr></Table.Thead>
             <Table.Tbody>
-              {lines.map((l) => (
+              {lines.flatMap((l) => [(
                 <Table.Tr key={l.key}>
-                  <Table.Td ta="center" style={{ whiteSpace: 'nowrap' }}><Group gap={6} justify="center" wrap="nowrap"><Badge color={COLOUR[l.stage]} variant={l.stage === 'Completed' ? 'light' : 'filled'} styles={BADGE_FULL}>{l.stage}</Badge>{l.retry && <RetryButton line={l} onDone={() => { void refresh(); }} />}</Group></Table.Td>
+                  <Table.Td ta="center" style={{ whiteSpace: 'nowrap' }}><Group gap={6} justify="center" wrap="nowrap">{l.attempts && <Tooltip label={open.has(l.key) ? 'Hide the attempts' : 'Show every attempt'}><ActionIcon variant="subtle" color="gray" onClick={() => toggle(l.key)} aria-expanded={open.has(l.key)} aria-label={`${open.has(l.key) ? 'Hide' : 'Show'} ${l.attempts.length} attempts for ${l.name}`}>{open.has(l.key) ? <IconChevronDown size={18} /> : <IconChevronRight size={18} />}</ActionIcon></Tooltip>}<Badge color={COLOUR[l.stage]} variant={l.stage === 'Completed' ? 'light' : 'filled'} styles={BADGE_FULL}>{l.stage}</Badge>{l.attempts && <Badge color="red" variant="outline" styles={BADGE_FULL}>{l.attempts.length} attempts</Badge>}{l.retry && <RetryButton line={l} onDone={() => { void refresh(); }} />}</Group></Table.Td>
                   <Table.Td>{l.account}</Table.Td>
                   <Table.Td miw={260}>
                     {l.progress && <Progress value={l.progress.total ? (l.progress.done / l.progress.total) * 100 : 0} mb={4} animated aria-label={`${l.progress.done} of ${l.progress.total} ${l.progress.unit}`} />}
@@ -106,7 +115,18 @@ export function ActivityPage({ refreshMs }: { refreshMs?: number }) {
                   <Table.Td ta="center" style={{ whiteSpace: 'nowrap' }}>{clock(l.end)}</Table.Td>
                   <Table.Td ta="center" style={{ whiteSpace: 'nowrap' }}>{durationText(l, now)}</Table.Td>
                 </Table.Tr>
-              ))}
+                ),
+                ...(l.attempts && open.has(l.key) ? l.attempts.map((a, i) => (
+                  <Table.Tr key={`${l.key}:${a.id}`} bg="var(--mantine-color-gray-0)">
+                    <Table.Td ta="center"><Text size="xs" c="dimmed">Attempt {l.attempts!.length - i}</Text></Table.Td>
+                    <Table.Td />
+                    <Table.Td><Text size="sm" c="red">{a.detail}</Text></Table.Td>
+                    <Table.Td ta="center" style={{ whiteSpace: 'nowrap' }}>{clock(a.start)}</Table.Td>
+                    <Table.Td ta="center" style={{ whiteSpace: 'nowrap' }}>{clock(a.end)}</Table.Td>
+                    <Table.Td ta="center" style={{ whiteSpace: 'nowrap' }}>{elapsed(a.start, Date.parse(a.end))}</Table.Td>
+                  </Table.Tr>
+                )) : []),
+              ])}
               {!data && !error && <Table.Tr><Table.Td colSpan={6}><Group justify="center" gap="xs" py="md" role="status"><Loader size="sm" /><Text c="dimmed">Loading…</Text></Group></Table.Td></Table.Tr>}
               {data && lines.length === 0 && <Table.Tr><Table.Td colSpan={6}><Text c="dimmed" ta="center">Nothing in the inbox and nothing running.</Text></Table.Td></Table.Tr>}
             </Table.Tbody>
