@@ -7,7 +7,8 @@ export function exclusionFor(pack: ParsedPack, address: NormalisedAddress, acct:
   if (!acct.matchingEnabled) return 'MATCHING_DISABLED';
   if (address.hadNotice) return 'NOTICE_ENCLOSED';
   if (isAnonymousAddressee(pack, address, ref.anonymousAddressees)) return 'ANONYMOUS_ADDRESSEE';
-  if (acct.matchExclude.some((r) => pack.passthrough[r.key] === r.value)) return 'ACCOUNT_RULE';
+  // Case does not matter, as with the address itself: the values are compared as upper case text
+  if (acct.matchExclude.some((r) => pack.passthrough[r.key]?.toUpperCase() === r.value.toUpperCase())) return 'ACCOUNT_RULE';
   return null;
 }
 
