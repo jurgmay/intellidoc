@@ -31,3 +31,11 @@ export interface MarginReport {
 }
 export const marginPdfUrl = (q: UsageQuery): string => `/api/reports/margin.pdf?${qs(q)}`;
 export const getMargin = (q: UsageQuery): Promise<MarginReport> => api(`/api/reports/margin?${qs(q)}`);
+
+/** One batch on the production summary. `enclosing` is ME (machine enclosing), HP (hand enclosing) or RC (reception). */
+export interface ProductionSummaryRow { batchCode: number; enclosing: string; provider: string; format: string; service: string; mailpieces: number }
+/** A customer and, when the batches are for one of its brands, the brand. */
+export interface ProductionSummaryGroup { customer: string; brand: string | null; rows: ProductionSummaryRow[] }
+export interface ProductionSummary { mailingDate: string; groups: ProductionSummaryGroup[]; batches: number; mailpieces: number }
+export const getProductionSummary = (date: string): Promise<ProductionSummary> => api(`/api/reports/production-summary?date=${encodeURIComponent(date)}`);
+export const productionSummaryPdfUrl = (date: string): string => `/api/reports/production-summary.pdf?date=${encodeURIComponent(date)}`;

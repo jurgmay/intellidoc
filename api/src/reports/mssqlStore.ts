@@ -1,8 +1,11 @@
 import sql from 'mssql';
+import { loadProductionSummary } from '../../../ingest/src/productionSummary/query.js';
 import type { InvoicingAccount, MarginLine, ReportStore, UsageLine, UsageQuery } from './types.js';
 
 export class MssqlReportStore implements ReportStore {
   constructor(private readonly pool: sql.ConnectionPool) {}
+
+  productionSummary(mailingDate: string) { return loadProductionSummary(this.pool, mailingDate); }
 
   async invoicingAccounts(): Promise<InvoicingAccount[]> {
     const r = await this.pool.request().query(`

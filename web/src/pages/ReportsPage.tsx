@@ -6,14 +6,16 @@ import { ApiError } from '../api/client';
 import { getMargin, getUsage, listInvoicingAccounts, marginPdfUrl, usagePdfUrl, type InvoicingAccount, type MarginReport, type UsageReport } from '../api/reports';
 import { MarginReportView } from './MarginReportView';
 import { AuditReportPanel } from './AuditReportPanel';
+import { ProductionSummaryPanel } from './ProductionSummaryPanel';
 import { UsageReportView } from './UsageReportView';
 import { iso } from './reportFormat';
 
-type Kind = 'usage' | 'margin' | 'audit';
-const KINDS = [{ value: 'usage', label: 'Usage report' }, { value: 'margin', label: 'Margin report' }, { value: 'audit', label: 'Mailpiece audit report' }];
+type Kind = 'usage' | 'margin' | 'audit' | 'production';
+const KINDS = [{ value: 'usage', label: 'Usage report' }, { value: 'margin', label: 'Margin report' }, { value: 'audit', label: 'Mailpiece audit report' }, { value: 'production', label: 'Production summary' }];
 const NOTES: Record<Kind, string> = {
   usage: 'Counted on the day the mailpieces were produced (UK time). Cancelled mailpieces and batches are left out. Amounts are the sell price (excluding VAT) of production and postage, as priced when the mail was produced.',
   audit: '',
+  production: '',
   margin: 'Internal: shows costs, so do not send it to the customer. Sell is what would be invoiced (excluding VAT); margin is sell minus cost. Counted on the day the mailpieces were produced (UK time), at the prices when they were produced. Cancelled mail is left out.',
 };
 
@@ -46,6 +48,7 @@ export function ReportsPage() {
   }
 
   const kindSelect = <Select label="Report" allowDeselect={false} data={kinds} value={kind} onChange={(v) => { setKind((v as Kind) ?? 'usage'); setShown(null); setErrors({}); }} w={220} />;
+  if (kind === 'production') return <Stack><Title order={2} c="brand.6">Reports</Title><ProductionSummaryPanel header={kindSelect} /></Stack>;
   if (kind === 'audit') return <Stack><Title order={2} c="brand.6">Reports</Title><AuditReportPanel header={kindSelect} /></Stack>;
   return (
     <Stack>

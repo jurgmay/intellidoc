@@ -1,4 +1,4 @@
-import { Badge, Box, Button, Flex, Group, NumberInput, Select, Stack, Switch, Text, TextInput } from '@mantine/core';
+import { Badge, Box, Button, Checkbox, Flex, Group, NumberInput, Select, Stack, Switch, Text, TextInput } from '@mantine/core';
 import { useState } from 'react';
 import type { SettingValue, SettingView } from '../api/settings';
 import { FolderPickerModal } from './FolderPickerModal';
@@ -7,6 +7,7 @@ import { SecretInput } from './SecretInput';
 interface Props { setting: SettingView; value: SettingValue; changed: boolean; error?: string; onChange: (v: SettingValue) => void; /** For a secret that is saved: removes it. */ onRemoveSecret?: () => void; /** Where Browse opens for a folder setting that is empty (the workflow server's share, when it is set). */ browseFrom?: string; /** Just the field, with no description beside it (for the marks preview). */ compact?: boolean }
 
 /** Fixed control widths (px): numbers all 140, medium for short text and choices, wide for addresses and passwords (the left column is at most 400 px). Folders fill the row. */
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const W = { small: 140, withUnit: 140, medium: 240, wide: 400 };
 
 /** The label and any error may use the full 400 px column even when the field itself is narrower. */
@@ -72,6 +73,19 @@ export function SettingRow({ setting: s, value, changed, error, onChange, onRemo
         </Stack>
       );
       break;
+    case 'time':
+      control = <TextInput type="time" w={W.small} maw="100%" styles={FULL} label={label} value={value as string} onChange={(e) => onChange(e.currentTarget.value)} error={error}
+        rightSection={s.unit ? <Text size="xs" c="dimmed" pr="xs">{s.unit}</Text> : undefined} rightSectionWidth={s.unit ? 70 : undefined} />;
+      break;
+    case 'weekdays': {
+      const chosen = String(value).split(',').filter(Boolean);
+      control = (
+        <Checkbox.Group label={label} value={chosen} onChange={(v) => onChange(DAYS.filter((d) => v.includes(d)).join(','))} error={error}>
+          <Group mt="xs" gap="md">{DAYS.map((d) => <Checkbox key={d} value={d} label={d} />)}</Group>
+        </Checkbox.Group>
+      );
+      break;
+    }
     case 'emails':
       control = <TextInput w={W.wide} maw="100%" styles={FULL} label={label} value={value as string} onChange={(e) => onChange(e.currentTarget.value)} placeholder="name@latcham.co.uk, name2@latcham.co.uk" error={error} />;
       break;

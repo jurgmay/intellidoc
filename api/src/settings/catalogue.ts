@@ -2,8 +2,10 @@
  * Every setting in intellidoc.settings, with what it means and where the app uses it.
  * The web page is generated from this list, so the explanation shown next to a setting is the one that lives next to the code.
  */
+import { formatDays, parseDays, parseTime } from '../../../ingest/src/productionSummary/days.js';
+
 export type SettingValue = number | boolean | string;
-export type SettingType = 'number' | 'integer' | 'boolean' | 'select' | 'emails' | 'text' | 'email' | 'url' | 'secret';
+export type SettingType = 'number' | 'integer' | 'boolean' | 'select' | 'emails' | 'text' | 'email' | 'url' | 'secret' | 'time' | 'weekdays';
 
 export interface SettingDef {
   key: string;
@@ -28,7 +30,7 @@ export interface SettingDef {
   appliesTo: string;
 }
 
-export const GROUPS = ['Weights and sizes', 'Enclosing', 'PDF and alerts', 'Print production settings', 'Page size', 'Envelope window', 'Sequence number', 'Data Matrix', 'Pack start dot', 'MRDF OCR code', 'MRDF Data Matrix', 'Network access', 'Workflow server', 'IntelliDoc folders', 'Bluecrest File-Based folders', 'Postal docketing', 'Email settings', 'H-POD API settings', 'DocuWare archive', 'Data retention'] as const;
+export const GROUPS = ['Weights and sizes', 'Enclosing', 'PDF and alerts', 'Print production settings', 'Page size', 'Envelope window', 'Sequence number', 'Data Matrix', 'Pack start dot', 'MRDF OCR code', 'MRDF Data Matrix', 'Network access', 'Workflow server', 'IntelliDoc folders', 'Bluecrest File-Based folders', 'Postal docketing', 'Production summary', 'Email settings', 'H-POD API settings', 'DocuWare archive', 'Data retention'] as const;
 
 
 /** The information archived with each mailpiece, and the DocuWare index field it can go in (Settings, DocuWare archive). The ingest side maps these keys to ArchiveFields. */
@@ -477,6 +479,42 @@ export const SETTINGS: SettingDef[] = [
     appliesTo: 'Within a minute.',
   },
   {
+    key: 'productionSummaryAutomatic', column: 'production_summary_automatic', group: 'Production summary', label: 'Make the production summary automatically', type: 'boolean',
+    description: 'When on, the watcher makes the production summary (the batches to be mailed today, by customer and brand, for production) on the days chosen below, once the time below has passed. It saves the PDF in the folder below and/or e-mails it to the recipients below. It makes it once for each day: if the watcher was not running at that time it makes it when it next runs that day. The report can also be made by hand at any time on the Reports page.',
+    usedBy: 'The watcher, checked every minute. It needs a folder or e-mail recipients (or both); the e-mail needs the mail server under Email settings.',
+    appliesTo: 'Within a minute. Switching it on after the time has passed makes today\u2019s report straight away.',
+  },
+  {
+    key: 'productionSummaryTime', column: 'production_summary_time', group: 'Production summary', label: 'Make the production summary at', type: 'time', unit: 'UK time',
+    description: 'The time of day (UK time, 24-hour clock) from which the watcher makes the production summary, e.g. 06:00. The report is for that day\u2019s mailing date, so it reflects the batches imported up to this time.',
+    usedBy: 'The watcher, when Make the production summary automatically is on.',
+    appliesTo: 'Within a minute.',
+  },
+  {
+    key: 'productionSummaryDays', column: 'production_summary_days', group: 'Production summary', label: 'Make it on these days', type: 'weekdays',
+    description: 'The days of the week the production summary is made on. A day that is not ticked is skipped, whatever its date.',
+    usedBy: 'The watcher, when Make the production summary automatically is on.',
+    appliesTo: 'Within a minute.',
+  },
+  {
+    key: 'productionSummarySkipBankHolidays', column: 'production_summary_skip_bank_holidays', group: 'Production summary', label: 'Do not make it on bank holidays', type: 'boolean',
+    description: 'When on, the production summary is not made on a bank holiday, even on a day ticked above. The bank holidays are the ones listed on the Bank holidays tab.',
+    usedBy: 'The watcher, when Make the production summary automatically is on.',
+    appliesTo: 'Within a minute.',
+  },
+  {
+    key: 'productionSummaryFolder', column: 'production_summary_folder', group: 'Production summary', label: 'Production summary folder', type: 'text', folder: true,
+    description: 'Folder the production summary PDF is saved in, named like IntelliDoc_Production_Summary_10-12-26.pdf. It must already exist and the watcher must be able to write to it. Leave it empty to only e-mail the report.',
+    usedBy: 'The watcher, when it makes the production summary automatically.',
+    appliesTo: 'Next time the production summary is made.',
+  },
+  {
+    key: 'productionSummaryRecipients', column: 'production_summary_recipients', group: 'Production summary', label: 'Production summary e-mail recipients', type: 'emails',
+    description: 'Who gets the production summary e-mail, with the PDF attached. The first address is the To; the others are Cc. Separate addresses with commas. Leave it empty to only save the PDF in the folder.',
+    usedBy: 'The watcher, when it makes the production summary automatically. The mail server is set under Email settings, and nothing is sent while Send e-mail is off.',
+    appliesTo: 'Next time the production summary is made.',
+  },
+  {
     key: 'emailEnabled', column: 'email_enabled', group: 'Email settings', label: 'Send e-mail', type: 'boolean',
     description: 'Master switch for e-mail sent by IntelliDoc. Off keeps every e-mail from being sent. The test button on this tab sends one whatever this says, so you can check the settings first.',
     usedBy: 'Every e-mail IntelliDoc sends: the watcher\'s alerts, the run sheet e-mail and the postal dockets. While it is off, none is sent (the test button still works).',
@@ -676,6 +714,15 @@ export function validate(def: SettingDef, raw: unknown, options?: string[]): { v
       if (typeof raw !== 'string' || raw === '') return { error: `${nameOf(def)} must be text (use Remove to clear it)` };
       if (raw.length > MAX_SECRET) return { error: `${nameOf(def)} must be at most ${MAX_SECRET} characters` };
       return { value: raw };
+    }
+    case 'time': {
+      if (typeof raw !== 'string' || parseTime(raw) === null) return { error: `${nameOf(def)} must be a time of day, like 06:00` };
+      return { value: raw.trim() };
+    }
+    case 'weekdays': {
+      const days = typeof raw === 'string' ? parseDays(raw) : null;
+      if (days === null) return { error: `${nameOf(def)} must be days of the week (Mon, Tue, Wed, Thu, Fri, Sat, Sun)` };
+      return days.length ? { value: formatDays(days) } : { error: `${nameOf(def)}: choose at least one day` };
     }
     case 'emails': {
       if (typeof raw !== 'string') return { error: `${nameOf(def)} must be text` };

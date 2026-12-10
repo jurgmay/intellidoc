@@ -20,3 +20,10 @@ export function parseUsageQuery(raw: Record<string, unknown>): UsageQuery {
   if (Object.keys(errors).length) throw new ValidationError(errors);
   return { invoicingAccountId: Number(id), from, to };
 }
+
+/** The production summary is for one mailing date. */
+export function parseSummaryDate(raw: Record<string, unknown>): string {
+  const date = typeof raw['date'] === 'string' ? raw['date'].trim() : '';
+  if (!validDate(date)) throw new ValidationError({ date: 'Enter the mailing date, like 2026-12-10.' });
+  return date;
+}

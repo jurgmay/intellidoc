@@ -17,7 +17,7 @@ const LABEL_W = 42 * MM;
 const BOTTOM = 20 * MM;
 const TOP_NEXT = 20 * MM;
 const require = createRequire(import.meta.url);
-const DEFAULT_LOGO = new URL('../../assets/intellidoc-logo.png', import.meta.url);
+export const DEFAULT_LOGO = new URL('../../assets/intellidoc-logo.png', import.meta.url);
 
 const K = 0.5522847498;
 /** Clips to a circle, runs `draw`, restores. */
@@ -53,7 +53,7 @@ function drawPostBadge(page: PDFPage, international: boolean, cx: number, cy: nu
   });
 }
 
-async function poppins(weight: 400 | 500 | 600): Promise<Uint8Array> {
+export async function poppins(weight: 400 | 500 | 600): Promise<Uint8Array> {
   return new Uint8Array(await readFile(require.resolve(`@fontsource/poppins/files/poppins-latin-${weight}-normal.woff`)));
 }
 
@@ -72,7 +72,7 @@ function wrap(text: string, font: PDFFont, size: number, width: number): string[
 }
 
 /** Replace characters the font subset can't draw. */
-function safe(text: string): string {
+export function safe(text: string): string {
   return text.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[^\x20-\x7e\xa0-\xff]/g, '?');
 }
 

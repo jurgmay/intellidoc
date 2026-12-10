@@ -121,6 +121,17 @@ reports.lines.set(106, usageDays.flatMap((day, i) => [
 ]));
 reports.marginLines_.set(106, reports.lines.get(106)!.map((l) => ({ day: l.day, brand: l.brand, format: l.format, service: l.service, mailpieces: l.mailpieces, priced: l.priced,
   productionSell: l.productionSell, postageSell: l.postageSell, productionCost: l.productionSell * 0.55, postageCost: l.postageSell * 0.92 })));
+// The production summary for today (and the next working day) in the stub
+const stubBatch = (customer: string, brand: string | null, batchCode: number, department: string, provider: string, format: string, service: string, mailpieces: number) => ({ customer, brand, batchCode, department, provider, format, service, mailpieces });
+for (const day of [0, 1]) {
+  const date = new Date(Date.now() + day * 86_400_000).toISOString().slice(0, 10);
+  reports.batches.set(date, [
+    stubBatch('Odevo', 'Highline Solicitors', 7301, 'Machine enclosing', 'The Delivery Group', 'Letter', 'Mailmark Economy Unsorted', 156),
+    stubBatch('Odevo', 'Rendall & Rittner', 7302, 'Hand enclosing', 'Royal Mail', 'Letter', '1st Class', 12),
+    stubBatch('Odevo', null, 7303, 'Hand enclosing', 'The Delivery Group', 'Large Letter', 'Handsort', 3),
+    stubBatch('Acme Energy Ltd', null, 7304, 'Machine enclosing', 'The Delivery Group', 'Letter', 'Mailmark Economy Unsorted', 2052),
+  ]);
+}
 const postal = new MemoryPostalStore();
 postal.today = () => '2026-11-21';
 const rm = await postal.createProvider('Royal Mail', 'system'); const dpd = await postal.createProvider('DPD', 'system');
