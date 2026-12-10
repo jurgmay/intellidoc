@@ -100,6 +100,35 @@ describe('exclusions', () => {
   });
 });
 
+describe('exclusion rules and include keys ignore case', () => {
+  const excluded = async (ruleValue: string, packValue: string) => {
+    const ref = fixtureReference();
+    ref.accounts.get('FEXCO')!.matchExclude = [{ key: 'DocType', value: ruleValue }];
+    const r = await run([person('A', 'B', { passthrough: { DocType: packValue } }), person('A', 'B', { passthrough: { DocType: packValue } })], { ref });
+    return r.mailpieces.length;   // 2 = the rule kept the two letters apart; 1 = they were merged
+  };
+  it('applies an exclusion rule whatever the case of the rule or of the value in the XML', async () => {
+    expect(await excluded('Arrears', 'Arrears')).toBe(2);
+    expect(await excluded('Arrears', 'ARREARS')).toBe(2);
+    expect(await excluded('arrears', 'Arrears')).toBe(2);
+  });
+  it('does not apply an exclusion rule to a different value', async () => {
+    expect(await excluded('Arrears', 'Arrear')).toBe(1);
+    expect(await excluded('Arrears', 'Letter')).toBe(1);
+  });
+  const included = async (a: string, b: string) => {
+    const ref = fixtureReference();
+    ref.accounts.get('FEXCO')!.matchIncludeKeys = ['DocType'];
+    return (await run([person('A', 'B', { passthrough: { DocType: a } }), person('A', 'B', { passthrough: { DocType: b } })], { ref })).mailpieces.length;
+  };
+  it('puts the same recipient\'s letters in one envelope whatever the case of an include key value', async () => {
+    expect(await included('Arrears', 'Arrears')).toBe(1);
+    expect(await included('Arrears', 'ARREARS')).toBe(1);
+    expect(await included('arrears', 'Arrears')).toBe(1);
+  });
+  it('still keeps different include key values apart', async () => { expect(await included('Arrears', 'Letter')).toBe(2); });
+});
+
 describe('pack sequence rules ignore case', () => {
   const sequenceOf = async (value: string, rules: [string, number][]) => {
     const ref = fixtureReference();
