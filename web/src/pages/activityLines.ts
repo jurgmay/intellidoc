@@ -67,9 +67,15 @@ export function buildLines(d: ActivityData, now: number = Date.now()): ActivityL
   }
   // The same work can fail again and again (the automatic print file maker tries a failed job every few minutes), so every failed row for the same
   // job, or the same file, becomes one line, newest attempt first, with the earlier attempts kept under it.
+  /** The failed rows of one piece of work share a key: the job for print files, the file for an import or PDF check. */
+  const workKey = (r: { kind: string; jobId: number | null; label: string }): string => (r.kind === 'Print files' ? `print:${r.jobId ?? r.label.toLowerCase()}` : `${r.kind}:${r.label.toLowerCase()}`);
+  // A failure is only news until the same work has succeeded: a later Done row for it (the retry worked) takes its failed rows off the list.
+  const lastDone = new Map<string, number>();
+  for (const r of d.recent.filter((x) => x.state === 'Done')) lastDone.set(workKey(r), Math.max(lastDone.get(workKey(r)) ?? 0, r.id));
   const failed = new Map<string, typeof d.recent>();
   for (const r of d.recent.filter((x) => x.state === 'Failed' && now - Date.parse(x.finishedAt ?? x.updatedAt) < FAILED_SHOWN_FOR_MS)) {
-    const k = r.kind === 'Print files' ? `print:${r.jobId ?? r.label.toLowerCase()}` : `${r.kind}:${r.label.toLowerCase()}`;
+    const k = workKey(r);
+    if ((lastDone.get(k) ?? 0) > r.id) continue;
     failed.set(k, [...(failed.get(k) ?? []), r]);
   }
   for (const [k, rows] of failed) {
