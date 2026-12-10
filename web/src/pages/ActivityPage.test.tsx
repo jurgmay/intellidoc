@@ -327,6 +327,20 @@ describe('ActivityPage retry', () => {
       expect(await screen.findByRole('button', { name: 'Hide 3 attempts for j7.pdf' })).toBeInTheDocument();
       expect(screen.getByText('Out of memory (1st)')).toBeInTheDocument();
     });
+    it('drops the failed row once the same job has made its print files, and keeps failures after the last success', () => {
+      const done = failedRow(13, { kind: 'Print files', label: 'Job 7: j7.pdf', jobId: 7, state: 'Done', detail: '2 of 2 batches made' });
+      expect(buildLines(data({ jobs: [job(7)], recent: [done, ...attempts()] }), Date.now()).filter((x) => x.stage === 'Failed').map((x) => x.name)).toEqual(['f1.xml']);
+      const failedAgain = failedRow(14, { kind: 'Print files', label: 'Job 7: j7.pdf', jobId: 7, detail: 'Disk full' });
+      const l = buildLines(data({ jobs: [job(7)], recent: [failedAgain, done, ...attempts()] }), Date.now()).filter((x) => x.stage === 'Failed' && x.name === 'j7.pdf');
+      expect(l).toHaveLength(1);
+      expect(l[0]).toMatchObject({ detail: 'Disk full', retry: { ids: [14] } });   // only what failed after the success
+    });
+    it('drops a failed import once the same file has been imported, but not when a different file succeeded', () => {
+      const ok = (id: number, label: string) => act(id, { label, state: 'Done' });
+      const names = (recent: unknown[]) => buildLines(data({ recent }), Date.now()).filter((x) => x.stage === 'Failed').map((x) => x.name);
+      expect(names([ok(7, 'f1.xml'), failedRow(5, { label: 'f1.xml' })])).toEqual([]);
+      expect(names([ok(7, 'other.xml'), failedRow(5, { label: 'f1.xml' })])).toEqual(['f1.xml']);
+    });
     it('clears every attempt when the print files are made again', async () => {
       current = data({ jobs: [job(7)], recent: attempts() });
       page();
