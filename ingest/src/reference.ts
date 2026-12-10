@@ -70,3 +70,16 @@ export interface ReferenceData {
 }
 
 export const DEFAULT_ANONYMOUS = ['THEOCCUPIER', 'THERESIDENT', 'THEOWNER', 'THEHOMEOWNER', 'THEHOUSEHOLDER', 'THETENANT'];
+
+/**
+ * The sequence number a pack's value earns under the account's pack sequence rules, or undefined when no rule names it. Case does not matter ("ARREARS",
+ * "Arrears" and "arrears" are one value), as in address matching, which compares upper case text.
+ */
+export function sequenceFor(rules: Map<string, number>, value: string | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  const exact = rules.get(value);
+  if (exact !== undefined) return exact;
+  const upper = value.toUpperCase();
+  for (const [k, n] of rules) if (k.toUpperCase() === upper) return n;
+  return undefined;
+}
