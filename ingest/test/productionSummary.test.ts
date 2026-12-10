@@ -7,6 +7,7 @@ import { buildSummaryEmail, sendSummaryEmail } from '../src/productionSummary/em
 import { renderProductionSummary } from '../src/productionSummary/pdf.js';
 import type { SummarySettings } from '../src/productionSummary/settings.js';
 import type { Mailer } from '../src/mail.js';
+import { loadProductionSummary } from '../src/productionSummary/query.js';
 
 const B = (customer: string, brand: string | null, batchCode: number, department = 'Hand enclosing', mailpieces = 1, over: Partial<SummaryBatch> = {}): SummaryBatch =>
   ({ customer, brand, batchCode, department, provider: 'The Delivery Group', format: 'Letter', service: 'Mailmark Economy Unsorted', mailpieces, ...over });
@@ -184,5 +185,15 @@ describe('ProductionSummaryScheduler', () => {
     });
     const first = s.run(); await s.run(); release(); await first;
     expect(started).toBe(1);
+  });
+});
+
+describe('loadProductionSummary', () => {
+  it('binds the date without a driver type, so the API can use it with its own pool', async () => {
+    const inputs: unknown[][] = [];
+    const request = { input: (...a: unknown[]) => { inputs.push(a); return request; }, query: async () => ({ recordset: [] }) };
+    const out = await loadProductionSummary({ request: () => request } as never, '2026-12-10');
+    expect(inputs).toEqual([['d', '2026-12-10']]);
+    expect(out.mailingDate).toBe('2026-12-10');
   });
 });

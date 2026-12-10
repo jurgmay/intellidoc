@@ -1,4 +1,4 @@
-import sql from 'mssql';
+import type sql from 'mssql';
 import { assertIsoDate } from '../dockets/query.js';
 import { buildProductionSummary, type ProductionSummary, type SummaryBatch } from './data.js';
 
@@ -8,7 +8,9 @@ import { buildProductionSummary, type ProductionSummary, type SummaryBatch } fro
  */
 export async function loadProductionSummary(pool: sql.ConnectionPool, mailingDate: string): Promise<ProductionSummary> {
   const day = assertIsoDate(mailingDate);
-  const rows = (await pool.request().input('d', sql.NVarChar(10), day).query<{
+  // The date goes in without a type object: the API calls this with its own pool, and a type made by the ingest copy of the driver is not valid there
+  // ("type.validate is not a function"). The driver picks NVARCHAR from the string, and assertIsoDate has already checked its shape.
+  const rows = (await pool.request().input('d', day).query<{
     customer: string; brand: string | null; batch_code: number; department: string; provider: string; format: string; service: string; mailpieces: number;
   }>(`
     SELECT c.name AS customer, br.name AS brand, b.batch_code, b.fulfilment_department AS department, pp.name AS provider, pf.name AS format, ps.name AS service,
