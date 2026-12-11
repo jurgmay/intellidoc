@@ -5,6 +5,8 @@ import { InMemoryRepository } from '../src/repository.js';
 import { ingest } from '../src/ingest.js';
 import { fixtureReference } from '../src/fixtureReference.js';
 import { assertSingleRecipient } from '../src/matching.js';
+import type { Progress } from '../src/activity.js';
+import type { IngestResult } from '../src/types.js';
 
 const person = (first: string, surname: string, extra: Partial<PackSpec> = {}): PackSpec => ({ first, surname, lines: [`${first} ${surname}`, '1 High Street', 'Town', 'AB1 2CD'], ...extra });
 
@@ -404,5 +406,20 @@ describe('a generic-envelope letter joins the same recipient\'s one specific env
     const r = await run([to('Jane', GENERIC, { method: '1st Class' }), to('Jane', DNR)], { ref });
     expect(r.issues.filter((i) => i.severity === 'error')).toEqual([]);
     expect(codes(r)).toEqual(['C5_ENVELOPEx1', 'WH03977x1']);
+  });
+});
+
+describe('progress while a job is imported', () => {
+  it('says what it is doing after the pages are inspected, and hands the same progress to the save', async () => {
+    const said: string[] = []; let savedWith: unknown;
+    class Spy extends InMemoryRepository { async saveJob(r: IngestResult, progress?: Progress): Promise<void> { savedWith = progress; return super.saveJob(r); } }
+    const { xml } = buildXml([person('A', 'B'), person('C', 'D')]);
+    await ingest(xml, 'j.xml', 'j.pdf', { ref: fixtureReference(), pdf: new FakePdf(4), repo: new Spy() }, { progress: (done, total, detail) => said.push(`${done}/${total} ${detail}`) });
+    expect(said).toEqual(['0/null Counting the pages.', '0/null Checking the letters.', '1/null Checking letter 1 of 2.', '2/null Checking letter 2 of 2.', '0/null Working out the mailpieces and batches.']);
+    expect(typeof savedWith).toBe('function');
+  });
+  it('says nothing extra when nobody is listening', async () => {
+    const { xml } = buildXml([person('A', 'B')]);
+    await expect(ingest(xml, 'j.xml', 'j.pdf', { ref: fixtureReference(), pdf: new FakePdf(2), repo: new InMemoryRepository() })).resolves.toBeDefined();
   });
 });

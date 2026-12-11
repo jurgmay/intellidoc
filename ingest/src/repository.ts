@@ -1,10 +1,11 @@
 import type { IngestResult } from './types.js';
+import type { Progress } from './activity.js';
 
 /** Persistence port. The MSSQL implementation maps onto the intellidoc.* schema (not included/tested here). */
 export interface Repository {
   packExists(guid: string): Promise<boolean>;
   /** Must be atomic: all rows or none. */
-  saveJob(result: IngestResult): Promise<void>;
+  saveJob(result: IngestResult, progress?: Progress): Promise<void>;
 }
 
 /** A job saved without its PDF, as far as the PDF check needs it. */
@@ -35,7 +36,7 @@ export interface PdfTracker {
   /** The job saved from `<baseName>.xml` that is still waiting for its PDF (case-insensitive), or null. */
   findAwaitingPdf(baseName: string): Promise<AwaitingJob | null>;
   /** The PDF checked out: status Received. Returns how many alerts had been sent while it was missing. */
-  markPdfReceived(jobId: number, pdfPages: number, packInk?: PackInk[]): Promise<{ alertCount: number }>;
+  markPdfReceived(jobId: number, pdfPages: number, packInk?: PackInk[], progress?: Progress): Promise<{ alertCount: number }>;
   /** The PDF does not match the packs: status 'PDF Rejected' (production must not use it). */
   markPdfRejected(jobId: number, message: string): Promise<void>;
   /** Jobs still waiting after `waitMinutes`, not alerted within the last `reminderMinutes`. */
@@ -50,7 +51,7 @@ export class InMemoryRepository implements Repository, PdfTracker {
   /** Test clock for the PDF tracker. */
   now = (): number => Date.now();
   readonly tracked: { jobId: number; result: IngestResult; status: string; savedAt: number; alerts: number; lastAlert: number | null; error?: string }[] = [];
-  async saveJob(r: IngestResult): Promise<void> {
+  async saveJob(r: IngestResult, _progress?: Progress): Promise<void> {
     for (const p of r.packs) this.guids.add(p.parsed.guid);
     this.jobs.push(r);
     this.tracked.push({ jobId: this.tracked.length + 1, result: r, status: r.pdfReceived ? 'Received' : 'Awaiting PDF', savedAt: this.now(), alerts: 0, lastAlert: null });

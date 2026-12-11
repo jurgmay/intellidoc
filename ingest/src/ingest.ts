@@ -74,7 +74,12 @@ export async function ingest(
 
   const duplicates: string[] = [];
   const packs: IngestPack[] = [];
+  // Everything from here to the end is database work and sorting that takes a while on a big job: say where it has got to, so the Activity row never looks stuck.
+  const nOf = (n: number): string => n.toLocaleString('en-GB');
+  let checked = 0;
+  if (parsed.length > 0) opts.progress?.(0, null, 'Checking the letters.');
   for (const p of parsed) {
+    opts.progress?.(++checked, null, `Checking letter ${nOf(checked)} of ${nOf(parsed.length)}.`);
     if (await repo.packExists(p.guid)) { duplicates.push(p.guid); continue; }
     const acct = ref.accounts.get(p.source.ownerAccount);
     if (!acct) { issues.push({ severity: 'error', packGuid: p.guid, message: `Unknown account "${p.source.ownerAccount}"` }); continue; }
@@ -109,6 +114,7 @@ export async function ingest(
   }
 
   const mailpieces: Mailpiece[] = [];
+  opts.progress?.(0, null, 'Working out the mailpieces and batches.');
   if (!issues.some((i) => i.severity === 'error')) {
     let id = 1;
     // Packs go into mailpieces in owner account, owner user, release date order, so mailpieces are created (and numbered) in that order
@@ -152,6 +158,6 @@ export async function ingest(
   const batches = buildBatches(mailpieces, ref);
   const failed = issues.some((i) => i.severity === 'error');
   const result: IngestResult = { xmlName, pdfName: pdfPath === null ? `${basename(xmlName).replace(/\.xml$/i, '')}.pdf` : basename(pdfPath), pdfPages, pdfReceived: pdfPath !== null, packs, mailpieces, batches, duplicates, issues, persisted: false };
-  if (!failed && packs.length > 0) { await repo.saveJob(result); result.persisted = true; }
+  if (!failed && packs.length > 0) { await repo.saveJob(result, opts.progress); result.persisted = true; }
   return result;
 }

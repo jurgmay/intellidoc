@@ -53,4 +53,17 @@ describe('tracked', () => {
     const a = new Rec(); await tracked(a, 'Import', x, async () => ({ kind: 'processed' as const, summary: {} }));
     expect(a.meta).toEqual({ bytes: 2, withPdf: false });
   });
+  it('never drops the start of a step or a finished count, whatever the interval, so a row cannot keep showing the last page of a scan', async () => {
+    const a = new Rec(); let t = 1_000_000;
+    await tracked(a, 'PDF check', 'x.pdf', async (report) => {
+      report(0, null, 'Reading the PDF.');
+      t += 100; report(2300, 2430, 'Inspecting page 2,300 of 2,430.');   // the throttle may skip this one...
+      t += 100; report(2301, 2430, 'Inspecting page 2,301 of 2,430.');   // ...and this
+      t += 100; report(2430, 2430, 'Inspecting page 2,430 of 2,430.');   // but not the end of the scan
+      t += 100; report(0, null, 'Saving the page counts.');              // nor the next step
+      t += 100; report(5, null, 'Saving letter 5 of 9.');                // counting ticks are still limited
+      return { kind: 'processed' as const, summary: {} };
+    }, { now: () => t });
+    expect(a.events.filter((e) => e.startsWith('step'))).toEqual(['step 0/null Reading the PDF.', 'step 2430/2430 Inspecting page 2,430 of 2,430.', 'step 0/null Saving the page counts.']);
+  });
 });

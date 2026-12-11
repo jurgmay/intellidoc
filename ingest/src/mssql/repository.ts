@@ -3,6 +3,7 @@ import sql from 'mssql';
 import { priceJob } from './pricing.js';
 import type { AwaitingJob, OverdueJob, PackInk, PdfTracker, Repository } from '../repository.js';
 import type { Batch, IngestPack, IngestResult, Mailpiece } from '../types.js';
+import type { Progress } from '../activity.js';
 
 export type BatchEventType = 'Created' | 'Printed' | 'Enclosed' | 'Docketed' | 'Cancelled';
 export interface BatchEvent { type: BatchEventType; at: Date; by: string | null; note: string | null }
@@ -80,7 +81,8 @@ export class MssqlRepository implements Repository, PdfTracker {
    * The PDF checked out. The page colours (if they could be read) are stored on the packs in the same transaction that makes the job
    * Received, so a Received job always has them when they are known.
    */
-  async markPdfReceived(jobId: number, pdfPages: number, packInk: PackInk[] = []): Promise<{ alertCount: number }> {
+  async markPdfReceived(jobId: number, pdfPages: number, packInk: PackInk[] = [], progress?: Progress): Promise<{ alertCount: number }> {
+    progress?.(0, null, 'Saving the page counts.');
     const tx = new sql.Transaction(this.pool);
     await tx.begin();
     try {
@@ -95,7 +97,7 @@ export class MssqlRepository implements Repository, PdfTracker {
         UPDATE intellidoc.job SET status = N'Received', pdf_received_at = SYSUTCDATETIME(), page_count = @pg, pdf_error = NULL
         OUTPUT INSERTED.pdf_alert_count WHERE job_id = @j AND status = N'Awaiting PDF'`);
       await tx.commit();
-      if (r.recordset.length > 0) await this.price(jobId);
+      if (r.recordset.length > 0) await this.price(jobId, progress);
       return { alertCount: r.recordset[0]?.pdf_alert_count ?? 0 };
     } catch (e) { try { await tx.rollback(); } catch { /* already rolled back */ } throw e; }
   }
@@ -167,13 +169,14 @@ export class MssqlRepository implements Repository, PdfTracker {
       .map((x) => ({ type: x.type as BatchEventType, at: x.at, by: x.by, note: x.note }));
   }
 
-  async saveJob(result: IngestResult): Promise<void> {
+  async saveJob(result: IngestResult, progress?: Progress): Promise<void> {
     if (result.packs.length === 0) throw new Error('Nothing to save');
     const tx = new sql.Transaction(this.pool);
     await tx.begin();
     let jobId: number;
     try {
-      jobId = await this.save(new Db(tx), result);
+      jobId = await this.save(new Db(tx), result, progress);
+      progress?.(0, null, 'Finishing the save to the database.');
       await tx.commit();
     } catch (e) {
       try { await tx.rollback(); } catch { /* already rolled back by the server */ }
@@ -182,15 +185,18 @@ export class MssqlRepository implements Repository, PdfTracker {
       if (/uq_job_base/i.test(msg)) throw new JobAlreadyExistsError(msg);
       throw e;
     }
-    if (result.pdfReceived) await this.price(jobId);
+    if (result.pdfReceived) await this.price(jobId, progress);
   }
 
   /** Prices the job's mailpieces. A pricing failure never undoes the job: the mailpieces just stay unpriced and priceJob can be run again. */
-  private async price(jobId: number): Promise<void> {
+  private async price(jobId: number, progress?: Progress): Promise<void> {
+    progress?.(0, null, 'Pricing the job.');
     try { await priceJob(this.pool, jobId); } catch (e) { this.onPriceError?.(jobId, e); }
   }
 
-  private async save(db: Db, r: IngestResult): Promise<number> {
+  private async save(db: Db, r: IngestResult, progress?: Progress): Promise<number> {
+    const nOf = (n: number): string => n.toLocaleString('en-GB');
+    progress?.(0, null, 'Saving the job to the database.');
     const d = { acct: new Dict(), key: new Dict(), val: new Dict(), idt: new Dict(), stock: new Dict(), src: new Dict(),
       addr: new Dict(), opt: new Dict(), paper: new Dict(), brand: new Dict(), fmt: new Dict(), svc: new Dict() };
 
@@ -344,12 +350,16 @@ export class MssqlRepository implements Repository, PdfTracker {
         ['pc', sql.Int, m.packs.length], ['pg', sql.Int, m.packs.reduce((n, p) => n + p.parsed.pageCount, 0)], ['sh', sql.Int, m.sheets],
         ['w', sql.Int, m.weightG], ['t', sql.Decimal(6, 2), m.thicknessMm], ['route', sql.NVarChar(20), m.route], ['mk', sql.Char(64), sha(m.packs.map((p) => p.matchKey).join('|'))]]))!;
       mpDbId.set(m.id, row.id);
+      progress?.(mpDbId.size, null, `Saving mailpiece ${nOf(mpDbId.size)} of ${nOf(r.mailpieces.length)}.`);
     }
 
     // ---- packs and their children
+    const packTotal = r.mailpieces.reduce((n, m) => n + m.packs.length, 0);
+    let packsSaved = 0;
     for (const m of r.mailpieces) {
       for (const p of m.packs) {
         const x = p.parsed;
+        progress?.(++packsSaved, null, `Saving letter ${nOf(packsSaved)} of ${nOf(packTotal)}.`);
         const row = (await db.one<{ id: number }>(`
           INSERT INTO intellidoc.pack (pack_guid, job_id, account_id, submitting_account_id, source_id, address_id, option_set_id, brand_id, mailpiece_id,
                                  recipient_first_name, recipient_surname, page_count, start_page, end_page, sheet_count, status,

@@ -87,7 +87,7 @@ export function makeAttachProcessor(d: AttachDeps): (pdfPath: string, progress?:
         const ink = await d.pdf.pageInk(pdfPath, progress);
         if (ink.length === pages) packInk = inkPerRange(ink, job.packs).map((c, i) => ({ guid: job.packs[i]!.guid, ...c }));
       } catch { /* leave the counts empty */ }
-      const { alertCount } = await d.repo.markPdfReceived(job.jobId, pages, packInk);
+      const { alertCount } = await d.repo.markPdfReceived(job.jobId, pages, packInk, progress);
       if (alertCount > 0) await d.notify?.('ops', `IntelliDoc: PDF received for ${baseName}`, `The PDF for ${job.xmlName} has now arrived (${pages} pages) and matches the data.`);
       return { kind: 'processed', summary: { job: job.xmlName, pdfPages: pages, attached: true } };
     } catch (e) {
