@@ -1,7 +1,7 @@
 import { api } from './client';
 
 export interface DocketBatch {
-  batchId: number; /** The batch's own postal service. */ postalServiceId: number; batchCode: number; status: string; customer: string; job: string; service: string; mailingDate: string; mailpieces: number; docketedAt: string | null;
+  batchId: number; /** The batch's own postal service. */ postalServiceId: number; batchCode: number; status: string; customer: string; job: string; service: string; provider: string; postalService: string; postalFormat: string; /** Maximum weight (g) of each weight band the batch is posted in. */ weightBandsG: number[]; mailingDate: string; mailpieces: number; docketedAt: string | null;
   canDocket: boolean; reason: string | null; warning: string | null;
   /** Mailpieces left off its docket and not docketed yet. A docketed batch with some can be scanned again to docket them. */
   heldSequences: number[];

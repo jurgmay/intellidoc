@@ -14,6 +14,14 @@ export interface DocketBatch {
   job: string;
   /** For example "Royal Mail 2nd Class (Letter)". */
   service: string;
+  /** The postal provider of the batch's service, for example "Royal Mail". */
+  provider: string;
+  /** The batch's postal service on its own, for example "2nd Class". */
+  postalService: string;
+  /** The batch's postal format, for example "Letter". */
+  postalFormat: string;
+  /** The maximum weight (grams) of each weight band its mailpieces are posted in, smallest first, with no repeats; empty when none are priced. */
+  weightBandsG: number[];
   /** The day the batch is due to be posted, as YYYY-MM-DD. */
   mailingDate: string;
   /** Mailpieces in the batch, not counting cancelled ones. */
