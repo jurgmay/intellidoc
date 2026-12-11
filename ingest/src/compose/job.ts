@@ -86,6 +86,12 @@ export async function claimRun(log: ActivityLog, jobId: number, label: string, t
   return id;
 }
 
+/** What a run did, for its Activity row: "3 of 3 batches made", or on a resumed run "22 made now, 3 already made, 25 in all". */
+export function madeSummary(result: ComposedBatch[], todo: number): string {
+  const made = result.filter((r) => r.files.length > 0).length, already = result.filter((r) => r.skipped === 'already composed').length;
+  return already > 0 ? `${made} made now, ${already} already made, ${todo} in all` : `${made} of ${todo} batches made`;
+}
+
 /** Composes the print file(s) of every batch of a job that is still Created. Safe to run again: it replaces its own files and records. */
 export async function composeJob(o: ComposeJobOptions): Promise<ComposedBatch[]> {
   const log = o.activity ?? noActivity;
@@ -98,7 +104,7 @@ export async function composeJob(o: ComposeJobOptions): Promise<ComposedBatch[]>
   const act = await claimRun(log, o.jobId, `Job ${o.jobId}: ${job.pdfFileName}`, Math.max(1, pieces));   // one run per job, whichever program starts it
   try {
     const result = await composeJobBatches(o, job, act, log, todo, Math.max(1, pieces));
-    await log.finish(act, 'Done', `${result.filter((r) => r.files.length > 0).length} of ${todo} batches made`);
+    await log.finish(act, 'Done', madeSummary(result, todo));
     return result;
   } catch (e) { await log.finish(act, 'Failed', (e as Error).message); throw e; }
 }
@@ -112,13 +118,19 @@ async function composeJobBatches(o: ComposeJobOptions, job: Awaited<ReturnType<t
   await mkdir(o.outDir, { recursive: true });
 
   const result: ComposedBatch[] = [];
+  // Batches are numbered by their place among the job's batches, whether this run makes them or finds them already made, so a resumed run reads
+  // "batch 4 of 25" (4th of 25), not "batch 1 of 25".
   let batchNo = 0, piecesDone = 0;
   const step = throttledSteps(log, act, pieces);
   const rendered = new Map<number, Uint8Array>();
   for (const b of job.batches) {
     if (b.status !== 'Created') { result.push({ batchCode: b.batchCode, files: [], skipped: `the batch is ${b.status}` }); continue; }
-    if (o.onlyNew && (await recordedFiles(o.pool, b.batchId)).length > 0) { piecesDone += b.mailpieces.length; result.push({ batchCode: b.batchCode, files: [], skipped: 'already composed' }); continue; }
     batchNo++;
+    if (o.onlyNew && (await recordedFiles(o.pool, b.batchId)).length > 0) {
+      piecesDone += b.mailpieces.length; result.push({ batchCode: b.batchCode, files: [], skipped: 'already composed' });
+      await step(piecesDone, `Batch ${batchNo} of ${todo} already made.`, true);
+      continue;
+    }
     const at = `Processing batch ${batchNo} of ${todo}.`;
     const size = b.mailpieces.length;
     await step(piecesDone, `${at} Preparing.`, true);
