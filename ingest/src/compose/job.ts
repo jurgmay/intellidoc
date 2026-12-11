@@ -75,6 +75,17 @@ export function printFileName(runSheetName: string, segment: number, segments: n
 /** The job's PDF is not in the processed folder (yet). The watcher files the PDF just after it records the job, so this can be momentary. */
 export class PdfNotFiledError extends Error {}
 
+/** Another run is already making this job's print files (see `claimRun`). Not a failure of the job: the caller leaves it to the other run and looks again later. */
+export class JobBusyError extends Error {}
+
+/** Starts the Activity row for a job's print files, or throws JobBusyError when another run of the same job is live. Returns the row's id (null when nothing is recorded). */
+export async function claimRun(log: ActivityLog, jobId: number, label: string, total: number): Promise<number | null> {
+  if (!log.startExclusive) return log.start('Print files', label, jobId, total);
+  const { id, busy } = await log.startExclusive('Print files', label, jobId, total);
+  if (busy) throw new JobBusyError(`The print files for job ${jobId} are already being made: ${busy}.`);
+  return id;
+}
+
 /** Composes the print file(s) of every batch of a job that is still Created. Safe to run again: it replaces its own files and records. */
 export async function composeJob(o: ComposeJobOptions): Promise<ComposedBatch[]> {
   const log = o.activity ?? noActivity;
@@ -84,7 +95,7 @@ export async function composeJob(o: ComposeJobOptions): Promise<ComposedBatch[]>
   const todo = job.batches.filter((b) => b.status === 'Created').length;
   // The bar counts mailpieces, so a batch of thousands is as long as it should be next to one of a few.
   const pieces = job.batches.filter((b) => b.status === 'Created').reduce((t, b) => t + b.mailpieces.length, 0);
-  const act = await log.start('Print files', `Job ${o.jobId}: ${job.pdfFileName}`, o.jobId, Math.max(1, pieces));
+  const act = await claimRun(log, o.jobId, `Job ${o.jobId}: ${job.pdfFileName}`, Math.max(1, pieces));   // one run per job, whichever program starts it
   try {
     const result = await composeJobBatches(o, job, act, log, todo, Math.max(1, pieces));
     await log.finish(act, 'Done', `${result.filter((r) => r.files.length > 0).length} of ${todo} batches made`);

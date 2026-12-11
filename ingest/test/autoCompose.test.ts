@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type sql from 'mssql';
 import { AutoComposer } from '../src/compose/auto.js';
-import { findSourcePdf, PdfNotFiledError } from '../src/compose/job.js';
+import { claimRun, findSourcePdf, JobBusyError, PdfNotFiledError } from '../src/compose/job.js';
+import type { ActivityLog } from '../src/activity.js';
 
 const make = (o: { enabled?: boolean; jobs?: number[]; compose?: (id: number, wait: boolean) => Promise<{ batchCode: number; files: string[] }[]> }) => {
   const clock = { t: 0 };
@@ -79,6 +80,38 @@ describe('findSourcePdf', () => {
     expect((await findSourcePdf(dir, 'job.pdf')).endsWith('job.pdf')).toBe(true);
     await expect(findSourcePdf(dir, 'ob.pdf')).rejects.toThrow(/not in/);
     await expect(findSourcePdf(dir, 'other.pdf')).resolves.toContain('20260101120000_other.pdf');
+  });
+  it('leaves a job to the run that is already making its print files: no failure, no wait, no e-mail, and tries again next minute', async () => {
+    let busy = true; let calls = 0;
+    const t = make({ compose: async () => { calls++; if (busy) throw new JobBusyError('The print files for job 7 are already being made: another run has been making them since 22:35:46.'); return [{ batchCode: 1, files: ['a.pdf'] }]; } });
+    for (let i = 0; i < 5; i++) { await t.c.run(); t.clock.t += 60_000; }
+    expect(calls).toBe(5);                                  // asked every minute, never put on a growing wait
+    expect(t.mails).toEqual([]);
+    expect(t.logs.every((l) => l.startsWith('info '))).toBe(true);
+    busy = false;
+    expect(await t.c.run()).toBe(1);
+  });
+});
+
+describe('claimRun', () => {
+  const log = (r: { id: number | null; busy: string | null }, started: string[] = []): ActivityLog => ({
+    start: async (...a) => { started.push(`start ${a[0]}`); return 1; }, step: async () => undefined, finish: async () => undefined, drop: async () => undefined,
+    startExclusive: async (...a) => { started.push(`exclusive ${a[2]}`); return r; },
+  });
+  it('gives the row of the run it started', async () => {
+    const seen: string[] = [];
+    expect(await claimRun(log({ id: 42, busy: null }, seen), 7, 'Job 7: j.pdf', 3)).toBe(42);
+    expect(seen).toEqual(['exclusive 7']);
+  });
+  it('refuses, naming the other run, when one is live, and starts nothing', async () => {
+    await expect(claimRun(log({ id: null, busy: 'another run has been making them since 22:35:46 (last progress 22:42:46)' }), 7, 'x', 1)).rejects.toThrow(/job 7 are already being made: another run has been making them since 22:35:46/);
+    await expect(claimRun(log({ id: null, busy: 'x' }), 7, 'x', 1)).rejects.toBeInstanceOf(JobBusyError);
+  });
+  it('just starts the row for a log that does not keep track (nothing recorded, or a test double)', async () => {
+    const seen: string[] = [];
+    const plain: ActivityLog = { start: async (...a) => { seen.push(`start ${a[0]}`); return 5; }, step: async () => undefined, finish: async () => undefined, drop: async () => undefined };
+    expect(await claimRun(plain, 7, 'x', 1)).toBe(5);
+    expect(seen).toEqual(['start Print files']);
   });
 });
 

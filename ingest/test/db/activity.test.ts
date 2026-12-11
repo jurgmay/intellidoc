@@ -49,4 +49,23 @@ describe.skipIf(!hasDb)('DbActivity', { timeout: 120_000 }, () => {
     await expect(broken.step(5, 1, 2, 'x')).resolves.toBeUndefined();
     expect(errors.some((m) => m.includes('connection lost'))).toBe(true);
   });
+  it('lets only one run of a job make its print files at a time, whichever program asks, and frees the job when it ends or goes stale', async () => {
+    const other = new DbActivity(pool);   // a second program (the web app, or a second watcher) on the same database
+    const first = await a.startExclusive('Print files', 'Job 9001: x.pdf', 9001, 5);
+    expect(first.busy).toBeNull(); expect(first.id).not.toBeNull();
+    const second = await other.startExclusive('Print files', 'Job 9001: x.pdf', 9001, 5);
+    expect(second.id).toBeNull(); expect(second.busy).toMatch(/another run has been making them since/);
+    const elsewhere = await other.startExclusive('Print files', 'Job 9002: y.pdf', 9002, 5);
+    expect(elsewhere.busy).toBeNull();                                        // a different job is not held up
+    await a.finish(first.id, 'Done');
+    const again = await other.startExclusive('Print files', 'Job 9001: x.pdf', 9001, 5);
+    expect(again.busy).toBeNull();                                            // finished: free
+    await pool.request().input('i', again.id).query(`UPDATE intellidoc.activity SET updated_at = DATEADD(MINUTE, -30, SYSUTCDATETIME()) WHERE activity_id = @i`);
+    expect((await a.startExclusive('Print files', 'Job 9001: x.pdf', 9001, 5)).busy).toBeNull();   // the earlier run stopped moving: not live
+  });
+  it('lets exactly one of several runs started at the same moment through', async () => {
+    const results = await Promise.all(Array.from({ length: 6 }, () => new DbActivity(pool).startExclusive('Print files', 'Job 9003: z.pdf', 9003, 5)));
+    expect(results.filter((r) => r.busy === null)).toHaveLength(1);
+    expect(results.filter((r) => r.busy !== null)).toHaveLength(5);
+  });
 });

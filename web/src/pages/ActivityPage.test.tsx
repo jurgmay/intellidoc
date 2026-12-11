@@ -72,6 +72,11 @@ describe('a job waiting for its print files', () => {
     expect(new Set([before[0]!.key, during[0]!.key, after[0]!.key]).size).toBe(1);   // one row throughout
     expect(during[0]).toMatchObject({ account: 'Acme', progress: { done: 10, total: 100, unit: 'mailpieces' } });
   });
+  it('gives two overlapping runs for one job two rows, never two rows with the same key', () => {
+    const l = buildLines(data({ jobs: [waitingJob], running: [running(), running({ id: 21 })] }), NOW);
+    expect(l).toHaveLength(2);
+    expect(new Set(l.map((x) => x.key)).size).toBe(2);
+  });
   it('shows how long it has been waiting', () => {
     const l = buildLines(data({ jobs: [waitingJob], recent: [act(3, { label: 'j7.xml', finishedAt: '2026-11-22T21:00:20.000Z' })] }), NOW);
     expect(durationText(l[0]!, NOW)).toBe('waiting 4m 40s');

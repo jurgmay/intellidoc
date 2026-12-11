@@ -1,5 +1,5 @@
 import type sql from 'mssql';
-import { composeJob, PdfNotFiledError, type ComposedBatch } from './job.js';
+import { composeJob, JobBusyError, PdfNotFiledError, type ComposedBatch } from './job.js';
 import { jobsToCompose, loadComposeSettings } from './db.js';
 import type { GreyConverter } from './grey.js';
 import type { Mailer } from '../mail.js';
@@ -65,6 +65,7 @@ export class AutoComposer {
           this.failures.delete(jobId); this.waiting.delete(jobId);
           done++;
         } catch (e) {
+          if (e instanceof JobBusyError) { this.o.log('info', `Job ${jobId}: ${(e as Error).message} Leaving it to that run.`); continue; }   // not a failure: no wait, no count, no e-mail
           if (e instanceof PdfNotFiledError && !this.pastGrace(jobId)) continue; // the watcher has not filed the PDF yet; try again next minute
           const count = (f?.count ?? 0) + 1;
           this.failures.set(jobId, { count, retryAt: this.now() + BACKOFF_MINUTES[Math.min(count, BACKOFF_MINUTES.length) - 1]! * 60_000 });
