@@ -30,6 +30,9 @@ export function normalisePostcode(s: string): string {
   return s.toUpperCase().replace(/\s+/g, '');
 }
 
+/** The most the database holds for a postcode (intellidoc.address.postcode). */
+export const MAX_POSTCODE_LENGTH = 12;
+
 /** Where there is no postcode the XML carries the country's name in the Postcode attribute (UNITED ARAB EMIRATES): that is not a postcode. */
 function isCountryName(postcode: string, country: string): boolean {
   const code = country.trim().toUpperCase();
@@ -46,7 +49,9 @@ function isCountryName(postcode: string, country: string): boolean {
  */
 export function normaliseAddress(pack: ParsedPack): NormalisedAddress {
   const a = pack.address;
-  const noPostcode = isCountryName(a.postcode, a.country);
+  // Not a postcode: the country's name, or something too long to be one (a street line in the Postcode attribute, for a country with no postcodes).
+  const tooLong = a.postcode.trim().toUpperCase().length > MAX_POSTCODE_LENGTH;
+  const noPostcode = tooLong || isCountryName(a.postcode, a.country);
   const pc = noPostcode ? '' : normalisePostcode(a.postcode);
   let hadNotice = false;
   let lines = a.lines.map((l) => l.trim()).filter((l) => l.length > 0);
@@ -57,6 +62,9 @@ export function normaliseAddress(pack: ParsedPack): NormalisedAddress {
   // The last line is normally the postcode; it is stored separately.
   const last = lines[lines.length - 1];
   if (last !== undefined && normalisePostcode(last) === pc) lines = lines.slice(0, -1);
+
+  // A value that is not a postcode is not stored as one, but its text must not be lost: unless it is already one of the lines, it becomes the last line.
+  if (tooLong && !lines.some((l) => normaliseLine(l) === normaliseLine(a.postcode))) lines = [...lines, a.postcode.trim()];
 
   const canonical = addressKey(a.firstName, a.surname, lines, pc, a.country);
   const hash = createHash('sha256').update(canonical, 'utf8').digest('hex');

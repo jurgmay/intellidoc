@@ -40,10 +40,42 @@ describe('normaliseAddress postcode', () => {
   });
   it('matches the country name whatever its case and spacing, and only for that country', () => {
     expect(normaliseAddress(pack('united  arab emirates', 'AE', ['x'])).postcode).toBe('');
-    expect(normaliseAddress(pack('UNITED ARAB EMIRATES', 'gb', ['x'])).postcode).toBe('UNITED ARAB EMIRATES');
+    expect(normaliseAddress(pack('peru', 'PE', ['x'])).postcode).toBe('');
+    expect(normaliseAddress(pack('Peru', 'gb', ['x'])).postcode).toBe('PERU');   // another country's name is just text (short enough to store)
   });
   it('gives different hashes to different recipients at the same country', () => {
     const l = ['1402 Baynunah Tower', 'UNITED ARAB EMIRATES'];
     expect(normaliseAddress(pack('UNITED ARAB EMIRATES', 'ae', ['Dr A', ...l])).hash).not.toBe(normaliseAddress(pack('UNITED ARAB EMIRATES', 'ae', ['Dr B', ...l])).hash);
+  });
+});
+
+describe('normaliseAddress postcode that is too long to be one', () => {
+  const hongKong = ['Mr & Mrs Lui', 'Mr Aaron Shiu Wai Lui/Ms Sau Lan Ma', 'Flat B 7/F', 'Ming Kung Mans - Taikoo Shing', '22 Taikoo Shing Road', 'Hong Kong'];
+  it('stores a blank postcode and keeps every line, when the Postcode is a street line that is already one of the lines', () => {
+    const a = normaliseAddress(pack('22 Taikoo Shing Road', 'hk', hongKong));
+    expect(a.postcode).toBe('');
+    expect(a.lines).toEqual(hongKong);
+  });
+  it('matches the line whatever its case, spacing and punctuation, so it is not added a second time', () => {
+    expect(normaliseAddress(pack('22  TAIKOO SHING ROAD.', 'hk', hongKong)).lines).toEqual(hongKong);
+  });
+  it('keeps the text as the last line when it is not one of the lines, so it is not lost', () => {
+    const a = normaliseAddress(pack('Block 4 Taikoo Shing Estate', 'hk', ['Mr Lui', '1 Some Road', 'Hong Kong']));
+    expect(a.postcode).toBe('');
+    expect(a.lines).toEqual(['Mr Lui', '1 Some Road', 'Hong Kong', 'Block 4 Taikoo Shing Estate']);
+  });
+  it('never drops a real last line because of a postcode that was blanked', () => {
+    const a = normaliseAddress(pack('22 Taikoo Shing Road', 'hk', ['Mr Lui', '1 Some Road', '22 Taikoo Shing Road']));
+    expect(a.postcode).toBe('');
+    expect(a.lines).toEqual(['Mr Lui', '1 Some Road', '22 Taikoo Shing Road']);   // the postcode line is only dropped when it is a real, stored postcode
+  });
+  it('allows a postcode of exactly 12 characters and blanks one of 13, and is not changed for ordinary postcodes', () => {
+    expect(normaliseAddress(pack('abcd 1234 56', 'xx', ['x'])).postcode).toBe('ABCD 1234 56');
+    expect(normaliseAddress(pack('abcd 1234 567', 'xx', ['x'])).postcode).toBe('');
+    expect(normaliseAddress(pack('ab1 2cd', 'gb', ['A', 'AB1 2CD'])).postcode).toBe('AB1 2CD');
+  });
+  it('gives different hashes to different bad postcodes, since their text is part of the address', () => {
+    const h = (pc: string) => normaliseAddress(pack(pc, 'hk', ['Mr Lui', 'Hong Kong'])).hash;
+    expect(h('Block 4 Taikoo Shing Estate')).not.toBe(h('Block 5 Taikoo Shing Estate'));
   });
 });
