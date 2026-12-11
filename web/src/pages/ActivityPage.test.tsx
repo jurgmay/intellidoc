@@ -7,7 +7,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ActivityData } from '../api/activity';
 import { theme } from '../theme';
-import { buildLines, durationText, elapsed } from './activityLines';
+import { buildLines, durationText, elapsed, sizeText } from './activityLines';
 import { ActivityPage, ACTIVE_REFRESH_MS, IDLE_REFRESH_MS, isBusy } from './ActivityPage';
 
 const job = (id: number, over: object = {}) => ({ id, customerCode: 'ACME', customerName: 'Acme', baseName: `j${id}`, pdfFileName: `j${id}.pdf`, receivedAt: `2026-11-22T10:0${id}:00.000Z`, status: 'Received',
@@ -29,7 +29,7 @@ describe('buildLines', () => {
     expect(l.map((x) => `${x.stage}:${x.name}`)).toEqual(['Making print files:j7.pdf', 'Processing:a.xml', 'Waiting:small.xml', 'Waiting:big.xml', 'Waiting:j3.pdf', 'Awaiting PDF:j2.pdf',
       'Failed:bad.xml', 'Failed:j4.pdf', 'Completed:j1.pdf']);
     expect(l[0]!.progress).toEqual({ done: 120, total: 5000, unit: 'mailpieces' });
-    expect(l[2]).toMatchObject({ detail: 'Ready.', bytes: 10 });
+    expect(l[2]).toMatchObject({ detail: 'Ready.', pdfBytes: 5 });
     expect(l[3]).toMatchObject({ detail: 'Waiting for the PDF.' });
     expect(l[4]).toMatchObject({ detail: 'Waiting to create print files.', waitingSince: '2026-11-22T10:03:00.000Z', start: null, end: null });   // imported, print files not started: waiting, not completed
     expect(l[8]!.detail).toMatch(/^Print files created\./);
@@ -97,13 +97,43 @@ describe('times', () => {
     expect(durationText(job1, NOW)).toBe('3m 30s');
     expect(l.filter((x) => x.detail?.startsWith('Print files:'))).toHaveLength(0);
   });
-  it('shows Start time, End time and Duration columns instead of Time, and no Size column', async () => {
+  it('shows PDF size, Start time, End time and Duration columns instead of Time', async () => {
     show();
     expect(await screen.findByRole('columnheader', { name: 'Start time' })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'End time' })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Duration' })).toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'Time' })).toBeNull();
     expect(screen.queryByRole('columnheader', { name: 'Size' })).toBeNull();
+    const heads = screen.getAllByRole('columnheader').map((h) => h.textContent);
+    expect(heads.indexOf('PDF size')).toBe(heads.indexOf('Start time') - 1);   // just left of the start time
+  });
+});
+
+describe('PDF size', () => {
+  const MB = 1024 * 1024;
+  const pdfCheck = (id: number, label: string, bytes: number, o: object = {}) => act(id, { kind: 'PDF check', label, bytes, withPdf: true, ...o });
+  const sizes = (d: ActivityData) => buildLines(d, NOW).map((x) => `${x.stage}:${x.name}:${x.pdfBytes}`);
+  it('formats sizes like the file explorer, and shows nothing when the size is not known', () => {
+    expect([null, 0, 900, 1024, 1536, 12 * MB, 11.5 * MB, 150 * MB, 2.5 * 1024 * MB].map(sizeText)).toEqual(['', '0 B', '900 B', '1.0 KB', '1.5 KB', '12.0 MB', '11.5 MB', '150 MB', '2.5 GB']);
+  });
+  it('is the PDF in the inbox, and blank until the PDF has arrived', () => {
+    const inbox = [{ stem: 'a', xmlName: 'a.xml', xmlBytes: 900, pdfName: 'a.pdf', pdfBytes: 5 * MB, modifiedAt: '2026-11-22T21:04:00.000Z' }, { stem: 'b', xmlName: 'b.xml', xmlBytes: 900, pdfName: null, pdfBytes: null, modifiedAt: '2026-11-22T21:04:00.000Z' }];
+    expect(sizes(data({ inbox }))).toEqual([`Waiting:a.xml:${5 * MB}`, 'Waiting:b.xml:null']);
+  });
+  it('is the PDF the import or PDF check read, for the job in every stage it passes through', () => {
+    const recent = [pdfCheck(3, 'j7.pdf', 8 * MB), act(2, { label: 'j7.xml', bytes: 900, withPdf: false })];   // the XML alone is not the PDF's size
+    const waitingJob = job(7, { composedBatchCount: 0 });
+    expect(sizes(data({ jobs: [waitingJob], recent }))).toEqual([`Waiting:j7.pdf:${8 * MB}`]);
+    expect(sizes(data({ jobs: [job(7)], recent }))).toEqual([`Completed:j7.pdf:${8 * MB}`]);
+    expect(sizes(data({ jobs: [waitingJob], recent, running: [act(9, { kind: 'Print files', state: 'Running', label: 'Job 7: j7.pdf', jobId: 7 })] }))).toEqual([`Making print files:j7.pdf:${8 * MB}`]);
+    expect(sizes(data({ jobs: [job(7, { status: 'Awaiting PDF', composedBatchCount: 0 })], recent: [act(2, { label: 'j7.xml', bytes: 900, withPdf: false })] }))).toEqual(['Awaiting PDF:j7.pdf:null']);
+    expect(sizes(data({ running: [pdfCheck(5, 'k.pdf', 3 * MB, { state: 'Running' })] }))).toEqual([`Processing:k.pdf:${3 * MB}`]);
+    expect(sizes(data({ recent: [pdfCheck(5, 'k.pdf', 3 * MB, { state: 'Failed', detail: 'Bad PDF', finishedAt: new Date().toISOString() })] })).map((x) => x.split(':')[2])).toEqual([`${3 * MB}`]);
+  });
+  it('has a PDF size column on the screen', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(data({ jobs: [job(7)], recent: [pdfCheck(3, 'j7.pdf', 12 * MB)] })), { status: 200 })));
+    render(<MantineProvider theme={theme}><MemoryRouter><ActivityPage refreshMs={60_000} /></MemoryRouter></MantineProvider>);
+    expect(await screen.findByText('12.0 MB')).toBeInTheDocument();
   });
 });
 

@@ -5,7 +5,7 @@ import { ActionIcon, Alert, Anchor, Badge, Group, Loader, Paper, Progress, Stack
 import { IconAlertCircle, IconChevronDown, IconChevronRight, IconRefresh } from '@tabler/icons-react';
 import { composeJob } from '../api/jobs';
 import { dismissActivity, getActivity, retryActivity, type ActivityData } from '../api/activity';
-import { buildLines, clock, COLOUR, durationText, elapsed, ORDER, type ActivityLine, type Stage } from './activityLines';
+import { buildLines, clock, COLOUR, durationText, elapsed, ORDER, sizeText, type ActivityLine, type Stage } from './activityLines';
 
 /** Badges that always show all their text: Mantine's badge shortens its text with an ellipsis when its cell is narrow. */
 const BADGE_FULL = { root: { overflow: 'visible', maxWidth: 'none' }, label: { overflow: 'visible', textOverflow: 'clip' } } as const;
@@ -99,7 +99,7 @@ export function ActivityPage({ refreshMs }: { refreshMs?: number }) {
       {(
         <Paper withBorder>
           <Table highlightOnHover>
-            <Table.Thead><Table.Tr><Table.Th data-min-width={180} ta="center" style={{ whiteSpace: 'nowrap' }}>Status</Table.Th><Table.Th data-min-width={300}>Account</Table.Th><Table.Th>Progress</Table.Th><Table.Th ta="center" style={{ whiteSpace: 'nowrap' }}>Start time</Table.Th><Table.Th ta="center" style={{ whiteSpace: 'nowrap' }}>End time</Table.Th><Table.Th ta="center">Duration</Table.Th></Table.Tr></Table.Thead>
+            <Table.Thead><Table.Tr><Table.Th data-min-width={180} ta="center" style={{ whiteSpace: 'nowrap' }}>Status</Table.Th><Table.Th data-min-width={300}>Account</Table.Th><Table.Th>Progress</Table.Th><Table.Th ta="center" style={{ whiteSpace: 'nowrap' }}>PDF size</Table.Th><Table.Th ta="center" style={{ whiteSpace: 'nowrap' }}>Start time</Table.Th><Table.Th ta="center" style={{ whiteSpace: 'nowrap' }}>End time</Table.Th><Table.Th ta="center">Duration</Table.Th></Table.Tr></Table.Thead>
             <Table.Tbody>
               {lines.flatMap((l) => [(
                 <Table.Tr key={l.key}>
@@ -111,6 +111,7 @@ export function ActivityPage({ refreshMs }: { refreshMs?: number }) {
                     <Text size="sm" c={l.stalled || l.stage === 'Failed' ? 'red' : undefined}>{l.detail}</Text>
                     <Text size="xs" c="dimmed" style={{ overflowWrap: 'anywhere' }}>{l.name}</Text>
                   </Table.Td>
+                  <Table.Td ta="center" style={{ whiteSpace: 'nowrap' }}>{sizeText(l.pdfBytes)}</Table.Td>
                   <Table.Td ta="center" style={{ whiteSpace: 'nowrap' }}>{clock(l.start)}</Table.Td>
                   <Table.Td ta="center" style={{ whiteSpace: 'nowrap' }}>{clock(l.end)}</Table.Td>
                   <Table.Td ta="center" style={{ whiteSpace: 'nowrap' }}>{durationText(l, now)}</Table.Td>
@@ -121,14 +122,15 @@ export function ActivityPage({ refreshMs }: { refreshMs?: number }) {
                     <Table.Td ta="center"><Text size="xs" c="dimmed">Attempt {l.attempts!.length - i}</Text></Table.Td>
                     <Table.Td />
                     <Table.Td><Text size="sm" c="red">{a.detail}</Text></Table.Td>
+                    <Table.Td />
                     <Table.Td ta="center" style={{ whiteSpace: 'nowrap' }}>{clock(a.start)}</Table.Td>
                     <Table.Td ta="center" style={{ whiteSpace: 'nowrap' }}>{clock(a.end)}</Table.Td>
                     <Table.Td ta="center" style={{ whiteSpace: 'nowrap' }}>{elapsed(a.start, Date.parse(a.end))}</Table.Td>
                   </Table.Tr>
                 )) : []),
               ])}
-              {!data && !error && <Table.Tr><Table.Td colSpan={6}><Group justify="center" gap="xs" py="md" role="status"><Loader size="sm" /><Text c="dimmed">Loading…</Text></Group></Table.Td></Table.Tr>}
-              {data && lines.length === 0 && <Table.Tr><Table.Td colSpan={6}><Text c="dimmed" ta="center">Nothing in the inbox and nothing running.</Text></Table.Td></Table.Tr>}
+              {!data && !error && <Table.Tr><Table.Td colSpan={7}><Group justify="center" gap="xs" py="md" role="status"><Loader size="sm" /><Text c="dimmed">Loading…</Text></Group></Table.Td></Table.Tr>}
+              {data && lines.length === 0 && <Table.Tr><Table.Td colSpan={7}><Text c="dimmed" ta="center">Nothing in the inbox and nothing running.</Text></Table.Td></Table.Tr>}
             </Table.Tbody>
           </Table>
         </Paper>
