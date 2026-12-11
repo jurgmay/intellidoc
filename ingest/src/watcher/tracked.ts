@@ -32,7 +32,10 @@ export async function tracked<R extends Outcome | { kind: 'unmatched' }>(activit
   const id = await activity.start(kind, path.split(/[\\/]/).pop() ?? path, null, null, { bytes, withPdf: o.withPdf ?? kind === 'PDF check' });
   let last = 0;
   const report: Progress = (done, total, detail) => {
-    if (id === null || now() - last < (o.everyMs ?? 1000)) return;
+    // Counting updates are written at most every `everyMs`, but never lost when they matter: the start of a step (done 0, e.g. "Saving the job") and a finished count (done = total).
+    // Without that, the last tick of a long scan is dropped, and the row keeps showing "page 2,301 of 2,430" through everything that follows.
+    const matters = done === 0 || (total !== null && done >= total);
+    if (id === null || (now() - last < (o.everyMs ?? 1000) && !matters)) return;
     last = now();
     void activity.step(id, done, total, detail);
   };
