@@ -108,6 +108,11 @@ describe.skipIf(!hasDb)('composeJob', { timeout: 120_000 }, () => {
 
     // the automatic run leaves a batch that already has files alone
     expect((await composeJob({ pool, jobId, pdfDir, outDir, grey: null, onlyNew: true }))[0]!.skipped).toBe('already composed');
+    // ... and says so, counting it by its place in the job rather than starting again from 1
+    const said: string[] = [], finished: string[] = [];
+    await composeJob({ pool, jobId, pdfDir, outDir, grey: null, onlyNew: true, activity: { start: async () => 1, step: async (_i, _d, _t, detail) => { said.push(detail); }, finish: async (_i, _s, detail) => { finished.push(detail ?? ''); }, drop: async () => undefined } });
+    expect(said).toContain('Batch 1 of 1 already made.');
+    expect(finished).toEqual(['0 made now, 1 already made, 1 in all']);
 
     // once printed, the batch is left alone
     await pool.request().query(`UPDATE intellidoc.batch SET current_status = N'Printed' WHERE batch_id = ${batchId}`);

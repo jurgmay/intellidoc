@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type sql from 'mssql';
 import { AutoComposer } from '../src/compose/auto.js';
-import { claimRun, findSourcePdf, JobBusyError, PdfNotFiledError } from '../src/compose/job.js';
+import { claimRun, findSourcePdf, JobBusyError, madeSummary, PdfNotFiledError } from '../src/compose/job.js';
 import type { ActivityLog } from '../src/activity.js';
 
 const make = (o: { enabled?: boolean; jobs?: number[]; compose?: (id: number, wait: boolean) => Promise<{ batchCode: number; files: string[] }[]> }) => {
@@ -115,3 +115,11 @@ describe('claimRun', () => {
   });
 });
 
+
+describe('madeSummary', () => {
+  const made = (n: number) => Array.from({ length: n }, (_, i) => ({ batchCode: i, files: ['a.pdf'] }));
+  const skipped = (n: number, why: string) => Array.from({ length: n }, (_, i) => ({ batchCode: 100 + i, files: [] as string[], skipped: why }));
+  it('says how many batches were made when the run made them all', () => expect(madeSummary(made(3), 3)).toBe('3 of 3 batches made'));
+  it('says how many were made now and how many were already made on a resumed run', () => expect(madeSummary([...skipped(3, 'already composed'), ...made(22)], 25)).toBe('22 made now, 3 already made, 25 in all'));
+  it('does not count a batch left alone for another reason as already made', () => expect(madeSummary([...skipped(1, 'the batch is Printed'), ...made(2)], 2)).toBe('2 of 2 batches made'));
+});
