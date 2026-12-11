@@ -11,6 +11,9 @@ import { MakeDocketsPanel } from './MakeDocketsPanel';
 /** What each kind of data file is called on the screen. */
 const DATA_LABEL = { SignedForData: 'Signed for', TrackedData: 'Tracked', RecordedData: 'Recorded' } as const;
 
+/** The weight band column: the maximum weight of each band the batch is posted in, e.g. "100g" or "100g, 250g". */
+const weightBand = (b: Pick<DocketBatch, 'weightBandsG'>): string => b.weightBandsG.map((g) => `${g}g`).join(', ');
+
 /** A batch in the list to be docketed, with the mailpieces (by sequence number) to leave off its docket. */
 type Queued = DocketBatch & { hold: number[]; changes: PendingChange[] };
 /** A docketed batch with mailpieces left off its docket: confirming it dockets those, not the batch. */
@@ -99,11 +102,11 @@ export function DocketPage() {
         </Group>
         {rows.length > 0 && (
           <Table withTableBorder striped verticalSpacing="xs">
-            <Table.Thead><Table.Tr><Table.Th>Batch</Table.Th><Table.Th>Customer</Table.Th><Table.Th>Job</Table.Th><Table.Th>Service</Table.Th><Table.Th>Mailing date</Table.Th><Table.Th ta="right">Mailpieces</Table.Th><Table.Th>Status</Table.Th><Table.Th>Left off</Table.Th><Table.Th>Postage changed</Table.Th><Table.Th>Check</Table.Th><Table.Th /></Table.Tr></Table.Thead>
+            <Table.Thead><Table.Tr><Table.Th>Batch</Table.Th><Table.Th>Customer</Table.Th><Table.Th>Postal provider</Table.Th><Table.Th>Postal service</Table.Th><Table.Th>Postal format</Table.Th><Table.Th>Weight band</Table.Th><Table.Th>Mailing date</Table.Th><Table.Th ta="right">Mailpieces</Table.Th><Table.Th>Status</Table.Th><Table.Th>Left off</Table.Th><Table.Th>Postage changed</Table.Th><Table.Th>Check</Table.Th><Table.Th /></Table.Tr></Table.Thead>
             <Table.Tbody>
               {rows.map((r) => (
                 <Table.Tr key={r.batchCode}>
-                  <Table.Td>{r.batchCode}</Table.Td><Table.Td>{r.customer}</Table.Td><Table.Td>{r.job}</Table.Td><Table.Td>{r.service}</Table.Td><Table.Td>{ukDate(r.mailingDate)}</Table.Td>
+                  <Table.Td>{r.batchCode}</Table.Td><Table.Td>{r.customer}</Table.Td><Table.Td>{r.provider}</Table.Td><Table.Td>{r.postalService}</Table.Td><Table.Td>{r.postalFormat}</Table.Td><Table.Td>{weightBand(r)}</Table.Td><Table.Td>{ukDate(r.mailingDate)}</Table.Td>
                   <Table.Td ta="right">{r.mailpieces}</Table.Td>
                   <Table.Td><Badge variant="light" color={r.status === 'Docketed' ? 'green' : r.status === 'Cancelled' ? 'gray' : 'blue'}>{r.status}</Badge></Table.Td>
                   <Table.Td>{isRelease(r) ? <Text size="sm">{`Docketing ${formatSequences(r.heldSequences)}`}</Text> : r.hold.length ? <Text size="sm">{formatSequences(r.hold)}</Text> : ''}</Table.Td>
@@ -126,11 +129,11 @@ export function DocketPage() {
         {pending && pending.length > 0 && (
           <ScrollArea.Autosize mah={420}>
             <Table withTableBorder striped verticalSpacing="xs" stickyHeader>
-              <Table.Thead><Table.Tr><Table.Th>Batch</Table.Th><Table.Th>Customer</Table.Th><Table.Th>Job</Table.Th><Table.Th>Service</Table.Th><Table.Th>Mailing date</Table.Th><Table.Th ta="right">Mailpieces</Table.Th><Table.Th>Status</Table.Th><Table.Th /></Table.Tr></Table.Thead>
+              <Table.Thead><Table.Tr><Table.Th>Batch</Table.Th><Table.Th>Customer</Table.Th><Table.Th>Postal provider</Table.Th><Table.Th>Postal service</Table.Th><Table.Th>Postal format</Table.Th><Table.Th>Weight band</Table.Th><Table.Th>Mailing date</Table.Th><Table.Th ta="right">Mailpieces</Table.Th><Table.Th>Status</Table.Th><Table.Th /></Table.Tr></Table.Thead>
               <Table.Tbody>
                 {pending.map((p) => (
                   <Table.Tr key={p.batchCode}>
-                    <Table.Td>{p.batchCode}</Table.Td><Table.Td>{p.customer}</Table.Td><Table.Td>{p.job}</Table.Td><Table.Td>{p.service}</Table.Td><Table.Td>{ukDate(p.mailingDate)}</Table.Td>
+                    <Table.Td>{p.batchCode}</Table.Td><Table.Td>{p.customer}</Table.Td><Table.Td>{p.provider}</Table.Td><Table.Td>{p.postalService}</Table.Td><Table.Td>{p.postalFormat}</Table.Td><Table.Td>{weightBand(p)}</Table.Td><Table.Td>{ukDate(p.mailingDate)}</Table.Td>
                     <Table.Td ta="right">{p.mailpieces}</Table.Td>
                     <Table.Td><Badge variant="light" color="blue">{p.status}</Badge></Table.Td>
                     <Table.Td>{rows.some((r) => r.batchCode === p.batchCode)
