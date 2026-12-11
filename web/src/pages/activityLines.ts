@@ -1,4 +1,4 @@
-import type { ActivityData } from '../api/activity';
+import type { ActivityData, ActivityRow } from '../api/activity';
 
 export type Stage = 'Making print files' | 'Processing' | 'Waiting' | 'Awaiting PDF' | 'Failed' | 'Completed';
 export interface ActivityLine {
@@ -69,13 +69,16 @@ export function buildLines(d: ActivityData, now: number = Date.now()): ActivityL
   // job, or the same file, becomes one line, newest attempt first, with the earlier attempts kept under it.
   /** The failed rows of one piece of work share a key: the job for print files, the file for an import or PDF check. */
   const workKey = (r: { kind: string; jobId: number | null; label: string }): string => (r.kind === 'Print files' ? `print:${r.jobId ?? r.label.toLowerCase()}` : `${r.kind}:${r.label.toLowerCase()}`);
-  // A failure is only news until the same work has succeeded: a later Done row for it (the retry worked) takes its failed rows off the list.
-  const lastDone = new Map<string, number>();
-  for (const r of d.recent.filter((x) => x.state === 'Done')) lastDone.set(workKey(r), Math.max(lastDone.get(workKey(r)) ?? 0, r.id));
+  /** The job a row is about, when it is known: its job number, or the job whose file name it shares. */
+  const jobIdOf = (r: { jobId: number | null; label: string }): number | null => jobOf(r)?.id ?? r.jobId;
+  // A failure is only news until the same work has started again or succeeded. A newer row clears it when it is for the same work and is running or Done,
+  // or when it is for the same job and is running (any step) or a PDF check that is Done (the PDF a failed job was waiting for has arrived).
+  const newer = [...d.running, ...d.recent.filter((x) => x.state === 'Done')];
+  const resolved = (f: ActivityRow): boolean => newer.some((x) => x.id > f.id && (workKey(x) === workKey(f) || (jobIdOf(f) !== null && jobIdOf(x) === jobIdOf(f) && (x.state === 'Running' || x.kind === 'PDF check'))));
   const failed = new Map<string, typeof d.recent>();
   for (const r of d.recent.filter((x) => x.state === 'Failed' && now - Date.parse(x.finishedAt ?? x.updatedAt) < FAILED_SHOWN_FOR_MS)) {
+    if (resolved(r)) continue;
     const k = workKey(r);
-    if ((lastDone.get(k) ?? 0) > r.id) continue;
     failed.set(k, [...(failed.get(k) ?? []), r]);
   }
   for (const [k, rows] of failed) {

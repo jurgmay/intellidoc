@@ -341,6 +341,16 @@ describe('ActivityPage retry', () => {
       expect(names([ok(7, 'f1.xml'), failedRow(5, { label: 'f1.xml' })])).toEqual([]);
       expect(names([ok(7, 'other.xml'), failedRow(5, { label: 'f1.xml' })])).toEqual(['f1.xml']);
     });
+    it('drops a failed row as soon as the same work, or its PDF check, is running again', () => {
+      const failedPrint = failedRow(5, { kind: 'Print files', label: 'Job 7: j7.pdf', jobId: 7, detail: 'The PDF "j7.pdf" is not in the processed folder' });
+      const names = (o: { running?: unknown[]; recent?: unknown[] }) => buildLines(data({ jobs: [job(7, { status: 'Awaiting PDF', composedBatchCount: 0 })], ...o }), Date.now()).filter((x) => x.stage === 'Failed').map((x) => x.name);
+      expect(names({ recent: [failedPrint] })).toEqual(['j7.pdf']);
+      expect(names({ recent: [failedPrint], running: [act(6, { kind: 'Print files', state: 'Running', label: 'Job 7: j7.pdf', jobId: 7 })] })).toEqual([]);
+      expect(names({ recent: [failedPrint], running: [act(6, { kind: 'PDF check', state: 'Running', label: 'j7.pdf' })] })).toEqual([]);   // the PDF arrived: its check shows, not the old error
+      expect(names({ recent: [act(6, { kind: 'PDF check', label: 'j7.pdf' }), failedPrint] })).toEqual([]);                                  // and when that check has finished
+      expect(names({ recent: [failedPrint], running: [act(6, { kind: 'Print files', state: 'Running', label: 'Job 8: j8.pdf', jobId: 8 })] })).toEqual(['j7.pdf']);   // another job's work changes nothing
+      expect(names({ running: [act(4, { kind: 'Print files', state: 'Running', label: 'Job 7: j7.pdf', jobId: 7 })], recent: [failedPrint] })).toEqual(['j7.pdf']);   // work that started before the failure does not clear it
+    });
     it('clears every attempt when the print files are made again', async () => {
       current = data({ jobs: [job(7)], recent: attempts() });
       page();
