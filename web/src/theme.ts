@@ -1,4 +1,4 @@
-import { createTheme, type MantineColorsTuple } from '@mantine/core';
+import { createTheme, Table, type MantineColorsTuple } from '@mantine/core';
 
 // Intellidoc blue (#3467B1) and cyan (#41B0D6), as used on the run sheet.
 const brand: MantineColorsTuple = ['#eef4fc', '#d9e5f5', '#b3c9ea', '#8aaddf', '#6694d6', '#4d82cf', '#3467b1', '#2c5898', '#244a80', '#1c3b66'];
@@ -11,4 +11,6 @@ export const theme = createTheme({
   fontFamily: 'Poppins, system-ui, -apple-system, Segoe UI, sans-serif',
   headings: { fontFamily: 'Poppins, system-ui, sans-serif', fontWeight: '600' },
   defaultRadius: 'md',
+  // Alternating row shading on every table, unless a table opts out with striped={false}.
+  components: { Table: Table.extend({ defaultProps: { striped: true } }) },
 });
