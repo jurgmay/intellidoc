@@ -31,11 +31,11 @@ describe('GET /api/settings', () => {
     expect(w).toMatchObject({ value: 12, group: 'Enclosing' });
     expect(w.usedBy).toMatch(/machine/i);
     expect(body.settings.find((s: { key: string }) => s.key === 'machineEnclosingEnvelopeSize').options).toEqual(['C5', 'C4']);
-    expect(body.groups).toEqual(['Weights and sizes', 'Enclosing', 'PDF and alerts', 'Print production settings', 'Page size', 'Envelope window', 'Sequence number', 'Data Matrix', 'Pack start dot', 'MRDF OCR code', 'MRDF Data Matrix', 'Network access', 'Workflow server', 'IntelliDoc folders', 'Bluecrest File-Based folders', 'Postal docketing', 'Production summary', 'Email settings', 'H-POD API settings', 'DocuWare archive', 'Data retention']);
+    expect(body.groups).toEqual(['Weights and sizes', 'Enclosing', 'PDF and alerts', 'Print production settings', 'Page size', 'Envelope window', 'Sequence number', 'Data Matrix', 'Pack start dot', 'MRDF OCR code', 'MRDF Data Matrix', 'Network access', 'Workflow server', 'IntelliDoc folders', 'Bluecrest File-Based folders', 'Postal docketing', 'Production days', 'Production summary', 'Email settings', 'H-POD API settings', 'DocuWare archive', 'Data retention']);
     expect(body.batchCode).toEqual({ highestUsed: 1041, next: 1042 });
   });
   it('every setting names a column, a group that exists and a description', () => {
-    for (const s of SETTINGS) { expect(s.column).toMatch(/^[a-z0-9_]+$/); expect(['Weights and sizes', 'Enclosing', 'PDF and alerts', 'Print production settings', 'Page size', 'Envelope window', 'Sequence number', 'Data Matrix', 'Pack start dot', 'MRDF OCR code', 'MRDF Data Matrix', 'Network access', 'Workflow server', 'IntelliDoc folders', 'Bluecrest File-Based folders', 'Postal docketing', 'Production summary', 'Email settings', 'H-POD API settings', 'DocuWare archive', 'Data retention']).toContain(s.group); expect(s.description.length).toBeGreaterThan(10); expect(s.usedBy.length).toBeGreaterThan(10); }
+    for (const s of SETTINGS) { expect(s.column).toMatch(/^[a-z0-9_]+$/); expect(['Weights and sizes', 'Enclosing', 'PDF and alerts', 'Print production settings', 'Page size', 'Envelope window', 'Sequence number', 'Data Matrix', 'Pack start dot', 'MRDF OCR code', 'MRDF Data Matrix', 'Network access', 'Workflow server', 'IntelliDoc folders', 'Bluecrest File-Based folders', 'Postal docketing', 'Production days', 'Production summary', 'Email settings', 'H-POD API settings', 'DocuWare archive', 'Data retention']).toContain(s.group); expect(s.description.length).toBeGreaterThan(10); expect(s.usedBy.length).toBeGreaterThan(10); }
   });
 });
 
@@ -413,26 +413,43 @@ describe('setting widths', () => {
   });
 });
 
-describe('production summary settings', () => {
-  it('start off, for 06:00 on Monday to Friday, skipping bank holidays', async () => {
-    const v = (await app.inject({ url: '/api/settings' })).json().settings.filter((x: { group: string }) => x.group === 'Production summary');
-    expect(Object.fromEntries(v.map((x: { key: string; value: unknown }) => [x.key, x.value]))).toEqual({
-      productionSummaryAutomatic: false, productionSummaryTime: '06:00', productionSummaryDays: 'Mon,Tue,Wed,Thu,Fri', productionSummarySkipBankHolidays: true, productionSummaryFolder: '', productionSummaryRecipients: '' });
-    expect(v.map((x: { type: string }) => x.type)).toEqual(['boolean', 'time', 'weekdays', 'boolean', 'text', 'emails']);
+describe('production days settings', () => {
+  const group = async (g: string) => (await app.inject({ url: '/api/settings' })).json().settings.filter((x: { group: string }) => x.group === g);
+  it('start as Monday to Friday, with bank holidays not production days', async () => {
+    const v = await group('Production days');
+    expect(Object.fromEntries(v.map((x: { key: string; value: unknown }) => [x.key, x.value]))).toEqual({ productionDays: 'Mon,Tue,Wed,Thu,Fri', productionDaysSkipBankHolidays: true });
+    expect(v.map((x: { type: string }) => x.type)).toEqual(['weekdays', 'boolean']);
   });
-  it('saves the switch, the time, the days (in week order), the bank holiday choice, the folder and the recipients, with a change log line each', async () => {
-    const r = await put({ productionSummaryAutomatic: true, productionSummaryTime: '05:45', productionSummaryDays: 'Sat, Mon,Wed', productionSummarySkipBankHolidays: false, productionSummaryFolder: ' C:\\summaries ', productionSummaryRecipients: 'a@x.com; b@x.com' });
+  it('saves the days (in week order) and the bank holiday choice, with a change log line each', async () => {
+    const r = await put({ productionDays: 'Sat, Mon,Wed', productionDaysSkipBankHolidays: false });
     expect(r.statusCode).toBe(200);
-    expect(store.values).toMatchObject({ productionSummaryAutomatic: true, productionSummaryTime: '05:45', productionSummaryDays: 'Mon,Wed,Sat', productionSummarySkipBankHolidays: false, productionSummaryFolder: 'C:\\summaries', productionSummaryRecipients: 'a@x.com, b@x.com' });
+    expect(store.values).toMatchObject({ productionDays: 'Mon,Wed,Sat', productionDaysSkipBankHolidays: false });
     const audit = (await app.inject({ url: '/api/settings/audit' })).json().rows.map((a: { setting: string; oldValue: string; newValue: string }) => `${a.setting}: ${a.oldValue} -> ${a.newValue}`);
-    expect(audit).toContain('Make it on these days: Mon,Tue,Wed,Thu,Fri -> Mon,Wed,Sat');
-    expect(audit).toContain('Do not make it on bank holidays: on -> off');
+    expect(audit).toContain('Production days: Mon,Tue,Wed,Thu,Fri -> Mon,Wed,Sat');
+    expect(audit).toContain('Bank holidays are not production days: on -> off');
   });
-  it('refuses a time that is not a time of day, and days that are not days or are none', async () => {
+  it('refuses days that are not days, or none', async () => {
+    expect((await put({ productionDays: 'Mon,Funday' })).json().errors.productionDays).toMatch(/days of the week/);
+    expect((await put({ productionDays: 5 })).json().errors.productionDays).toMatch(/days of the week/);
+    expect((await put({ productionDays: '' })).json().errors.productionDays).toMatch(/at least one day/);
+  });
+  it('no longer has the days or the bank holiday switch in the production summary group', async () => {
+    const keys = (await group('Production summary')).map((x: { key: string }) => x.key);
+    expect(keys).toEqual(['productionSummaryAutomatic', 'productionSummaryTime', 'productionSummaryFolder', 'productionSummaryRecipients']);
+  });
+});
+
+describe('production summary settings', () => {
+  it('start off, for 06:00, with no folder or recipients', async () => {
+    const v = (await app.inject({ url: '/api/settings' })).json().settings.filter((x: { group: string }) => x.group === 'Production summary');
+    expect(Object.fromEntries(v.map((x: { key: string; value: unknown }) => [x.key, x.value]))).toEqual({ productionSummaryAutomatic: false, productionSummaryTime: '06:00', productionSummaryFolder: '', productionSummaryRecipients: '' });
+    expect(v.map((x: { type: string }) => x.type)).toEqual(['boolean', 'time', 'text', 'emails']);
+  });
+  it('saves the switch, the time, the folder and the recipients, and refuses a time that is not a time of day', async () => {
+    const r = await put({ productionSummaryAutomatic: true, productionSummaryTime: '05:45', productionSummaryFolder: ' C:\\summaries ', productionSummaryRecipients: 'a@x.com; b@x.com' });
+    expect(r.statusCode).toBe(200);
+    expect(store.values).toMatchObject({ productionSummaryAutomatic: true, productionSummaryTime: '05:45', productionSummaryFolder: 'C:\\summaries' });
     for (const time of ['24:00', '6:00', '06:60', '', 'six', 600]) expect((await put({ productionSummaryTime: time })).json().errors.productionSummaryTime).toMatch(/time of day/);
-    expect((await put({ productionSummaryDays: 'Mon,Funday' })).json().errors.productionSummaryDays).toMatch(/days of the week/);
-    expect((await put({ productionSummaryDays: 5 })).json().errors.productionSummaryDays).toMatch(/days of the week/);
-    expect((await put({ productionSummaryDays: '' })).json().errors.productionSummaryDays).toMatch(/at least one day/);
     expect((await put({ productionSummaryRecipients: 'not-an-address' })).statusCode).toBe(422);
   });
 });

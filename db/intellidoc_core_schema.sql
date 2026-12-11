@@ -2193,3 +2193,41 @@ CREATE TABLE intellidoc.production_summary_file (
     emailed_at   DATETIME2(0)  NULL
 );
 GO
+
+/* ===========================================================================
+   43. PRODUCTION DAYS (migration 0032)
+   =========================================================================== */
+EXEC sp_rename N'intellidoc.settings.production_summary_days', N'production_days', N'COLUMN';
+EXEC sp_rename N'intellidoc.settings.production_summary_skip_bank_holidays', N'production_days_skip_bank_holidays', N'COLUMN';
+GO
+
+CREATE FUNCTION intellidoc.is_production_day (@d DATE) RETURNS BIT
+AS
+BEGIN
+    DECLARE @days NVARCHAR(30), @skip BIT;
+    SELECT @days = production_days, @skip = production_days_skip_bank_holidays FROM intellidoc.settings WHERE settings_id = 1;
+    -- 1 January 1900 was a Monday, so the remainder is 0 for Monday to 6 for Sunday
+    DECLARE @name NVARCHAR(3) = CASE DATEDIFF(DAY, '19000101', @d) % 7 WHEN 0 THEN N'Mon' WHEN 1 THEN N'Tue' WHEN 2 THEN N'Wed' WHEN 3 THEN N'Thu' WHEN 4 THEN N'Fri' WHEN 5 THEN N'Sat' ELSE N'Sun' END;
+    IF CHARINDEX(N',' + @name + N',', N',' + REPLACE(ISNULL(@days, N''), N' ', N'') + N',') = 0 RETURN 0;
+    IF @skip = 1 AND EXISTS (SELECT 1 FROM intellidoc.bank_holiday WHERE holiday_date = @d) RETURN 0;
+    RETURN 1;
+END;
+GO
+
+ALTER FUNCTION intellidoc.next_working_day (@from DATE) RETURNS DATE
+AS
+BEGIN
+    DECLARE @d DATE = DATEADD(DAY, 1, @from), @n INT = 0;
+    WHILE @n < 31 AND intellidoc.is_production_day(@d) = 0
+        SELECT @d = DATEADD(DAY, 1, @d), @n = @n + 1;
+    RETURN @d;
+END;
+GO
+
+ALTER FUNCTION intellidoc.mailing_date (@at DATETIME2(0), @same_day BIT) RETURNS DATE
+AS
+BEGIN
+    DECLARE @day DATE = CAST((@at AT TIME ZONE 'UTC') AT TIME ZONE 'GMT Standard Time' AS DATE);
+    RETURN CASE WHEN @same_day = 1 AND intellidoc.is_production_day(@day) = 1 THEN @day ELSE intellidoc.next_working_day(@day) END;
+END;
+GO

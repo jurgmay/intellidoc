@@ -120,3 +120,9 @@ After the address lines have gone (18 months), the name and postcode go too, onc
 
 - **`settings.production_summary_*`** hold the schedule of the production summary report: `_automatic` (off to start with), `_time` (UK time as `HH:MM`, `06:00` to start with, checked), `_days` (a comma list of `Mon` to `Sun`, Monday to Friday to start with), `_skip_bank_holidays` (on to start with; the days are those in `intellidoc.bank_holiday`), `_folder` and `_recipients` (the first address is the To, the rest Cc; either may be empty).
 - **`intellidoc.production_summary_file`** has one row for each mailing date the watcher has made the report for (the file name, if it was saved, the counts, and when it was e-mailed), so a restart never makes it twice. See `docs/production-summary.md`.
+
+## Production days (migration 0032)
+
+- **`settings.production_days`** (was `production_summary_days`; Monday to Friday to start with) and **`settings.production_days_skip_bank_holidays`** (was `production_summary_skip_bank_holidays`; on to start with) say which days work is done on. A day is a production day when it is one of the days and, if the second is on, not in `intellidoc.bank_holiday`. Existing values were kept.
+- **`intellidoc.is_production_day(date)`** applies them. **`intellidoc.next_working_day`** is now the next production day, and **`intellidoc.mailing_date`** moves a same-day service made on a non-production day to the next production day (it used to stay on the day it was made). Batches that already have a mailing date keep it.
+- Used by: the batch mailing date, the production summary schedule and the automatic postal dockets (see `docs/production-summary.md` and `docs/docketing.md`).

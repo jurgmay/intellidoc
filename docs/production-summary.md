@@ -23,12 +23,10 @@ Settings, **Production summary** (General tab):
 | --- | --- |
 | Make the production summary automatically | Off to start with. |
 | Make the production summary at | UK time, 24-hour (`06:00` to start with). |
-| Make it on these days | Tick the days of the week (Monday to Friday to start with). |
-| Do not make it on bank holidays | On to start with. The bank holidays are those on the Bank holidays tab. A bank holiday is skipped even on a ticked day. |
 | Production summary folder | Where the PDF is saved. Leave empty to only e-mail it. |
 | Production summary e-mail recipients | First address is the To, the rest Cc. Leave empty to only save it. |
 
-The watcher checks every minute. On a ticked day that is not an excluded bank holiday, once the UK clock has reached the set time, it makes the report for **that day's mailing date**, saves it and/or e-mails it, and records the date in `production_summary_file`. It does this once for each date: a restart does not repeat it, and if the watcher was not running at the set time it makes the report when it next runs that day (so switching the setting on after the time has passed makes today's report straight away). Nothing is made on a day that is not ticked, so there is no catching up afterwards.
+The watcher checks every minute. On a production day (Settings, General, Production days: the days of the week ticked, Monday to Friday to start with, and not a bank holiday unless the *Bank holidays are not production days* switch is off), once the UK clock has reached the set time, it makes the report for **that day's mailing date**, saves it and/or e-mails it, and records the date in `production_summary_file`. It does this once for each date: a restart does not repeat it, and if the watcher was not running at the set time it makes the report when it next runs that day (so switching the setting on after the time has passed makes today's report straight away). Nothing is made on a day that is not a production day, so there is no catching up afterwards.
 
 - A folder that is set but missing or not writable stops that day's report, with an error in the watcher log (once), and it tries again each minute until the folder works.
 - An e-mail that cannot be sent (no mail server, **Send e-mail** off, a refusal) is logged as an error. The report is still saved and recorded and is **not** sent again later; make it again from the Reports page and send it by hand.

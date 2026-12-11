@@ -99,13 +99,13 @@ describe('the e-mail', () => {
 });
 
 describe('ProductionSummaryScheduler', () => {
-  const settings = (o: Partial<SummarySettings> = {}): SummarySettings => ({ automatic: true, minutes: 360, days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'], skipBankHolidays: true, folder: '\\\\srv\\summaries', recipients: ['a@x.com'], ...o });
-  interface Over { s: SummarySettings; at: string; holidays: string[]; made: boolean; folderProblem: string | null; emailError: string | null; loadError: string }
+  const settings = (o: Partial<SummarySettings> = {}): SummarySettings => ({ automatic: true, minutes: 360, folder: '\\\\srv\\summaries', recipients: ['a@x.com'], ...o });
+  interface Over { s: SummarySettings; at: string; nonProduction: string[]; made: boolean; folderProblem: string | null; emailError: string | null; loadError: string }
   function make(over: Partial<Over> = {}) {
     const log: [string, string][] = []; const saved: string[] = []; const emailed: string[] = []; const recorded: unknown[] = []; const state = { made: over.made ?? false, marked: 0 };
     const summary = buildProductionSummary('2026-12-10', [B('A Co', null, 1, 'Hand enclosing', 5)]);
     const deps: SummaryDeps = {
-      settings: async () => over.s ?? settings(), isBankHoliday: async (d) => (over.holidays ?? []).includes(d), alreadyMade: async () => state.made,
+      settings: async () => over.s ?? settings(), isProductionDay: async (d) => !(over.nonProduction ?? []).includes(d), alreadyMade: async () => state.made,
       load: async (d) => { if (over.loadError) throw new Error(over.loadError); return { ...summary, mailingDate: d }; },
       render: async () => new Uint8Array([1, 2, 3]), save: async (folder, name) => { saved.push(`${folder}|${name}`); return name; }, folderProblem: async () => over.folderProblem ?? null,
       email: async (r, s) => { if (over.emailError) return { sent: false, to: [], cc: [], error: over.emailError }; emailed.push(`${r.join(',')}|${s.mailingDate}`); return { sent: true, to: [r[0]!], cc: r.slice(1), error: null }; },
@@ -125,7 +125,7 @@ describe('ProductionSummaryScheduler', () => {
     expect(t.log).toEqual([['info', 'Production summary for 10/12/2026: 1 batch(es), 5 mailpiece(s); saved as IntelliDoc_Production_Summary_10-12-26.pdf; e-mailed to a@x.com']]);
   });
   it('does nothing when it is off, before the time, or on a day that is not ticked', async () => {
-    for (const t of [make({ s: settings({ automatic: false }) }), make({ at: '2026-12-10T05:59:00Z' }), make({ at: '2026-12-12T07:00:00Z' }), make({ s: settings({ days: ['Mon'] }) })]) {
+    for (const t of [make({ s: settings({ automatic: false }) }), make({ at: '2026-12-10T05:59:00Z' }), make({ at: '2026-12-12T07:00:00Z', nonProduction: ['2026-12-12'] })]) {
       await t.s.run(); expect(t.saved).toEqual([]); expect(t.emailed).toEqual([]); expect(t.log).toEqual([]);
     }
   });
@@ -137,14 +137,14 @@ describe('ProductionSummaryScheduler', () => {
     const t = make({ s: settings({ minutes: 6 * 60 + 30 }), at: '2026-12-10T06:29:00Z' }); await t.s.run(); expect(t.saved).toEqual([]);
     const u = make({ s: settings({ minutes: 6 * 60 + 30 }), at: '2026-12-10T06:30:00Z' }); await u.s.run(); expect(u.saved).toHaveLength(1);
   });
-  it('skips a bank holiday on a ticked day when bank holidays are excluded, and makes it when they are not', async () => {
-    const skipped = make({ at: '2026-12-25T07:00:00Z', holidays: ['2026-12-25'] }); await skipped.s.run();
+  it('is not made on a day that is not a production day (a weekend, or a bank holiday while bank holidays are not production days), and is on one that is', async () => {
+    const skipped = make({ at: '2026-12-25T07:00:00Z', nonProduction: ['2026-12-25'] }); await skipped.s.run();
     expect(skipped.saved).toEqual([]); expect(skipped.log).toEqual([]);
-    const made = make({ at: '2026-12-25T07:00:00Z', holidays: ['2026-12-25'], s: settings({ skipBankHolidays: false }) }); await made.s.run();
+    const made = make({ at: '2026-12-25T07:00:00Z' }); await made.s.run();
     expect(made.saved).toEqual(['\\\\srv\\summaries|IntelliDoc_Production_Summary_25-12-26.pdf']);
   });
-  it('makes the report on a Saturday when Saturday is ticked', async () => {
-    const t = make({ at: '2026-12-12T07:00:00Z', s: settings({ days: ['Mon', 'Sat'] }) }); await t.s.run();
+  it('makes the report on a Saturday when Saturday is a production day', async () => {
+    const t = make({ at: '2026-12-12T07:00:00Z' }); await t.s.run();
     expect(t.saved).toHaveLength(1);
   });
   it('only saves when there are no recipients, and only e-mails when there is no folder', async () => {
@@ -179,7 +179,7 @@ describe('ProductionSummaryScheduler', () => {
   it('does not start a second run while one is going', async () => {
     let release!: () => void; let started = 0;
     const s = new ProductionSummaryScheduler({
-      settings: async () => { started++; await new Promise<void>((r) => { release = r; }); return settings({ automatic: false }); }, isBankHoliday: async () => false, alreadyMade: async () => false,
+      settings: async () => { started++; await new Promise<void>((r) => { release = r; }); return settings({ automatic: false }); }, isProductionDay: async () => true, alreadyMade: async () => false,
       load: async () => { throw new Error('unused'); }, render: async () => new Uint8Array(), save: async () => '', folderProblem: async () => null, email: async () => ({ sent: true, to: [], cc: [], error: null }),
       record: async () => undefined, markEmailed: async () => undefined, log: () => undefined, now: () => new Date(),
     });

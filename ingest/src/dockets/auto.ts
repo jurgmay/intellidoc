@@ -82,8 +82,7 @@ export function sqlSchedulerDeps(pool: sql.ConnectionPool, mailer: Mailer, log: 
   return {
     log, now: () => new Date(),
     settings: () => loadDocketSettings(pool),
-    isWorkingDay: async (date) => (await day(date).query<{ ok: number }>(`
-      SELECT CASE WHEN DATEDIFF(DAY, '19000101', CONVERT(DATE, @d, 23)) % 7 >= 5 OR EXISTS (SELECT 1 FROM intellidoc.bank_holiday WHERE holiday_date = CONVERT(DATE, @d, 23)) THEN 0 ELSE 1 END AS ok`)).recordset[0]!.ok === 1,
+    isWorkingDay: async (date) => (await day(date).query<{ ok: boolean }>('SELECT intellidoc.is_production_day(CONVERT(DATE, @d, 23)) AS ok')).recordset[0]!.ok === true,
     alreadyMade: async (date) => (await day(date).query<{ n: number }>(`
       SELECT COUNT(*) AS n FROM intellidoc.docket_file WHERE kind = N'MailingSummary' AND posting_date = CONVERT(DATE, @d, 23) AND created_by IS NULL`)).recordset[0]!.n > 0,
     docketed: async (date) => {
