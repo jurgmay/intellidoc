@@ -52,10 +52,15 @@ export function buildLines(d: ActivityData, now: number = Date.now()): ActivityL
     return { start: imported?.start ?? null, end };
   };
   const busy = new Set<string>();
+  /** Jobs whose print files are being made now: the job's own line is this running line, not a second one. */
+  const printingJobs = new Set<number>();
   for (const r of d.running) {
     busy.add(r.label.toLowerCase());
     const printing = r.kind === 'Print files';
-    lines.push({ key: `r${r.id}`, stage: printing ? 'Making print files' : 'Processing', name: fileOf(r), account: jobOf(r)?.customerName ?? early(r.label) ?? null, bytes: null, detail: r.stalled ? 'No progress for a while; the program doing this may have stopped.' : r.detail ?? (printing ? 'Starting.' : r.kind === 'PDF check' ? 'Checking the PDF.' : 'Importing the data.'),
+    const printingJob = printing ? jobOf(r) : undefined;
+    if (printingJob && printingJob.status !== 'Awaiting PDF') printingJobs.add(printingJob.id);
+    // The running line keeps the job's own key, so the row waiting for its print files becomes the row making them.
+    lines.push({ key: printingJob && printingJob.status !== 'Awaiting PDF' ? `c${printingJob.id}` : `r${r.id}`, stage: printing ? 'Making print files' : 'Processing', name: fileOf(r), account: jobOf(r)?.customerName ?? early(r.label) ?? null, bytes: null, detail: r.stalled ? 'No progress for a while; the program doing this may have stopped.' : r.detail ?? (printing ? 'Starting.' : r.kind === 'PDF check' ? 'Checking the PDF.' : 'Importing the data.'),
       progress: r.total ? { done: r.done ?? 0, total: r.total, unit: printing ? 'mailpieces' : 'pages' } : null, start: r.startedAt, end: null, waitingSince: null, stalled: r.stalled });
   }
   for (const f of d.inbox) {
@@ -87,10 +92,13 @@ export function buildLines(d: ActivityData, now: number = Date.now()): ActivityL
     lines.push({ key: `f:${k}`, stage: 'Failed', retry: { id: r.id, kind: r.kind, jobId: r.jobId, ids: newestFirst.map((x) => x.id) }, name: fileOf(r), account: jobOf(r)?.customerName ?? early(r.label) ?? null, bytes: null, detail: r.detail, progress: null, start: r.startedAt, end: r.finishedAt ?? r.updatedAt, waitingSince: null, stalled: false,
       ...(rows.length > 1 ? { attempts: newestFirst.map((x) => ({ id: x.id, detail: x.detail, start: x.startedAt, end: x.finishedAt ?? x.updatedAt })) } : {}) });
   }
-  for (const j of d.jobs.filter((x) => x.status !== 'Awaiting PDF').sort((a, b) => b.id - a.id)) {
+  for (const j of d.jobs.filter((x) => x.status !== 'Awaiting PDF' && !printingJobs.has(x.id)).sort((a, b) => b.id - a.id)) {
     const made = j.batchCount > 0 && j.composedBatchCount === j.batchCount;
-    lines.push({ key: `c${j.id}`, stage: j.status === 'PDF Rejected' ? 'Failed' : 'Completed', name: j.pdfFileName, account: j.customerName, bytes: null, detail: j.status === 'PDF Rejected' ? `PDF rejected (${j.pdfError ?? 'no reason given'}).` : made ? 'Print files created.' : j.composedBatchCount > 0 ? `Print files created for ${j.composedBatchCount} of ${j.batchCount} batches.` : 'Waiting to create print files.',
-      progress: null, ...jobTimes(j.id, doneByStem.get(j.baseName.toLowerCase()), j.receivedAt), waitingSince: null, stalled: false });
+    // Imported but no print files yet: it is still waiting, from when its last step finished.
+    const waiting = j.status !== 'PDF Rejected' && j.composedBatchCount === 0;
+    const times = jobTimes(j.id, doneByStem.get(j.baseName.toLowerCase()), j.receivedAt);
+    lines.push({ key: `c${j.id}`, stage: j.status === 'PDF Rejected' ? 'Failed' : waiting ? 'Waiting' : 'Completed', name: j.pdfFileName, account: j.customerName, bytes: null, detail: j.status === 'PDF Rejected' ? `PDF rejected (${j.pdfError ?? 'no reason given'}).` : made ? 'Print files created.' : j.composedBatchCount > 0 ? `Print files created for ${j.composedBatchCount} of ${j.batchCount} batches.` : 'Waiting to create print files.',
+      progress: null, start: waiting ? null : times.start, end: waiting ? null : times.end, waitingSince: waiting ? times.end : null, stalled: false });
   }
   // Stable: keep the order built above within a stage (the inbox is already in the watcher's order), and show the stages in ORDER.
   return lines.map((l, i) => ({ l, i })).sort((a, b) => ORDER.indexOf(a.l.stage) - ORDER.indexOf(b.l.stage) || a.i - b.i).map((x) => x.l);

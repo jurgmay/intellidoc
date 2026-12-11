@@ -26,12 +26,12 @@ describe('buildLines', () => {
       recent: [act(5, { state: 'Failed', detail: 'Bad XML', label: 'bad.xml' })],
     });
     const l = buildLines(d, NOW);
-    expect(l.map((x) => `${x.stage}:${x.name}`)).toEqual(['Making print files:j7.pdf', 'Processing:a.xml', 'Waiting:small.xml', 'Waiting:big.xml', 'Awaiting PDF:j2.pdf',
-      'Failed:bad.xml', 'Failed:j4.pdf', 'Completed:j3.pdf', 'Completed:j1.pdf']);
+    expect(l.map((x) => `${x.stage}:${x.name}`)).toEqual(['Making print files:j7.pdf', 'Processing:a.xml', 'Waiting:small.xml', 'Waiting:big.xml', 'Waiting:j3.pdf', 'Awaiting PDF:j2.pdf',
+      'Failed:bad.xml', 'Failed:j4.pdf', 'Completed:j1.pdf']);
     expect(l[0]!.progress).toEqual({ done: 120, total: 5000, unit: 'mailpieces' });
     expect(l[2]).toMatchObject({ detail: 'Ready.', bytes: 10 });
     expect(l[3]).toMatchObject({ detail: 'Waiting for the PDF.' });
-    expect(l[7]!.detail).toMatch(/^Waiting to create print files\./);
+    expect(l[4]).toMatchObject({ detail: 'Waiting to create print files.', waitingSince: '2026-11-22T10:03:00.000Z', start: null, end: null });   // imported, print files not started: waiting, not completed
     expect(l[8]!.detail).toMatch(/^Print files created\./);
   });
   it('shows the customer the watcher named from the XML for files waiting, being imported, or failed, before a job exists', () => {
@@ -50,6 +50,31 @@ describe('buildLines', () => {
   it('flags work that has stopped moving', () => {
     const l = buildLines(data({ running: [act(1, { state: 'Running', stalled: true })] }), NOW);
     expect(l[0]).toMatchObject({ stalled: true }); expect(l[0]!.detail).toMatch(/may have stopped/);
+  });
+});
+
+describe('a job waiting for its print files', () => {
+  const waitingJob = job(7, { composedBatchCount: 0 });
+  const running = (o: object = {}) => act(20, { kind: 'Print files', state: 'Running', label: 'Job 7: j7.pdf', jobId: 7, detail: 'Processing batch 1 of 2', done: 10, total: 100, finishedAt: null, startedAt: '2026-11-22T21:04:00.000Z', ...o });
+  it('is Waiting, not Completed, until print files are being made; a partly made job and a finished job stay Completed', () => {
+    const stage = (j: object) => buildLines(data({ jobs: [j] }), NOW)[0]!.stage;
+    expect(stage(waitingJob)).toBe('Waiting');
+    expect(stage(job(7, { composedBatchCount: 1 }))).toBe('Completed');
+    expect(stage(job(7))).toBe('Completed');
+  });
+  it('becomes the same row, not a second one, when its print files start, and goes back to one row when they finish', () => {
+    const before = buildLines(data({ jobs: [waitingJob] }), NOW);
+    const during = buildLines(data({ jobs: [waitingJob], running: [running()] }), NOW);
+    const after = buildLines(data({ jobs: [job(7)], recent: [act(20, { kind: 'Print files', label: 'Job 7: j7.pdf', jobId: 7 })] }), NOW);
+    expect(before.map((x) => `${x.stage}:${x.name}`)).toEqual(['Waiting:j7.pdf']);
+    expect(during.map((x) => `${x.stage}:${x.name}`)).toEqual(['Making print files:j7.pdf']);
+    expect(after.map((x) => `${x.stage}:${x.name}`)).toEqual(['Completed:j7.pdf']);
+    expect(new Set([before[0]!.key, during[0]!.key, after[0]!.key]).size).toBe(1);   // one row throughout
+    expect(during[0]).toMatchObject({ account: 'Acme', progress: { done: 10, total: 100, unit: 'mailpieces' } });
+  });
+  it('shows how long it has been waiting', () => {
+    const l = buildLines(data({ jobs: [waitingJob], recent: [act(3, { label: 'j7.xml', finishedAt: '2026-11-22T21:00:20.000Z' })] }), NOW);
+    expect(durationText(l[0]!, NOW)).toBe('waiting 4m 40s');
   });
 });
 
