@@ -8,7 +8,7 @@ import { SettingsPage } from './SettingsPage';
 import { workflowShare } from './SettingRow';
 
 const payload = {
-  groups: ['Enclosing', 'PDF and alerts', 'Print production settings', 'Page size', 'Envelope window', 'Sequence number', 'MRDF OCR code', 'MRDF Data Matrix', 'Network access', 'Workflow server', 'Production summary', 'Email settings', 'H-POD API settings'],
+  groups: ['Enclosing', 'PDF and alerts', 'Print production settings', 'Page size', 'Envelope window', 'Sequence number', 'MRDF OCR code', 'MRDF Data Matrix', 'Network access', 'Workflow server', 'Production days', 'Production summary', 'Email settings', 'H-POD API settings'],
   settings: [
     { key: 'machineEnclosingMaxSheets', group: 'Enclosing', label: 'Machine enclosing: maximum sheets per letter', type: 'integer', unit: 'sheets', min: 1, max: 500,
       description: 'The machine can enclose letters of up to this many sheets.', usedBy: 'Import: routes mailpieces.', appliesTo: 'Next file imported.', value: 12 },
@@ -23,8 +23,8 @@ const payload = {
     { key: 'workflowNetworkPath', group: 'Workflow server', label: 'Network path', type: 'text', description: 'Network path of the workflow server.', usedBy: 'Nothing yet.', appliesTo: 'Saved immediately.', value: '\\\\wf01' },
     { key: 'productionSummaryAutomatic', group: 'Production summary', label: 'Make the production summary automatically', type: 'boolean', description: 'The watcher makes the report each morning.', usedBy: 'The watcher.', appliesTo: 'Within a minute.', value: false },
     { key: 'productionSummaryTime', group: 'Production summary', label: 'Make the production summary at', type: 'time', unit: 'UK time', description: 'The time the report is made from.', usedBy: 'The watcher.', appliesTo: 'Within a minute.', value: '06:00' },
-    { key: 'productionSummaryDays', group: 'Production summary', label: 'Make it on these days', type: 'weekdays', description: 'The days of the week it is made on.', usedBy: 'The watcher.', appliesTo: 'Within a minute.', value: 'Mon,Tue,Wed,Thu,Fri' },
-    { key: 'productionSummarySkipBankHolidays', group: 'Production summary', label: 'Do not make it on bank holidays', type: 'boolean', description: 'Skips bank holidays.', usedBy: 'The watcher.', appliesTo: 'Within a minute.', value: true },
+    { key: 'productionDays', group: 'Production days', label: 'Production days', type: 'weekdays', description: 'The days of the week work is done on.', usedBy: 'The watcher.', appliesTo: 'Within a minute.', value: 'Mon,Tue,Wed,Thu,Fri' },
+    { key: 'productionDaysSkipBankHolidays', group: 'Production days', label: 'Bank holidays are not production days', type: 'boolean', description: 'Skips bank holidays.', usedBy: 'The watcher.', appliesTo: 'Within a minute.', value: true },
     { key: 'smtpServer', group: 'Email settings', label: 'SMTP server', type: 'text', description: 'The mail server.', usedBy: 'Test button.', appliesTo: 'Saved immediately.', value: '' },
     { key: 'smtpPort', group: 'Email settings', label: 'SMTP port', type: 'integer', unit: 'port', min: 1, max: 65535, description: 'The mail server port.', usedBy: 'Test button.', appliesTo: 'Saved immediately.', value: 587 },
     { key: 'smtpPassword', group: 'Email settings', label: 'SMTP password', type: 'secret', description: 'Stored encrypted.', usedBy: 'Test button.', appliesTo: 'Saved immediately.', value: '', isSet: false },
@@ -535,13 +535,14 @@ describe('DocuWare tab', () => {
 });
 
 describe('SettingsPage production summary schedule', () => {
-  it('shows the days as ticks, the time, and the bank holiday switch', async () => {
+  it('shows the production days as ticks with the bank holiday switch, and the summary time', async () => {
     wrap();
     expect(await screen.findByText('Production summary')).toBeInTheDocument();
+    expect(screen.getAllByText('Production days').length).toBeGreaterThan(0);
     for (const d of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']) expect(screen.getByRole('checkbox', { name: d })).toBeChecked();
     for (const d of ['Sat', 'Sun']) expect(screen.getByRole('checkbox', { name: d })).not.toBeChecked();
     expect(screen.getByLabelText(/Make the production summary at/)).toHaveValue('06:00');
-    expect(screen.getByRole('switch', { name: 'Do not make it on bank holidays' })).toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Bank holidays are not production days' })).toBeChecked();
   });
   it('saves the days in week order, the time and the bank holiday choice', async () => {
     wrap();
@@ -549,10 +550,10 @@ describe('SettingsPage production summary schedule', () => {
     await userEvent.click(screen.getByRole('checkbox', { name: 'Sat' }));
     await userEvent.click(screen.getByRole('checkbox', { name: 'Tue' }));
     fireEvent.change(screen.getByLabelText(/Make the production summary at/), { target: { value: '05:30' } });
-    await userEvent.click(screen.getByRole('switch', { name: 'Do not make it on bank holidays' }));
+    await userEvent.click(screen.getByRole('switch', { name: 'Bank holidays are not production days' }));
     expect(screen.getByText('3 unsaved changes')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
-    expect(calls.find((c) => c.method === 'PUT')!.body).toEqual({ values: { productionSummaryTime: '05:30', productionSummaryDays: 'Mon,Wed,Thu,Fri,Sat', productionSummarySkipBankHolidays: false } });
+    expect(calls.find((c) => c.method === 'PUT')!.body).toEqual({ values: { productionSummaryTime: '05:30', productionDays: 'Mon,Wed,Thu,Fri,Sat', productionDaysSkipBankHolidays: false } });
   });
 });

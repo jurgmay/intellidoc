@@ -189,7 +189,7 @@ export function BankHolidaysTab() {
     <Paper withBorder p="lg">
     <Title order={4} mb="md" c="brand.6">Bank holidays</Title>
     <Shell what="the bank holidays" state={s} history={[]}
-      intro={<>No mail is posted on a Saturday, a Sunday or one of these days. A batch for a normal service gets the next day that is none of them as its mailing date; a same-day service keeps the day it was made. England and Wales for 2026 and 2027 are already here: check them against the days your carriers do not collect, and add the next year before it starts. A change applies to batches made after it; batches already made keep their mailing date.</>}>
+      intro={<>By default these are never production days (Settings, General, Production days: the switch there can make them count as production days). A batch is always mailed on a production day: a normal service gets the next production day after it was made, and a same-day service keeps the day it was made unless that is not a production day, when it moves to the next one. England and Wales for 2026 and 2027 are already here: check them against the days your carriers do not collect, and add the next year before it starts. A change applies to batches made after it; batches already made keep their mailing date.</>}>
       <Group align="flex-end">
         <TextInput label="Date" type="date" value={date} onChange={(e) => setDate(e.currentTarget.value)} error={errors['date']} w={170} />
         <TextInput label="Name" placeholder="e.g. Good Friday" value={name} onChange={(e) => setName(e.currentTarget.value)} error={errors['name']} onKeyDown={(e) => { if (e.key === 'Enter') void add(); }} w={280} />

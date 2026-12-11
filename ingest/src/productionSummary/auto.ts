@@ -3,7 +3,6 @@ import { folderProblem, saveDocketFile } from '../dockets/files.js';
 import type { Mailer } from '../mail.js';
 import { summaryFileName, ukDateText, type ProductionSummary } from './data.js';
 import { sendSummaryEmail } from './email.js';
-import { daySelected } from './days.js';
 import { renderProductionSummary } from './pdf.js';
 import { loadProductionSummary } from './query.js';
 import { loadSummarySettings, type SummarySettings } from './settings.js';
@@ -20,7 +19,8 @@ export function ukClock(at: Date): { date: string; minutes: number; weekday: num
 
 export interface SummaryDeps {
   settings(): Promise<SummarySettings>;
-  isBankHoliday(date: string): Promise<boolean>;
+  /** Whether the date is a production day (Settings, Production days: the days of the week chosen, and not a bank holiday unless bank holidays count). */
+  isProductionDay(date: string): Promise<boolean>;
   /** The report has already been made by the watcher for this mailing date. */
   alreadyMade(date: string): Promise<boolean>;
   load(date: string): Promise<ProductionSummary>;
@@ -37,8 +37,7 @@ export interface SummaryDeps {
 }
 
 /**
- * Makes the production summary by itself when "Make the production summary automatically" is on (Settings): on each chosen day of the week, once the UK clock has reached the set time,
- * unless the day is a bank holiday and bank holidays are excluded. The report is for that day's mailing date. It saves the PDF in the folder and/or e-mails it. Call run() every minute.
+ * Makes the production summary by itself when "Make the production summary automatically" is on (Settings): on each production day (Settings, Production days), once the UK clock has reached the set time. The report is for that day's mailing date. It saves the PDF in the folder and/or e-mails it. Call run() every minute.
  * Each date is made once: what it did is kept in production_summary_file, so a restart does not make it twice. If the watcher is not running at the set time it makes the report
  * when it next runs that day. The Reports page can make it again by hand at any time.
  */
@@ -63,9 +62,8 @@ export class ProductionSummaryScheduler {
     const s = await this.d.settings();
     if (!s.automatic) return;
     const uk = ukClock(this.d.now());
-    if (!daySelected(s.days, uk.weekday)) return;
     if (uk.minutes < s.minutes) return;
-    if (s.skipBankHolidays && await this.d.isBankHoliday(uk.date)) return;
+    if (!(await this.d.isProductionDay(uk.date))) return;
     if (await this.d.alreadyMade(uk.date)) return;
     if (!s.folder && s.recipients.length === 0) { this.once(`nowhere|${uk.date}`, 'warn', 'The production summary is not made: neither a folder nor e-mail recipients are set (Settings, Production summary).'); return; }
     if (s.folder) {
@@ -94,7 +92,7 @@ export function sqlSummaryDeps(pool: sql.ConnectionPool, mailer: Mailer, log: Lo
   return {
     log, now: () => new Date(),
     settings: () => loadSummarySettings(pool),
-    isBankHoliday: async (date) => (await day(date).query<{ n: number }>('SELECT COUNT(*) AS n FROM intellidoc.bank_holiday WHERE holiday_date = CONVERT(DATE, @d, 23)')).recordset[0]!.n > 0,
+    isProductionDay: async (date) => (await day(date).query<{ ok: boolean }>('SELECT intellidoc.is_production_day(CONVERT(DATE, @d, 23)) AS ok')).recordset[0]!.ok === true,
     alreadyMade: async (date) => (await day(date).query<{ n: number }>('SELECT COUNT(*) AS n FROM intellidoc.production_summary_file WHERE mailing_date = CONVERT(DATE, @d, 23)')).recordset[0]!.n > 0,
     load: (date) => loadProductionSummary(pool, date),
     render: (s) => renderProductionSummary(s),

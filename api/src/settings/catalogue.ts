@@ -30,7 +30,7 @@ export interface SettingDef {
   appliesTo: string;
 }
 
-export const GROUPS = ['Weights and sizes', 'Enclosing', 'PDF and alerts', 'Print production settings', 'Page size', 'Envelope window', 'Sequence number', 'Data Matrix', 'Pack start dot', 'MRDF OCR code', 'MRDF Data Matrix', 'Network access', 'Workflow server', 'IntelliDoc folders', 'Bluecrest File-Based folders', 'Postal docketing', 'Production summary', 'Email settings', 'H-POD API settings', 'DocuWare archive', 'Data retention'] as const;
+export const GROUPS = ['Weights and sizes', 'Enclosing', 'PDF and alerts', 'Print production settings', 'Page size', 'Envelope window', 'Sequence number', 'Data Matrix', 'Pack start dot', 'MRDF OCR code', 'MRDF Data Matrix', 'Network access', 'Workflow server', 'IntelliDoc folders', 'Bluecrest File-Based folders', 'Postal docketing', 'Production days', 'Production summary', 'Email settings', 'H-POD API settings', 'DocuWare archive', 'Data retention'] as const;
 
 
 /** The information archived with each mailpiece, and the DocuWare index field it can go in (Settings, DocuWare archive). The ingest side maps these keys to ArchiveFields. */
@@ -479,26 +479,26 @@ export const SETTINGS: SettingDef[] = [
     appliesTo: 'Within a minute.',
   },
   {
+    key: 'productionDays', column: 'production_days', group: 'Production days', label: 'Production days', type: 'weekdays',
+    description: 'The days of the week work is done on. A batch is always mailed on a production day: if the day after it is made is not one (a weekend, say), its mailing date is the next that is. The production summary and the automatic postal dockets are made on production days only.',
+    usedBy: 'The mailing date of each new batch, the watcher\u2019s production summary and its automatic postal dockets.',
+    appliesTo: 'Batches made from now on; the mailing date of a batch that already exists does not change. The watcher\u2019s schedules within a minute.',
+  },
+  {
+    key: 'productionDaysSkipBankHolidays', column: 'production_days_skip_bank_holidays', group: 'Production days', label: 'Bank holidays are not production days', type: 'boolean',
+    description: 'When on, a bank holiday is never a production day, even on a day ticked above: a batch that would be mailed on one is mailed on the next production day (a Monday bank holiday gives Tuesday). When off, a bank holiday counts like any other day. The bank holidays are the ones listed on the Bank holidays tab.',
+    usedBy: 'The mailing date of each new batch, the watcher\u2019s production summary and its automatic postal dockets.',
+    appliesTo: 'Batches made from now on; the mailing date of a batch that already exists does not change. The watcher\u2019s schedules within a minute.',
+  },
+  {
     key: 'productionSummaryAutomatic', column: 'production_summary_automatic', group: 'Production summary', label: 'Make the production summary automatically', type: 'boolean',
-    description: 'When on, the watcher makes the production summary (the batches to be mailed today, by customer and brand, for production) on the days chosen below, once the time below has passed. It saves the PDF in the folder below and/or e-mails it to the recipients below. It makes it once for each day: if the watcher was not running at that time it makes it when it next runs that day. The report can also be made by hand at any time on the Reports page.',
+    description: 'When on, the watcher makes the production summary (the batches to be mailed today, by customer and brand, for production) on production days (see Production days), once the time below has passed. It saves the PDF in the folder below and/or e-mails it to the recipients below. It makes it once for each day: if the watcher was not running at that time it makes it when it next runs that day. The report can also be made by hand at any time on the Reports page.',
     usedBy: 'The watcher, checked every minute. It needs a folder or e-mail recipients (or both); the e-mail needs the mail server under Email settings.',
     appliesTo: 'Within a minute. Switching it on after the time has passed makes today\u2019s report straight away.',
   },
   {
     key: 'productionSummaryTime', column: 'production_summary_time', group: 'Production summary', label: 'Make the production summary at', type: 'time', unit: 'UK time',
     description: 'The time of day (UK time, 24-hour clock) from which the watcher makes the production summary, e.g. 06:00. The report is for that day\u2019s mailing date, so it reflects the batches imported up to this time.',
-    usedBy: 'The watcher, when Make the production summary automatically is on.',
-    appliesTo: 'Within a minute.',
-  },
-  {
-    key: 'productionSummaryDays', column: 'production_summary_days', group: 'Production summary', label: 'Make it on these days', type: 'weekdays',
-    description: 'The days of the week the production summary is made on. A day that is not ticked is skipped, whatever its date.',
-    usedBy: 'The watcher, when Make the production summary automatically is on.',
-    appliesTo: 'Within a minute.',
-  },
-  {
-    key: 'productionSummarySkipBankHolidays', column: 'production_summary_skip_bank_holidays', group: 'Production summary', label: 'Do not make it on bank holidays', type: 'boolean',
-    description: 'When on, the production summary is not made on a bank holiday, even on a day ticked above. The bank holidays are the ones listed on the Bank holidays tab.',
     usedBy: 'The watcher, when Make the production summary automatically is on.',
     appliesTo: 'Within a minute.',
   },
