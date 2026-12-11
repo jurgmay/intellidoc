@@ -62,9 +62,11 @@ export function buildLines(d: ActivityData, now: number = Date.now()): ActivityL
     busy.add(r.label.toLowerCase());
     const printing = r.kind === 'Print files';
     const printingJob = printing ? jobOf(r) : undefined;
+    // Only one running line can be the job's row; a second one for the same job (two runs overlapping) is its own row, so no two rows share a key.
+    const takesJobRow = !!printingJob && printingJob.status !== 'Awaiting PDF' && !printingJobs.has(printingJob.id);
     if (printingJob && printingJob.status !== 'Awaiting PDF') printingJobs.add(printingJob.id);
     // The running line keeps the job's own key, so the row waiting for its print files becomes the row making them.
-    lines.push({ key: printingJob && printingJob.status !== 'Awaiting PDF' ? `c${printingJob.id}` : `r${r.id}`, stage: printing ? 'Making print files' : 'Processing', name: fileOf(r), account: jobOf(r)?.customerName ?? early(r.label) ?? null, pdfBytes: printing ? pdfSizeOfJob(jobOf(r)) : r.withPdf || r.kind === 'PDF check' ? r.bytes ?? null : null, detail: r.stalled ? 'No progress for a while; the program doing this may have stopped.' : r.detail ?? (printing ? 'Starting.' : r.kind === 'PDF check' ? 'Checking the PDF.' : 'Importing the data.'),
+    lines.push({ key: takesJobRow ? `c${printingJob!.id}` : `r${r.id}`, stage: printing ? 'Making print files' : 'Processing', name: fileOf(r), account: jobOf(r)?.customerName ?? early(r.label) ?? null, pdfBytes: printing ? pdfSizeOfJob(jobOf(r)) : r.withPdf || r.kind === 'PDF check' ? r.bytes ?? null : null, detail: r.stalled ? 'No progress for a while; the program doing this may have stopped.' : r.detail ?? (printing ? 'Starting.' : r.kind === 'PDF check' ? 'Checking the PDF.' : 'Importing the data.'),
       progress: r.total ? { done: r.done ?? 0, total: r.total, unit: printing ? 'mailpieces' : 'pages' } : null, start: r.startedAt, end: null, waitingSince: null, stalled: r.stalled });
   }
   for (const f of d.inbox) {
