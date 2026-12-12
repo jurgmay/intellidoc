@@ -425,3 +425,79 @@ describe('ActivityPage retry', () => {
     });
   });
 });
+
+describe('Do next (waiting rows)', () => {
+  const inboxFile = (stem: string, size: number) => ({ stem, xmlName: `${stem}.xml`, xmlBytes: size, pdfName: `${stem}.pdf`, pdfBytes: 5, modifiedAt: '2026-11-22T21:04:00.000Z' });
+  it('can be asked for on waiting files, jobs awaiting a PDF and jobs waiting for print files, and on nothing else', () => {
+    const d = data({
+      running: [act(9, { state: 'Running', label: 'run.xml', detail: null })], inbox: [inboxFile('small', 10)],
+      jobs: [job(1), job(2, { status: 'Awaiting PDF', composedBatchCount: 0 }), job(3, { composedBatchCount: 0 })], recent: [act(5, { state: 'Failed', detail: 'Bad XML', label: 'bad.xml' })],
+    });
+    expect(buildLines(d, NOW).map((x) => `${x.stage}:${x.name}:${x.stem ?? '-'}`)).toEqual(['Processing:run.xml:-', 'Waiting:small.xml:small', 'Waiting:j3.pdf:j3', 'Awaiting PDF:j2.pdf:j2', 'Failed:bad.xml:-', 'Completed:j1.pdf:-']);
+  });
+  it('moves prioritised work to the front of its stage, in the order asked, and marks its place', () => {
+    const d = { ...data({ inbox: [inboxFile('a', 10), inboxFile('b', 20), inboxFile('c', 30)], jobs: [job(4, { composedBatchCount: 0 })] }), priorities: ['c', 'j4', 'a'] };
+    const l = buildLines(d, NOW);
+    expect(l.map((x) => `${x.name}:${x.prioritised ?? '-'}`)).toEqual(['c.xml:1', 'j4.pdf:2', 'a.xml:3', 'b.xml:-']);
+  });
+  it('ignores a request for work that is no longer waiting, and matches names without regard to case', () => {
+    const d = { ...data({ inbox: [inboxFile('Mixed', 10)], jobs: [job(1)] }), priorities: ['j1', 'mixed'] };
+    const l = buildLines(d, NOW);
+    expect(l.find((x) => x.name === 'j1.pdf')!.prioritised).toBeUndefined();
+    expect(l.find((x) => x.name === 'Mixed.xml')!.prioritised).toBe(2);
+  });
+  it('cannot be asked for on print files while they are not made automatically', () => {
+    const l = buildLines(data({ jobs: [job(3, { composedBatchCount: 0 })], autoCompose: false }), NOW);
+    expect(l[0]!.prioritiseBlocked).toMatch(/not made automatically/);
+    expect(buildLines(data({ jobs: [job(3, { composedBatchCount: 0 })], inbox: [inboxFile('a', 1)], autoCompose: false }), NOW).find((x) => x.name === 'a.xml')!.prioritiseBlocked).toBeUndefined();
+  });
+
+  describe('the button', () => {
+    let posts: { url: string; body: unknown }[];
+    beforeEach(() => {
+      posts = [];
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: { method?: string; body?: string }) => {
+        if (init?.method === 'POST') {
+          const body = JSON.parse(init.body ?? '{}') as { baseName: string };
+          posts.push({ url, body });
+          const set = new Set(current.priorities ?? []);
+          if (url.endsWith('/unprioritise')) set.delete(body.baseName); else set.add(body.baseName);
+          current = { ...current, priorities: [...set] };
+          return new Response(JSON.stringify({ ok: true }), { status: 200 });
+        }
+        return new Response(JSON.stringify(current), { status: 200 });
+      }));
+    });
+    const page = () => render(<MantineProvider theme={theme}><Notifications /><MemoryRouter><ActivityPage refreshMs={60_000} /></MemoryRouter></MantineProvider>);
+
+    it('asks for a waiting file to be done next, moves it up at once, and a second click cancels', async () => {
+      current = data({ inbox: [inboxFile('a', 10), inboxFile('b', 20)] });
+      page();
+      await userEvent.click(await screen.findByRole('button', { name: 'Do b.xml next' }));
+      await waitFor(() => expect(posts).toEqual([{ url: '/api/activity/prioritise', body: { baseName: 'b' } }]));
+      const cancel = await screen.findByRole('button', { name: 'Cancel doing b.xml next' });
+      expect(cancel).toHaveAttribute('aria-pressed', 'true');
+      const names = () => screen.getAllByRole('row').slice(1).map((r) => within(r).queryByText(/^[ab]\.xml$/)?.textContent);
+      expect(names()).toEqual(['b.xml', 'a.xml']);
+      await userEvent.click(cancel);
+      await waitFor(() => expect(posts[1]).toEqual({ url: '/api/activity/unprioritise', body: { baseName: 'b' } }));
+      await screen.findByRole('button', { name: 'Do b.xml next' });
+      expect(names()).toEqual(['a.xml', 'b.xml']);
+    });
+    it('has no button on running, failed or completed rows, and a disabled one when print files are not made automatically', async () => {
+      current = data({ running: [act(9, { state: 'Running', label: 'run.xml', detail: null })], jobs: [job(1), job(3, { composedBatchCount: 0 })], autoCompose: false, recent: [act(5, { state: 'Failed', detail: 'Bad XML', label: 'bad.xml', finishedAt: new Date().toISOString() })] });
+      page();
+      const b = await screen.findByRole('button', { name: 'Do j3.pdf next' });
+      expect(b).toBeDisabled();
+      expect(screen.getAllByRole('button', { name: /next$/ })).toHaveLength(1);
+    });
+    it('tells the user when the request fails', async () => {
+      current = data({ inbox: [inboxFile('a', 10)] });
+      vi.stubGlobal('fetch', vi.fn(async (_u: string, init?: { method?: string }) => (init?.method === 'POST' ? new Response(JSON.stringify({ error: 'Database down' }), { status: 500 }) : new Response(JSON.stringify(current), { status: 200 }))));
+      page();
+      await userEvent.click(await screen.findByRole('button', { name: 'Do a.xml next' }));
+      expect(await screen.findByText('Could not change the order')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Do a.xml next' })).toBeInTheDocument();
+    });
+  });
+});

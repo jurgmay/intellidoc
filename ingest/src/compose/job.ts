@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import sql from 'mssql';
 import { PDFDocument } from 'pdf-lib';
 import { applyDuePendingJobNumbers } from '../mssql/jobNumbers.js';
+import { clearPriorityForJob } from '../mssql/priority.js';
 import { buildRunSheet, paperFacts } from '../runsheet/data.js';
 import { renderRunSheet } from '../runsheet/pdf.js';
 import { loadRunSheetInputs } from '../runsheet/query.js';
@@ -105,6 +106,7 @@ export async function composeJob(o: ComposeJobOptions): Promise<ComposedBatch[]>
   try {
     const result = await composeJobBatches(o, job, act, log, todo, Math.max(1, pieces));
     await log.finish(act, 'Done', madeSummary(result, todo));
+    await clearPriorityForJob(o.pool, o.jobId);   // done: it no longer needs to be next
     return result;
   } catch (e) { await log.finish(act, 'Failed', (e as Error).message); throw e; }
 }

@@ -126,14 +126,23 @@ export async function saveComposition(pool: sql.ConnectionPool, batchId: number,
   }
 }
 
-/** Received jobs with a batch that still has mail to print and no print file yet, oldest first. */
+/**
+ * Received jobs with a batch that still has mail to print and no print file yet: the jobs someone asked to be done next first (in the order asked), then the rest, oldest first.
+ * A database without the priority table (not migrated yet) gives the usual oldest-first order.
+ */
 export async function jobsToCompose(pool: sql.ConnectionPool): Promise<number[]> {
-  return (await pool.request().query<{ job_id: number }>(`
-    SELECT DISTINCT j.job_id FROM intellidoc.job AS j INNER JOIN intellidoc.batch AS b ON b.job_id = j.job_id
-    WHERE j.status = N'Received' AND b.current_status = N'Created'
+  const needs = `j.status = N'Received' AND EXISTS (SELECT 1 FROM intellidoc.batch AS b WHERE b.job_id = j.job_id AND b.current_status = N'Created'
       AND NOT EXISTS (SELECT 1 FROM intellidoc.batch_file AS f WHERE f.batch_id = b.batch_id)
-      AND EXISTS (SELECT 1 FROM intellidoc.mailpiece AS m WHERE m.batch_id = b.batch_id AND m.is_cancelled = 0)
-    ORDER BY j.job_id`)).recordset.map((r) => Number(r.job_id));
+      AND EXISTS (SELECT 1 FROM intellidoc.mailpiece AS m WHERE m.batch_id = b.batch_id AND m.is_cancelled = 0))`;
+  try {
+    return (await pool.request().query<{ job_id: number }>(`
+      SELECT j.job_id FROM intellidoc.job AS j LEFT JOIN intellidoc.priority_work AS p ON p.base_name = LOWER(j.base_name)
+      WHERE ${needs}
+      ORDER BY CASE WHEN p.base_name IS NULL THEN 1 ELSE 0 END, p.requested_at, j.job_id`)).recordset.map((r) => Number(r.job_id));
+  } catch (e) {
+    if ((e as { number?: number }).number !== 208) throw e;   // 208: invalid object name, the table is not there yet
+    return (await pool.request().query<{ job_id: number }>(`SELECT j.job_id FROM intellidoc.job AS j WHERE ${needs} ORDER BY j.job_id`)).recordset.map((r) => Number(r.job_id));
+  }
 }
 
 /** The recipients of a batch's mailpieces, by mailpiece id, for the MRDF file: addressee and address lines, and the postcode. */

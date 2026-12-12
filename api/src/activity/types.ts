@@ -28,6 +28,12 @@ export interface ActivityStore {
   dismiss(id: number): Promise<void>;
   /** The customer the watcher named for each XML file, before it was imported: file name (lower case) -> customer name. */
   fileCustomers(): Promise<Record<string, string>>;
+  /** File stems (lower case) someone asked to have done next, in the order they asked. [] on a database that is not migrated yet. */
+  priorities(): Promise<string[]>;
+  /** Asks for this file stem (lower case) to be done next. Asking again changes nothing, so the first request keeps its place in the queue. */
+  prioritise(baseName: string): Promise<void>;
+  /** Cancels that request. */
+  unprioritise(baseName: string): Promise<void>;
 }
 /** Reads the watcher's inbox folder. */
 export interface InboxReader {
@@ -49,5 +55,7 @@ export interface ActivityResponse {
   fileCustomers: Record<string, string>;
   /** The "Make print files automatically" setting; when off, nothing makes print files until someone presses the button. */
   autoCompose: boolean;
+  /** File stems (lower case) asked to be done next, in the order asked. */
+  priorities: string[];
 }
 export const STALLED_AFTER_MS = 10 * 60_000;

@@ -55,7 +55,13 @@ export class AutoComposer {
     let done = 0;
     try {
       if (!(await (this.o.isEnabled ?? (async () => (await loadComposeSettings(this.o.pool)).autoCompose))())) return 0;
-      for (const jobId of await (this.o.listJobs ?? (() => jobsToCompose(this.o.pool)))()) {
+      // The list is asked for again after each job, so a job someone asks to be done next while another is being made goes next, not after the whole list.
+      const list = this.o.listJobs ?? (() => jobsToCompose(this.o.pool));
+      const tried = new Set<number>();
+      for (;;) {
+        const jobId = (await list()).find((id) => !tried.has(id));
+        if (jobId === undefined) break;
+        tried.add(jobId);
         const f = this.failures.get(jobId);
         if (f && this.now() < f.retryAt) continue;
         try {

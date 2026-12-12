@@ -49,6 +49,42 @@ describe('FolderWatcher', () => {
     expect(await w.scanOnce()).toBe(3);
     expect(calls.map((c) => c.split(/[\\/]/).pop())).toEqual(['z-small.xml', 'm-mid.xml', 'a-big.xml']);
   });
+  describe('priority ("Do next")', () => {
+    const mkp = (list: () => string[], onProcess?: (x: string) => void): FolderWatcher => new FolderWatcher(dirs, {
+      process: async (x) => { calls.push(x); onProcess?.(x); return next; },
+      priorities: async () => list(), log: (l, m) => { logs.push(`${l}:${m}`); }, now: () => t,
+    }, opts);
+    const names = (): string[] => calls.map((c) => c.split(/[\\/]/).pop()!);
+    const three = async (): Promise<void> => {
+      await put('a-big.xml', 'x'.repeat(500)); await put('a-big.pdf'); await put('z-small.xml', 'x'.repeat(5)); await put('z-small.pdf'); await put('m-mid.xml', 'x'.repeat(50)); await put('m-mid.pdf');
+    };
+    it('takes the files of a prioritised job first, whatever their size, then the rest smallest first', async () => {
+      const w = mkp(() => ['a-big']); await w.init(); await three();
+      await w.scanOnce(); t += 11_000; expect(await w.scanOnce()).toBe(3);
+      expect(names()).toEqual(['a-big.xml', 'z-small.xml', 'm-mid.xml']);
+    });
+    it('serves several prioritised jobs in the order they were asked for', async () => {
+      const w = mkp(() => ['m-mid', 'a-big']); await w.init(); await three();
+      await w.scanOnce(); t += 11_000; await w.scanOnce();
+      expect(names()).toEqual(['m-mid.xml', 'a-big.xml', 'z-small.xml']);
+    });
+    it('puts a job first when it is asked for while another is being imported, instead of after the whole list', async () => {
+      let list: string[] = [];
+      const w = mkp(() => list, (x) => { if (x.endsWith('z-small.xml')) list = ['a-big']; });   // asked for during the first import
+      await w.init(); await three();
+      await w.scanOnce(); t += 11_000;
+      expect(await w.scanOnce()).toBe(1);          // the pass stops after the import that saw the change...
+      expect(names()).toEqual(['z-small.xml']);
+      expect(await w.scanOnce()).toBe(2);          // ...and the next pass starts with the job asked for
+      expect(names()).toEqual(['z-small.xml', 'a-big.xml', 'm-mid.xml']);
+    });
+    it('goes on in the usual order when the priority list cannot be read', async () => {
+      const w = new FolderWatcher(dirs, { process: async (x) => { calls.push(x); return next; }, priorities: async () => { throw new Error('no table'); }, log: () => undefined, now: () => t }, opts);
+      await w.init(); await three();
+      await w.scanOnce(); t += 11_000; expect(await w.scanOnce()).toBe(3);
+      expect(names()).toEqual(['z-small.xml', 'm-mid.xml', 'a-big.xml']);
+    });
+  });
   it('breaks a tie in XML size by name', async () => {
     const w = mk(); await w.init();
     await put('b.xml', 'xx'); await put('b.pdf'); await put('a.xml', 'xx'); await put('a.pdf');
