@@ -1,7 +1,7 @@
-import { mkdir, readdir, rename, stat, writeFile, access } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile, access } from 'node:fs/promises';
 import { basename, join, parse } from 'node:path';
 
-export interface WatcherDirs { inbox: string; processing: string; processed: string; duplicates: string; failed: string }
+export interface WatcherDirs { inbox: string; processing: string; processed: string; duplicates: string; failed: string; /** Where the chunks of jobs still waiting for more chunks are kept (made when the watcher starts). Without it nothing is grouped. */ collecting?: string }
 
 export type Outcome =
   | { kind: 'processed' | 'duplicate'; summary: unknown }
@@ -25,12 +25,28 @@ export interface WatcherDeps {
    * ends the pass early so the next one starts with the new order (a long import does not hold an urgent job up for the rest of the list).
    */
   priorities?(): Promise<string[]>;
+  /**
+   * Which job a complete XML+PDF pair belongs to, if it can be told: the key (and a name to show) of the customer. Pairs of one customer that arrive within `collectMs`
+   * of each other (each arrival restarts the wait) are chunks of ONE job. Null = not a pair that can be grouped (an unknown account): it is handled alone, as an ordinary pair.
+   * When this and `processGroup` are both given, every pair is held for the wait before it is imported.
+   */
+  groupOf?(xmlPath: string): Promise<{ key: string; label: string } | null>;
+  /** A group's wait is over: import its chunks (one or more, in arrival order) as one job. */
+  processGroup?(group: GroupFiles): Promise<Outcome>;
+  /** Tells the Activity screen which jobs are waiting for more chunks and when their wait ends. `waiting` is every group still collecting. */
+  collectingChanged?(waiting: CollectingGroup[]): Promise<void>;
   /** Checked on every pass; false = wait for the pair even if processXmlOnly/attachPdf are given. Defaults to true. */
   xmlFirstEnabled?(): boolean;
   log(level: 'info' | 'warn' | 'error', msg: string): void;
   now(): number;
 }
+export interface GroupFiles { key: string; label: string; chunks: { xmlPath: string; pdfPath: string }[] }
+export interface CollectingGroup { key: string; label: string; chunks: number; lastChunkAt: number; closesAt: number }
+/** What is kept on disk for a group that is still waiting, so a restart loses nothing. */
+interface GroupState { key: string; label: string; dir: string; chunks: { xml: string; pdf: string }[]; lastChunkAt: number; notBefore?: number }
 export interface WatcherOptions {
+  /** A customer's job is complete when no further chunk has arrived for this long (each arrival restarts the wait). Default 5 minutes. */
+  collectMs?: number;
   /** A pair is only picked up when both files have been unchanged for this long (copy finished). */
   stableMs: number;
   retryMs: number;
@@ -61,6 +77,9 @@ export class FolderWatcher {
   /** XML files already named (stem|signature), so each is read once. */
   private named = new Set<string>();
   private nameFailed = new Set<string>();
+  /** Jobs still waiting for more chunks, by customer key. */
+  private groups = new Map<string, GroupState>();
+  private groupNotified = '';
 
   constructor(readonly dirs: WatcherDirs, private readonly deps: WatcherDeps, private readonly opts: WatcherOptions) {}
 
@@ -71,7 +90,10 @@ export class FolderWatcher {
       await rename(join(this.dirs.processing, f), await this.freeName(this.dirs.inbox, f));
       this.deps.log('warn', `Recovered ${f} from processing/ back to inbox`);
     }
+    if (this.grouping()) await this.loadGroups();
   }
+
+  private grouping(): boolean { return !this.opts.dryRun && !!this.dirs.collecting && !!this.deps.groupOf && !!this.deps.processGroup; }
 
   /** One pass over the inbox. Returns the number of pairs handled. Files are handled strictly one pair at a time, smallest XML first. */
   async scanOnce(): Promise<number> {
@@ -158,8 +180,13 @@ export class FolderWatcher {
         handled++;
         continue;
       }
+      if (this.grouping()) {
+        const staged = await this.stagePair(stem, f.xml, f.pdf);
+        if (staged !== 'alone') { if (staged === 'staged') handled++; continue; }
+      }
       if (await this.handlePair(stem, f.xml, f.pdf)) handled++;
     }
+    if (this.grouping()) handled += await this.closeDueGroups();
     return handled;
   }
 
@@ -208,7 +235,7 @@ export class FolderWatcher {
   waiting(): number {
     let n = 0;
     for (const [stem, v] of this.seen) if (!(this.opts.dryRun && this.handledDry.has(`${stem}|${v.sig}`))) n++;
-    return n;
+    return n + this.groups.size;
   }
 
   /** Poll until aborted. Errors in one pass never stop the loop. */
@@ -220,6 +247,126 @@ export class FolderWatcher {
         signal.addEventListener('abort', () => { clearTimeout(t); res(); }, { once: true });
       });
     }
+  }
+
+  /** Reads the groups a previous run left in the collecting folder (each has a group.json), so their waits carry on. */
+  private async loadGroups(): Promise<void> {
+    const root = this.dirs.collecting!;
+    for (const d of await readdir(root, { withFileTypes: true })) {
+      if (!d.isDirectory()) continue;
+      try {
+        const g = JSON.parse(await readFile(join(root, d.name, 'group.json'), 'utf8')) as GroupState;
+        g.dir = join(root, d.name);
+        this.groups.set(g.key, g);
+        this.deps.log('info', `Job for ${g.label} was waiting for more chunks (${g.chunks.length} so far)`);
+      } catch { this.deps.log('warn', `${d.name} in the collecting folder has no usable group.json; left alone`); }
+    }
+    await this.notifyGroups();
+  }
+
+  private async saveGroup(g: GroupState): Promise<void> {
+    const { dir, ...rest } = g;
+    await writeFile(join(dir, 'group.json'), `${JSON.stringify(rest, null, 2)}\n`, 'utf8');
+  }
+
+  private async notifyGroups(): Promise<void> {
+    const ms = this.opts.collectMs ?? 5 * 60_000;
+    const list: CollectingGroup[] = [...this.groups.values()].map((g) => ({ key: g.key, label: g.label, chunks: g.chunks.length, lastChunkAt: g.lastChunkAt, closesAt: Math.max(g.lastChunkAt + ms, g.notBefore ?? 0) }));
+    const sig = JSON.stringify(list);
+    if (sig === this.groupNotified) return;
+    try { await this.deps.collectingChanged?.(list); this.groupNotified = sig; } catch (e) { this.deps.log('warn', `Could not tell the Activity screen about waiting jobs: ${(e as Error).message}`); }
+  }
+
+  /**
+   * A complete pair of a customer: moved into that customer's waiting job (made if there is none), and the wait starts again. 'alone' = it cannot be grouped, handle it as an ordinary pair.
+   * The files are renamed into the collecting folder, which also checks the copy has finished.
+   */
+  private async stagePair(stem: string, xml: string, pdf: string): Promise<'staged' | 'alone' | 'skipped'> {
+    let g: { key: string; label: string } | null;
+    try { g = await this.deps.groupOf!(join(this.dirs.inbox, xml)); } catch (e) {
+      this.notBefore.set(stem, this.deps.now() + this.opts.retryMs);
+      this.deps.log('warn', `${xml}: could not tell which customer it is for yet (${(e as Error).message}); will retry in ${Math.round(this.opts.retryMs / 1000)}s`);
+      return 'skipped';
+    }
+    if (!g) return 'alone';
+    const key = g.key.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'customer';
+    const dir = join(this.dirs.collecting!, key);
+    const group = this.groups.get(key) ?? { key, label: g.label, dir, chunks: [], lastChunkAt: 0 };
+    if (group.chunks.some((c) => c.xml.toLowerCase() === xml.toLowerCase() || c.pdf.toLowerCase() === pdf.toLowerCase())) {
+      this.deps.log('warn', `${xml}: a chunk with that name is already waiting for ${g.label}; left in the inbox`);
+      this.notBefore.set(stem, this.deps.now() + this.opts.retryMs);
+      return 'skipped';
+    }
+    await mkdir(dir, { recursive: true });
+    try { await rename(join(this.dirs.inbox, xml), join(dir, xml)); } catch (e) {
+      this.deps.log('info', `${xml} not ready (${(e as NodeJS.ErrnoException).code ?? 'busy'})`); this.seen.delete(stem); return 'skipped';
+    }
+    try { await rename(join(this.dirs.inbox, pdf), join(dir, pdf)); } catch (e) {
+      await rename(join(dir, xml), join(this.dirs.inbox, xml));
+      this.deps.log('info', `${pdf} not ready (${(e as NodeJS.ErrnoException).code ?? 'busy'})`); this.seen.delete(stem); return 'skipped';
+    }
+    group.chunks.push({ xml, pdf });
+    group.lastChunkAt = this.deps.now();
+    delete group.notBefore;
+    this.groups.set(key, group);
+    await this.saveGroup(group);
+    this.seen.delete(stem);
+    this.deps.log('info', `${xml}: chunk ${group.chunks.length} of the job for ${group.label}; the job is complete if nothing more arrives within ${Math.round((this.opts.collectMs ?? 5 * 60_000) / 1000)}s`);
+    await this.notifyGroups();
+    return 'staged';
+  }
+
+  /** Imports every group whose wait is over, one at a time. */
+  private async closeDueGroups(): Promise<number> {
+    const ms = this.opts.collectMs ?? 5 * 60_000;
+    let n = 0;
+    for (const g of [...this.groups.values()]) {
+      const now = this.deps.now();
+      if (now - g.lastChunkAt < ms || (g.notBefore ?? 0) > now) continue;
+      if (await this.closeGroup(g)) n++;
+    }
+    await this.notifyGroups();
+    return n;
+  }
+
+  /** Claims the group's files (renaming them into processing/), imports the job and files all of it together: a problem in any chunk fails the whole job. */
+  private async closeGroup(g: GroupState): Promise<boolean> {
+    const names = g.chunks.flatMap((c) => [c.xml, c.pdf]);
+    for (const n of names) if (await exists(join(this.dirs.processing, n))) { this.deps.log('warn', `${n}: name clash in processing/, skipping the job for ${g.label}`); g.notBefore = this.deps.now() + this.opts.retryMs; return false; }
+    const claimed: string[] = [];
+    for (const n of names) {
+      try { await rename(join(g.dir, n), join(this.dirs.processing, n)); claimed.push(n); } catch (e) {
+        for (const c of claimed.reverse()) await rename(join(this.dirs.processing, c), join(g.dir, c)).catch(() => undefined);
+        g.notBefore = this.deps.now() + this.opts.retryMs;
+        this.deps.log('info', `${n} not ready (${(e as NodeJS.ErrnoException).code ?? 'busy'}); the job for ${g.label} will be tried again`);
+        return false;
+      }
+    }
+    const first = g.chunks[0]!;
+    this.deps.log('info', `Processing the job for ${g.label}: ${g.chunks.length} chunk${g.chunks.length === 1 ? '' : 's'}`);
+    let outcome: Outcome;
+    try {
+      outcome = await this.deps.processGroup!({ key: g.key, label: g.label, chunks: g.chunks.map((c) => ({ xmlPath: join(this.dirs.processing, c.xml), pdfPath: join(this.dirs.processing, c.pdf) })) });
+    } catch (e) { outcome = { kind: 'failed', summary: {}, message: `Unexpected error: ${(e as Error).stack ?? (e as Error).message}` }; }
+    if (outcome.kind === 'retry') {
+      for (const n of names) await rename(join(this.dirs.processing, n), join(g.dir, n));
+      g.notBefore = this.deps.now() + this.opts.retryMs;
+      this.deps.log('warn', `${g.label}: ${outcome.message}; will retry in ${Math.round(this.opts.retryMs / 1000)}s`);
+      return true;
+    }
+    const dest = outcome.kind === 'processed' ? this.dirs.processed : outcome.kind === 'duplicate' ? this.dirs.duplicates : this.dirs.failed;
+    const firstFinal = await this.freeName(dest, first.xml);
+    const prefix = basename(firstFinal).slice(0, basename(firstFinal).length - first.xml.length);
+    for (const n of names) await rename(join(this.dirs.processing, n), join(dest, `${prefix}${n}`));
+    await writeFile(join(dest, `${prefix}${parse(first.xml).name}.${outcome.kind === 'failed' ? 'error.txt' : 'result.json'}`), outcome.kind === 'failed'
+      ? `${outcome.message}\n\n${JSON.stringify(outcome.summary, null, 2)}\n`
+      : `${JSON.stringify(outcome.summary, null, 2)}\n`, 'utf8');
+    // The chunks of a job that has several, so a failed job can be put back whole (Activity, Retry)
+    if (g.chunks.length > 1) await writeFile(join(dest, `${prefix}${parse(first.xml).name}.chunks.json`), `${JSON.stringify({ chunks: g.chunks }, null, 2)}\n`, 'utf8');
+    this.deps.log(outcome.kind === 'failed' ? 'error' : 'info', `${first.xml}: ${outcome.kind}${outcome.kind === 'failed' ? ` - ${outcome.message.split('\n')[0]}` : ''}`);
+    this.groups.delete(g.key);
+    await rm(g.dir, { recursive: true, force: true });
+    return true;
   }
 
   private noteOrphan(stem: string, file: string, now: number): void {

@@ -50,7 +50,7 @@ export const ACTIVE_REFRESH_MS = 1500;
 export const IDLE_REFRESH_MS = 3000;
 
 /** Active means something is waiting in the inbox or being worked on now. */
-export const isBusy = (d: ActivityData | null): boolean => d !== null && (d.inbox.length > 0 || d.running.length > 0);
+export const isBusy = (d: ActivityData | null): boolean => d !== null && (d.inbox.length > 0 || d.running.length > 0 || (d.collecting?.length ?? 0) > 0);
 
 /** What the watcher is doing: the inbox, what is being imported or printed, and what has finished. Refreshes itself: quicker while busy, slower when idle. `refreshMs` forces one rate (used by tests). */
 export function ActivityPage({ refreshMs }: { refreshMs?: number }) {

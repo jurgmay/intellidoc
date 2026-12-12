@@ -4,6 +4,8 @@ import type { Progress } from './activity.js';
 /** Persistence port. The MSSQL implementation maps onto the intellidoc.* schema (not included/tested here). */
 export interface Repository {
   packExists(guid: string): Promise<boolean>;
+  /** Whether a chunk of a job supplied as chunks has been imported (a chunk can only be sent once). */
+  chunkExists?(guid: string): Promise<boolean>;
   /** Must be atomic: all rows or none. */
   saveJob(result: IngestResult, progress?: Progress): Promise<void>;
 }
@@ -47,12 +49,15 @@ export interface PdfTracker {
 export class InMemoryRepository implements Repository, PdfTracker {
   readonly jobs: IngestResult[] = [];
   private guids = new Set<string>();
+  private chunkGuids = new Set<string>();
   async packExists(guid: string): Promise<boolean> { return this.guids.has(guid); }
+  async chunkExists(guid: string): Promise<boolean> { return this.chunkGuids.has(guid); }
   /** Test clock for the PDF tracker. */
   now = (): number => Date.now();
   readonly tracked: { jobId: number; result: IngestResult; status: string; savedAt: number; alerts: number; lastAlert: number | null; error?: string }[] = [];
   async saveJob(r: IngestResult, _progress?: Progress): Promise<void> {
     for (const p of r.packs) this.guids.add(p.parsed.guid);
+    for (const c of r.chunks ?? []) this.chunkGuids.add(c.guid);
     this.jobs.push(r);
     this.tracked.push({ jobId: this.tracked.length + 1, result: r, status: r.pdfReceived ? 'Received' : 'Awaiting PDF', savedAt: this.now(), alerts: 0, lastAlert: null });
   }

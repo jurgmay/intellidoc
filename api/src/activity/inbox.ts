@@ -1,4 +1,4 @@
-import { access, readdir, rename, stat } from 'node:fs/promises';
+import { access, readdir, readFile, rename, stat } from 'node:fs/promises';
 import { join, parse, resolve } from 'node:path';
 import { ConflictError } from '../errors.js';
 import type { InboxItem, InboxReader } from './types.js';
@@ -44,7 +44,19 @@ export class FsInboxReader implements InboxReader {
     const prefix = failedPrefix(names, name);
     if (prefix === null) throw new ConflictError(`${name} is not in the failed folder. It may already have been moved.`);
     const wanted = [name];
-    if (withPartner) { const partner = `${parse(name).name}.pdf`; if (names.some((n) => n.toLowerCase() === `${prefix}${partner}`.toLowerCase())) wanted.push(partner); }
+    const filed = (f: string): boolean => names.some((n) => n.toLowerCase() === `${prefix}${f}`.toLowerCase());
+    const listFile = names.find((n) => n.toLowerCase() === `${prefix}${parse(name).name}.chunks.json`.toLowerCase());
+    if (withPartner && listFile) {
+      // A job that arrived as several chunks: every chunk's XML and PDF that was filed with it goes back (the watcher wrote the list beside the error note)
+      let chunks: unknown;
+      try { chunks = (JSON.parse((await readFile(join(failedDir, listFile), 'utf8')).replace(/^\uFEFF/, '')) as { chunks?: unknown }).chunks; } catch { chunks = undefined; }
+      for (const c of Array.isArray(chunks) ? chunks : []) {
+        for (const f of [(c as { xml?: unknown })?.xml, (c as { pdf?: unknown })?.pdf]) {
+          if (typeof f === 'string' && !/[\\/]/.test(f) && f.toLowerCase() !== name.toLowerCase() && filed(f)) wanted.push(f);
+        }
+      }
+      if (filed(`${parse(name).name}.pdf`) && !wanted.some((w) => w.toLowerCase() === `${parse(name).name}.pdf`.toLowerCase())) wanted.push(`${parse(name).name}.pdf`);
+    } else if (withPartner) { const partner = `${parse(name).name}.pdf`; if (filed(partner)) wanted.push(partner); }
     for (const w of wanted) if (await exists(join(dir, w))) throw new ConflictError(`${w} is already in the inbox.`);
     const put: string[] = [];
     for (const w of wanted) {

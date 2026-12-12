@@ -1,6 +1,6 @@
 import type { ActivityData, ActivityRow } from '../api/activity';
 
-export type Stage = 'Making print files' | 'Processing' | 'Waiting' | 'Awaiting PDF' | 'Failed' | 'Completed';
+export type Stage = 'Making print files' | 'Processing' | 'Collecting chunks' | 'Waiting' | 'Awaiting PDF' | 'Failed' | 'Completed';
 export interface ActivityLine {
   key: string; stage: Stage; /** The file this is about (shown in the Progress column). */ name: string; /** The customer's account name, when it is known (not for a file that has not been imported yet). */ account: string | null; /** Size of the PDF in bytes, when it has arrived and its size is known. */ pdfBytes: number | null; detail: string | null; progress: { done: number; total: number; unit: 'mailpieces' | 'items' } | null;
   /** When the work started and, once it has, ended (ISO); null when it has not started or the time is not known. */
@@ -8,6 +8,8 @@ export interface ActivityLine {
   /** When a file arrived or a job started waiting (ISO), for how long it has been waiting; null when it is not waiting. */
   waitingSince: string | null;
   stalled: boolean;
+  /** For a job waiting for more chunks: when its wait ends (ms, this computer's clock). */
+  endsAt?: number;
   /**
    * The file name without its extension, lower case: what "Do next" is asked for. Only on lines that are waiting (in the inbox, awaiting the PDF, or waiting for print files).
    * `prioritised` is the place in the queue (1 = first) once it has been asked for; `prioritiseBlocked` says why it cannot be asked for.
@@ -19,7 +21,7 @@ export interface ActivityLine {
   attempts?: { id: number; detail: string | null; start: string; end: string }[];
 }
 
-export const ORDER: Stage[] = ['Making print files', 'Processing', 'Waiting', 'Awaiting PDF', 'Failed', 'Completed'];
+export const ORDER: Stage[] = ['Making print files', 'Processing', 'Collecting chunks', 'Waiting', 'Awaiting PDF', 'Failed', 'Completed'];
 const FAILED_SHOWN_FOR_MS = 6 * 3_600_000;
 
 /**
@@ -74,6 +76,12 @@ export function buildLines(d: ActivityData, now: number = Date.now()): ActivityL
     lines.push({ key: takesJobRow ? `c${printingJob!.id}` : `r${r.id}`, stage: printing ? 'Making print files' : 'Processing', name: fileOf(r), account: jobOf(r)?.customerName ?? early(r.label) ?? null, pdfBytes: printing ? pdfSizeOfJob(jobOf(r)) : r.withPdf || r.kind === 'PDF check' ? r.bytes ?? null : null, detail: r.stalled ? 'No progress for a while; the program doing this may have stopped.' : r.detail ?? (printing ? 'Starting.' : r.kind === 'PDF check' ? 'Checking the PDF.' : 'Importing the data.'),
       progress: r.total ? { done: r.done ?? 0, total: r.total, unit: printing ? 'mailpieces' : 'items' } : null, start: r.startedAt, end: null, waitingSince: null, stalled: r.stalled });
   }
+  for (const c of d.collecting ?? []) {
+    const left = Math.max(0, Math.round(((c.endsAt ?? now + c.secondsLeft * 1000) - now) / 1000));
+    lines.push({ key: `w${c.key}`, stage: 'Collecting chunks', name: `${c.chunks} chunk${c.chunks === 1 ? '' : 's'} received`, account: c.label, pdfBytes: null,
+      detail: left > 0 ? `Waiting for more chunks. The job is complete in ${countdown(left)} unless another chunk arrives.` : 'No more chunks arrived; the job is being imported.',
+      progress: null, start: c.lastChunkAt, end: null, waitingSince: null, stalled: false, endsAt: c.endsAt ?? now + c.secondsLeft * 1000 });
+  }
   for (const f of d.inbox) {
     if ((f.xmlName && busy.has(f.xmlName.toLowerCase())) || (f.pdfName && busy.has(f.pdfName.toLowerCase()))) continue;
     lines.push({ key: `i${f.stem}`, stem: f.stem.toLowerCase(), stage: 'Waiting', name: f.xmlName ?? f.pdfName ?? f.stem, account: jobByStem.get(f.stem.toLowerCase())?.customerName ?? early(f.xmlName) ?? null, pdfBytes: f.pdfBytes, detail: f.xmlName ? (f.pdfName ? 'Ready' : 'Waiting for the PDF') + '.' : 'Waiting for the data.', progress: null, start: null, end: null, waitingSince: f.modifiedAt, stalled: false });
@@ -118,7 +126,9 @@ export function buildLines(d: ActivityData, now: number = Date.now()): ActivityL
   return lines.map((l, i) => ({ l, i })).sort((a, b) => ORDER.indexOf(a.l.stage) - ORDER.indexOf(b.l.stage) || rank(a.l) - rank(b.l) || a.i - b.i).map((x) => x.l);
 }
 
-export const COLOUR: Record<Stage, string> = { 'Making print files': 'blue', Processing: 'blue', Waiting: 'gray', 'Awaiting PDF': 'yellow', Failed: 'red', Completed: 'green' };
+/** Minutes and seconds left, e.g. 3:07. */
+export const countdown = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+export const COLOUR: Record<Stage, string> = { 'Making print files': 'blue', Processing: 'blue', 'Collecting chunks': 'violet', Waiting: 'gray', 'Awaiting PDF': 'yellow', Failed: 'red', Completed: 'green' };
 /** A file size the way Windows shows it: 1024-based, one decimal from KB up; blank when not known. */
 export function sizeText(bytes: number | null): string {
   if (bytes === null) return '';
@@ -132,6 +142,7 @@ export const clock = (iso: string | null): string => (iso ? new Date(iso).toLoca
 /** The Duration column: how long it has been running or waiting, or how long it took. */
 export function durationText(l: ActivityLine, now: number): string {
   if (l.stage === 'Making print files' || l.stage === 'Processing') return l.start ? elapsed(l.start, now) : '';
+  if (l.endsAt !== undefined) return `${countdown(Math.max(0, Math.round((l.endsAt - now) / 1000)))} left`;
   if (l.waitingSince) return `waiting ${elapsed(l.waitingSince, now)}`;
   return l.start && l.end ? elapsed(l.start, Date.parse(l.end)) : '';
 }

@@ -1,10 +1,11 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import sql from 'mssql';
 import { PDFDocument } from 'pdf-lib';
 import { composeBatch } from '../compose/compose.js';
 import { loadComposeSettings, loadJobToCompose } from '../compose/db.js';
-import { findSourcePdf } from '../compose/job.js';
+import { assertSourcesFiled, sourceSetForJob } from '../compose/job.js';
+import type { SourceSet } from '../compose/sources.js';
 import type { GreyConverter } from '../compose/grey.js';
 import { batchKeywords } from '../compose/keywords.js';
 import { planBatch } from '../compose/plan.js';
@@ -70,8 +71,8 @@ export async function makeSpoilsRun(o: SpoilsRunOptions): Promise<SpoilsRunResul
   if (!wanted.length) return { problem: `Nothing to reprint for batch ${o.batchCode}: no spoilt mailpiece is waiting.` };
   if (job.status !== 'Received') return { problem: `Job ${jobId} is "${job.status}"; its PDF has to be received first.` };
 
-  let source: Uint8Array;
-  try { source = new Uint8Array(await readFile(await findSourcePdf(o.pdfDir, job.pdfFileName))); } catch (e) { return { problem: (e as Error).message }; }
+  let source: SourceSet;
+  try { await assertSourcesFiled(job, o.pdfDir); source = sourceSetForJob(job, o.pdfDir); } catch (e) { return { problem: (e as Error).message }; }
   const settings = await loadComposeSettings(o.pool);
   const ids = new Set(wanted.map((w) => w.mailpieceId));
   const mailpieces = batch.mailpieces.filter((m) => ids.has(m.mailpieceId));

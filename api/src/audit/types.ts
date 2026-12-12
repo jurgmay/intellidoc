@@ -4,6 +4,7 @@ export const MAX_AUDIT = 300;
 export interface AuditEvent { type: string; at: string; by: string | null; note: string | null }
 export interface AuditPack {
   packId: number; packGuid: string; jobGuid: string; position: number; sequence: number | null; startPage: number; pageCount: number;
+  /** A job supplied as chunks: the PDF of this pack's chunk (startPage is a page of it). Absent when the job has one PDF, the job's own. */ pdfFile?: string;
   releaseDate: string; receivedAt: string; references: Record<string, string>;
   /** Who submitted it (the export's Source: owner account and user). */
   ownerAccount: string; ownerUser: string;

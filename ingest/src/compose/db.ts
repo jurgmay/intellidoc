@@ -26,7 +26,14 @@ export async function loadComposeSettings(pool: sql.ConnectionPool): Promise<Com
   };
 }
 
-export interface JobToCompose { jobId: number; status: string; pdfFileName: string; batches: BatchToCompose[] }
+/** A chunk of a job supplied as chunks: its PDF, and the pages in the chunks before it. */
+export interface ComposeChunk { chunkId: number; pdfFileName: string; pageOffset: number }
+export interface JobToCompose {
+  jobId: number; status: string; pdfFileName: string;
+  /** Empty for a job with one PDF (pdfFileName); otherwise one per chunk, in arrival order, and each pack's pages are pages of its chunk's PDF. */
+  chunks: ComposeChunk[];
+  batches: BatchToCompose[];
+}
 export interface BatchToCompose {
   batchId: number; batchCode: number; status: string; paperName: string | null; mailpieces: PlanMailpiece[];
   /** The customer's MRDF details; null when the customer does not use MRDF. */
@@ -39,6 +46,9 @@ export interface BatchToCompose {
 export async function loadJobToCompose(pool: sql.ConnectionPool, jobId: number): Promise<JobToCompose> {
   const job = (await pool.request().input('j', sql.BigInt, jobId).query<{ status: string; pdf_file_name: string }>('SELECT status, pdf_file_name FROM intellidoc.job WHERE job_id = @j')).recordset[0];
   if (!job) throw new Error(`Job ${jobId} does not exist`);
+  const chunks = (await pool.request().input('j', sql.BigInt, jobId).query<{ chunk_id: number; pdf_file_name: string; page_offset: number }>(
+    'SELECT chunk_id, pdf_file_name, page_offset FROM intellidoc.job_chunk WHERE job_id = @j ORDER BY chunk_number')).recordset
+    .map((c) => ({ chunkId: Number(c.chunk_id), pdfFileName: c.pdf_file_name, pageOffset: c.page_offset }));
   // The customer (the owner of the account tree the batch belongs to) holds the MRDF switch, account code and return address
   const batches = (await pool.request().input('j', sql.BigInt, jobId).query<{ batch_id: number; batch_code: number; current_status: string; paper_name: string | null; use_mrdf: boolean; account_code: string; return_address: string | null; logo1: string | null; logo2: string | null; archive: boolean; archive_customer_tag: string | null; archive_provider_tag: string | null; archive_directory_tag: string | null }>(
     `SELECT b.batch_id, b.batch_code, b.current_status, pa.name AS paper_name, o.is_use_mrdf AS use_mrdf, o.account_code, o.return_address, o.logo1, o.logo2,
@@ -49,17 +59,18 @@ export async function loadJobToCompose(pool: sql.ConnectionPool, jobId: number):
 
   const rows = (await pool.request().input('j', sql.BigInt, jobId).query<{
     batch_id: number; mailpiece_id: number; sequence_number: number | null; is_cancelled: boolean; colour_mode: string; is_address_matching: boolean;
-    pack_id: number; start_page: number; end_page: number; owner_account: string; owner_user: string; release_date: Date; document_sequence: number; option_colour: string;
+    pack_id: number; start_page: number; end_page: number; chunk_id: number | null; page_offset: number | null; owner_account: string; owner_user: string; release_date: Date; document_sequence: number; option_colour: string;
   }>(`
     SELECT m.batch_id, m.mailpiece_id, m.sequence_number, m.is_cancelled,
            COALESCE((SELECT a.colour_mode FROM intellidoc.v_account_owner AS o INNER JOIN intellidoc.account AS a ON a.account_id = o.owner_account_id WHERE o.account_id = m.submitting_account_id), N'ORIGINAL') AS colour_mode,
            COALESCE((SELECT TOP 1 a.is_address_matching FROM intellidoc.v_account_setting_source AS s INNER JOIN intellidoc.account AS a ON a.account_id = s.source_account_id
                      WHERE s.account_id = m.account_id AND s.setting = N'matching' ORDER BY s.depth), 0) AS is_address_matching,
-           p.pack_id, p.start_page, p.end_page, src.owner_account, src.owner_user, p.release_date, p.document_sequence, os.colour AS option_colour
+           p.pack_id, p.start_page, p.end_page, p.chunk_id, ch.page_offset, src.owner_account, src.owner_user, p.release_date, p.document_sequence, os.colour AS option_colour
     FROM intellidoc.mailpiece AS m
     INNER JOIN intellidoc.pack AS p ON p.mailpiece_id = m.mailpiece_id
     INNER JOIN intellidoc.option_set AS os ON os.option_set_id = p.option_set_id
     INNER JOIN intellidoc.source AS src ON src.source_id = p.source_id
+    LEFT JOIN intellidoc.job_chunk AS ch ON ch.chunk_id = p.chunk_id
     WHERE m.job_id = @j AND m.batch_id IS NOT NULL ORDER BY m.mailpiece_id, p.pack_id`)).recordset;
 
   const byBatch = new Map<number, Map<number, PlanMailpiece>>();
@@ -72,11 +83,11 @@ export async function loadJobToCompose(pool: sql.ConnectionPool, jobId: number):
       m = { mailpieceId: Number(x.mailpiece_id), sequenceNumber: x.sequence_number, isCancelled: Boolean(x.is_cancelled), colourMode: mode, isAddressMatching: Boolean(x.is_address_matching), packs: [] };
       mps.set(x.mailpiece_id, m);
     }
-    m.packs.push({ packId: Number(x.pack_id), startPage: x.start_page, endPage: x.end_page, ownerAccount: x.owner_account, ownerUser: x.owner_user, releaseDate: x.release_date,
+    m.packs.push({ packId: Number(x.pack_id), startPage: x.start_page, endPage: x.end_page, ...(x.chunk_id !== null ? { chunkId: Number(x.chunk_id), orderPage: (x.page_offset ?? 0) + x.start_page } : {}), ownerAccount: x.owner_account, ownerUser: x.owner_user, releaseDate: x.release_date,
       documentSequence: x.document_sequence, forceMono: /^mono/i.test(x.option_colour.trim()) });
   }
   return {
-    jobId, status: job.status, pdfFileName: job.pdf_file_name,
+    jobId, status: job.status, pdfFileName: job.pdf_file_name, chunks,
     batches: batches.map((b) => ({ batchId: Number(b.batch_id), batchCode: Number(b.batch_code), status: b.current_status, paperName: b.paper_name, mailpieces: [...(byBatch.get(b.batch_id)?.values() ?? [])],
       mrdf: b.use_mrdf ? { accountCode: b.account_code, returnAddress: (b.return_address ?? '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean), logo1: b.logo1, logo2: b.logo2 } : null,
       archive: b.archive ? { customerTag: b.archive_customer_tag, providerTag: b.archive_provider_tag, directoryTag: b.archive_directory_tag } : null })),

@@ -11,11 +11,13 @@ export interface Config {
   xmlFirst: boolean;
   pdfWaitMinutes: number;
   pdfReminderMinutes: number;
+  /** A customer's job is complete when no further chunk has arrived for this many minutes (default 5); each chunk that arrives starts the wait again. */
+  chunkWindowMinutes: number;
 }
 
 export class ConfigError extends Error {}
 
-/** Environment (the folders, mail, DocuWare login, Ghostscript and postcode check are in Settings): INTELLIDOC_DB, INTELLIDOC_SECRET_KEY, POLL_SECONDS(5), STABLE_SECONDS(10), RETRY_SECONDS(60), PDF_ENGINE(auto|qpdf|pdflib), LOG_FILE; XML_FIRST(1), PDF_WAIT_MINUTES(30), PDF_REMINDER_MINUTES(=wait) only until Settings is read. Flags: --dry-run, --once. */
+/** Environment (the folders, mail, DocuWare login, Ghostscript and postcode check are in Settings): INTELLIDOC_DB, INTELLIDOC_SECRET_KEY, POLL_SECONDS(5), STABLE_SECONDS(10), RETRY_SECONDS(60), PDF_ENGINE(auto|qpdf|pdflib), LOG_FILE; XML_FIRST(1), PDF_WAIT_MINUTES(30), PDF_REMINDER_MINUTES(=wait) only until Settings is read; CHUNK_WINDOW_MINUTES(5) how long a customer's job waits for another chunk. Flags: --dry-run, --once. */
 export function loadConfig(env: NodeJS.ProcessEnv, argv: string[]): Config {
   const need = (k: string): string => { const v = env[k]; if (!v) throw new ConfigError(`Missing setting ${k}`); return v; };
   const num = (k: string, def: number): number => {
@@ -33,5 +35,6 @@ export function loadConfig(env: NodeJS.ProcessEnv, argv: string[]): Config {
     xmlFirst: env['XML_FIRST'] !== '0',
     pdfWaitMinutes: num('PDF_WAIT_MINUTES', 30),
     pdfReminderMinutes: num('PDF_REMINDER_MINUTES', num('PDF_WAIT_MINUTES', 30)),
+    chunkWindowMinutes: num('CHUNK_WINDOW_MINUTES', 5),
   };
 }

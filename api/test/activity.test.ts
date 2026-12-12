@@ -158,6 +158,14 @@ describe('retrying a failed row', () => {
   });
 });
 
+describe('jobs waiting for more chunks', () => {
+  it('are in the response with the time left in each wait', async () => {
+    store.waiting = [{ key: 'acme', label: 'Acme Ltd', chunks: 3, lastChunkAt: '2026-12-12T23:00:00.000Z', secondsLeft: 187 }];
+    const r = (await app.inject({ method: 'GET', url: '/api/activity' })).json();
+    expect(r.collecting).toEqual(store.waiting);
+  });
+});
+
 describe('FsInboxReader.restoreFailed', () => {
   const make = (failedFiles: string[], inboxFiles: string[] = []) => {
     const dir = mkdtempSync(join(tmpdir(), 'intellidoc-failed-')); mkdirSync(join(dir, 'inbox')); mkdirSync(join(dir, 'failed'));
@@ -192,6 +200,21 @@ describe('FsInboxReader.restoreFailed', () => {
     await expect(reader.restoreFailed('job.xml', true)).rejects.toThrow(/job\.pdf is already in the inbox/);
     expect(existsSync(join(dir, 'failed', 'job.xml'))).toBe(true);
     await expect(new FsInboxReader({}).restoreFailed('x.xml', true)).rejects.toThrow(/WATCH_DIR/);
+  });
+  it('a failed job that arrived as several chunks goes back whole: the XML and PDF of every chunk listed beside the error note', async () => {
+    const list = JSON.stringify({ chunks: [{ xml: 'c1.xml', pdf: 'c1.pdf' }, { xml: 'C2.xml', pdf: 'C2.pdf' }] });
+    const { dir, reader } = make(['c1.xml', 'c1.pdf', 'C2.xml', 'C2.pdf', 'other.xml', 'c1.error.txt']);
+    writeFileSync(join(dir, 'failed', 'c1.chunks.json'), list);
+    expect(await reader.restoreFailed('c1.xml', true)).toEqual(['c1.xml', 'c1.pdf', 'C2.xml', 'C2.pdf']);
+    expect(existsSync(join(dir, 'inbox', 'C2.pdf'))).toBe(true);
+    expect(existsSync(join(dir, 'failed', 'other.xml'))).toBe(true);       // not part of the job
+    expect(existsSync(join(dir, 'failed', 'c1.error.txt'))).toBe(true);
+  });
+  it('a list that cannot be read still puts the XML and its PDF back', async () => {
+    const { dir, reader } = make(['c1.xml', 'c1.pdf', 'c2.xml']);
+    writeFileSync(join(dir, 'failed', 'c1.chunks.json'), '{ nope');
+    expect(await reader.restoreFailed('c1.xml', true)).toEqual(['c1.xml', 'c1.pdf']);
+    expect(existsSync(join(dir, 'failed', 'c2.xml'))).toBe(true);
   });
   it('finds the newest prefixed copy, ignoring case', () => {
     expect(failedPrefix(['A.XML'], 'a.xml')).toBe('');

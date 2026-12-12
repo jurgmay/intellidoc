@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { basename, parse } from 'node:path';
-import { ingest } from '../ingest.js';
+import { ingest, ingestSources, type IngestSource } from '../ingest.js';
 import { readOwnerAccounts } from '../parser.js';
 import { summarise } from '../summary.js';
 import type { PdfInspector } from '../pdf.js';
@@ -10,7 +10,8 @@ import { validatePageRanges } from '../ingest.js';
 import type { Mailer } from '../mail.js';
 import type { Progress } from '../activity.js';
 import type { ReferenceData } from '../reference.js';
-import type { Outcome } from './folderWatcher.js';
+import type { GroupFiles, Outcome } from './folderWatcher.js';
+import type { IngestResult } from '../types.js';
 
 const TRANSIENT_CODES = new Set(['ECONNCLOSED', 'ECONNRESET', 'ECONNREFUSED', 'ETIMEOUT', 'ESOCKET', 'ETIMEDOUT', 'ENOTOPEN', 'ELOGIN', 'ENETUNREACH', 'EHOSTUNREACH']);
 
@@ -36,21 +37,50 @@ export interface ProcessorDeps {
   checkPostcodes?: boolean;
 }
 
+/** What happened to an import, for the watcher: filed as processed, a duplicate, or failed with the reasons. */
+function outcomeOf(r: IngestResult): Outcome {
+  const summary = summarise(r);
+  const errors = r.issues.filter((i) => i.severity === 'error');
+  if (errors.length > 0) {
+    const lines = errors.slice(0, 20).map((i) => `- ${i.packGuid ? `[${i.packGuid}] ` : ''}${i.message}`);
+    return { kind: 'failed', summary, message: `${errors.length} error(s), nothing was saved:\n${lines.join('\n')}${errors.length > 20 ? `\n... and ${errors.length - 20} more` : ''}` };
+  }
+  if (r.packs.length === 0 && r.duplicates.length > 0) return { kind: 'duplicate', summary };
+  if (r.packs.length === 0) return { kind: 'failed', summary, message: 'The XML contains no packs' };
+  return { kind: 'processed', summary };
+}
+
 export function makeProcessor(d: ProcessorDeps): (xmlPath: string, pdfPath: string | null, progress?: Progress) => Promise<Outcome> {
   return async (xmlPath, pdfPath, progress) => {
     try {
       const xml = decodeXml(await readFile(xmlPath));
       const ref = await d.loadReference(); // fresh each time so configuration changes apply to the next file
       const r = await ingest(xml, basename(xmlPath), pdfPath, { ref, pdf: d.pdf, repo: d.repo }, { checkPostcodes: d.checkPostcodes, progress });
-      const summary = summarise(r);
-      const errors = r.issues.filter((i) => i.severity === 'error');
-      if (errors.length > 0) {
-        const lines = errors.slice(0, 20).map((i) => `- ${i.packGuid ? `[${i.packGuid}] ` : ''}${i.message}`);
-        return { kind: 'failed', summary, message: `${errors.length} error(s), nothing was saved:\n${lines.join('\n')}${errors.length > 20 ? `\n... and ${errors.length - 20} more` : ''}` };
+      return outcomeOf(r);
+    } catch (e) {
+      if (isTransient(e)) return { kind: 'retry', message: `Database not available (${(e as Error).message})` };
+      return { kind: 'failed', summary: {}, message: `${(e as Error).name}: ${(e as Error).message}` };
+    }
+  };
+}
+
+/**
+ * A customer's job that arrived as one or more chunks (XML+PDF pairs): they are imported as ONE job, so mailpieces and batches are made from every pack of every chunk.
+ * A single pair is an ordinary job. Each chunk's PDF is read on its own (never the whole job's pages at once). Any problem in any chunk (a bad XML, pages that do not add up,
+ * a chunk sent before, more than 500 packs) fails the whole job and says which chunk. The job is named after its first chunk.
+ */
+export function makeGroupProcessor(d: ProcessorDeps): (group: GroupFiles, progress?: Progress) => Promise<Outcome> {
+  return async (group, progress) => {
+    try {
+      const ref = await d.loadReference();
+      const deps = { ref, pdf: d.pdf, repo: d.repo };
+      if (group.chunks.length === 1) {
+        const c = group.chunks[0]!;
+        return outcomeOf(await ingest(decodeXml(await readFile(c.xmlPath)), basename(c.xmlPath), c.pdfPath, deps, { checkPostcodes: d.checkPostcodes, progress }));
       }
-      if (r.packs.length === 0 && r.duplicates.length > 0) return { kind: 'duplicate', summary };
-      if (r.packs.length === 0) return { kind: 'failed', summary, message: 'The XML contains no packs' };
-      return { kind: 'processed', summary };
+      const sources: IngestSource[] = [];
+      for (const c of group.chunks) sources.push({ xml: decodeXml(await readFile(c.xmlPath)), xmlName: basename(c.xmlPath), pdfPath: c.pdfPath, chunk: { name: parse(c.xmlPath).name } });
+      return outcomeOf(await ingestSources(sources, basename(group.chunks[0]!.xmlPath), deps, { checkPostcodes: d.checkPostcodes, progress }));
     } catch (e) {
       if (isTransient(e)) return { kind: 'retry', message: `Database not available (${(e as Error).message})` };
       return { kind: 'failed', summary: {}, message: `${(e as Error).name}: ${(e as Error).message}` };
@@ -119,5 +149,23 @@ export function makeCustomerNamer(d: NamerDeps): (xmlPath: string) => Promise<st
     const name = customers.length > 3 ? `${customers.slice(0, 3).join(', ')} and ${customers.length - 3} more` : customers.join(', ');
     await d.save(basename(xmlPath), name);
     return name;
+  };
+}
+
+/**
+ * Which job an XML belongs to: its customer (the one customer its submitting accounts belong to). Null when the file cannot be read, has no packs, an account is unknown
+ * or it has more than one customer: it is then imported alone, and fails on its own terms if it is wrong. A database problem is thrown.
+ */
+export function makeCustomerGrouper(loadNames: () => Promise<Map<string, string>>): (xmlPath: string) => Promise<{ key: string; label: string } | null> {
+  return async (xmlPath) => {
+    let accounts: string[];
+    try { accounts = readOwnerAccounts(decodeXml(await readFile(xmlPath))); } catch { return null; }
+    if (accounts.length === 0) return null;
+    const names = await loadNames();
+    const customers = new Set<string>();
+    for (const a of accounts) { const n = names.get(a); if (n === undefined) return null; customers.add(n); }
+    if (customers.size !== 1) return null;
+    const name = [...customers][0]!;
+    return { key: name, label: name };
   };
 }

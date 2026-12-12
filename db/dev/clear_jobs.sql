@@ -27,6 +27,7 @@ BEGIN
     DELETE FROM intellidoc.pack_insert;
     DELETE FROM intellidoc.pack_passthrough;
     DELETE FROM intellidoc.pack;
+    DELETE FROM intellidoc.job_chunk;
     DELETE FROM intellidoc.batch_file;
     DELETE FROM intellidoc.spoils_run_file;
     DELETE FROM intellidoc.spoils_run_mailpiece;

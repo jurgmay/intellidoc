@@ -63,6 +63,12 @@ export class MssqlRepository implements Repository, PdfTracker {
     return r.recordset.length > 0;
   }
 
+  /** Whether a chunk with this GUID has been imported (a chunk can only be sent once). */
+  async chunkExists(guid: string): Promise<boolean> {
+    const r = await this.pool.request().input('g', sql.UniqueIdentifier, guid).query('SELECT 1 AS x FROM intellidoc.job_chunk WHERE chunk_guid = @g');
+    return r.recordset.length > 0;
+  }
+
   // ---- PDF tracking (XML-first import)
   async findAwaitingPdf(baseName: string): Promise<AwaitingJob | null> {
     const rows = (await this.pool.request().input('b', sql.NVarChar(260), baseName).query<{ job_id: number; xml_file_name: string; customer: string; pdf_alert_count: number }>(`
@@ -212,7 +218,7 @@ export class MssqlRepository implements Repository, PdfTracker {
     const customerId = await accountId(customerCode);
 
     // ---- job
-    const baseName = r.xmlName.replace(/\.xml$/i, '');
+    const baseName = r.xmlName.replace(/\.xml$/i, '');   // a job supplied as chunks is named after its first chunk
     const job = (await db.one<{ job_id: number }>(`
       INSERT INTO intellidoc.job (account_id, base_name, xml_file_name, pdf_file_name, export_date, status, pack_count, page_count)
       OUTPUT INSERTED.job_id
@@ -220,6 +226,17 @@ export class MssqlRepository implements Repository, PdfTracker {
       ['a', sql.Int, customerId], ['b', sql.NVarChar(260), baseName], ['x', sql.NVarChar(260), r.xmlName],
       ['p', sql.NVarChar(260), r.pdfName], ['pc', sql.Int, r.packs.length], ['pg', sql.Int, r.pdfPages], ['status', sql.NVarChar(30), r.pdfReceived ? 'Received' : 'Awaiting PDF']]))!;
     const jobId = job.job_id;
+
+    // ---- the chunks of a job supplied as chunks (a page number on a pack is a page of its own chunk's PDF)
+    const chunkDbId = new Map<number, number>();   // chunk number -> chunk_id
+    for (const c of r.chunks ?? []) {
+      const row = (await db.one<{ id: number }>(`
+        INSERT INTO intellidoc.job_chunk (job_id, chunk_number, chunk_guid, base_name, pdf_file_name, pack_count, page_count, page_offset)
+        OUTPUT INSERTED.chunk_id AS id VALUES (@job, @n, @g, @b, @p, @pc, @pg, @off)`, [
+        ['job', sql.BigInt, jobId], ['n', sql.Int, c.number], ['g', sql.UniqueIdentifier, c.guid], ['b', sql.NVarChar(260), c.name],
+        ['p', sql.NVarChar(260), c.pdfName], ['pc', sql.Int, c.packCount], ['pg', sql.Int, c.pages], ['off', sql.Int, c.pageOffset]]))!;
+      chunkDbId.set(c.number, row.id);
+    }
 
     // ---- dictionaries
     const stockId = (code: string): Promise<number> => d.stock.get(code, async () => {
@@ -364,9 +381,10 @@ export class MssqlRepository implements Repository, PdfTracker {
           INSERT INTO intellidoc.pack (pack_guid, job_id, account_id, submitting_account_id, source_id, address_id, option_set_id, brand_id, mailpiece_id,
                                  recipient_first_name, recipient_surname, page_count, start_page, end_page, sheet_count, status,
                                  delivery_point_suffix, attachment_count, release_date, document_sequence, batching_reference,
-                                 is_match_excluded, match_exclusion_reason, match_key, colour_pages, mono_pages, blank_pages)
+                                 is_match_excluded, match_exclusion_reason, match_key, colour_pages, mono_pages, blank_pages, chunk_id)
           OUTPUT INSERTED.pack_id AS id
-          VALUES (@g, @job, @acct, @sub, @src, @addr, @opt, @brand, @mp, @fn, @sn, @pg, @sp, @ep, @sh, @st, @dps, @att, COALESCE(@rd, SYSUTCDATETIME()), @seq, @bref, @ex, @exr, @mk, @cp, @mo, @bl)`, [
+          VALUES (@g, @job, @acct, @sub, @src, @addr, @opt, @brand, @mp, @fn, @sn, @pg, @sp, @ep, @sh, @st, @dps, @att, COALESCE(@rd, SYSUTCDATETIME()), @seq, @bref, @ex, @exr, @mk, @cp, @mo, @bl, @ch)`, [
+          ['ch', sql.BigInt, p.chunk ? chunkDbId.get(p.chunk.number) ?? null : null],
           ['cp', sql.Int, p.ink?.colour ?? null], ['mo', sql.Int, p.ink?.mono ?? null], ['bl', sql.Int, p.ink?.blank ?? null],
           ['g', sql.UniqueIdentifier, x.guid], ['job', sql.BigInt, jobId], ['acct', sql.Int, customerId], ['sub', sql.Int, await accountId(p.accountCode)],
           ['src', sql.BigInt, await sourceId(p)], ['addr', sql.BigInt, await addressId(p)], ['opt', sql.Int, await optionSetId(p)], ['brand', sql.Int, await brandId(p.brand)],

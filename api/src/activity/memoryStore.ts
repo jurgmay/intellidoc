@@ -1,10 +1,12 @@
 import { ConflictError } from '../errors.js';
-import type { ActivityRow, ActivityStore, InboxItem, InboxReader } from './types.js';
+import type { ActivityRow, CollectingJob, ActivityStore, InboxItem, InboxReader } from './types.js';
 
 export class MemoryActivityStore implements ActivityStore {
   rows: ActivityRow[] = [];
   customers: Record<string, string> = {};
   prio: string[] = [];
+  waiting: CollectingJob[] = [];
+  async collecting(): Promise<CollectingJob[]> { return this.waiting; }
   async priorities(): Promise<string[]> { return [...this.prio]; }
   async prioritise(baseName: string): Promise<void> { if (!this.prio.includes(baseName)) this.prio.push(baseName); }
   async unprioritise(baseName: string): Promise<void> { this.prio = this.prio.filter((p) => p !== baseName); }

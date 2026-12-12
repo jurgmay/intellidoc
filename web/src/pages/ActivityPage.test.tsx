@@ -17,6 +17,26 @@ const act = (id: number, over: object = {}) => ({ id, kind: 'Import', label: `f$
 const data = (o: { inbox?: unknown[]; inboxUnavailable?: string | null; running?: unknown[]; recent?: unknown[]; jobs?: unknown[]; autoCompose?: boolean } = {}): ActivityData => ({ inbox: [], inboxUnavailable: null, running: [], recent: [], jobs: [], autoCompose: true, ...o } as ActivityData);
 const NOW = Date.parse('2026-11-22T21:05:00.000Z');
 
+describe('jobs waiting for more chunks', () => {
+  const waiting = (secondsLeft: number, extra: object = {}): ActivityData => ({ ...data(), collecting: [{ key: 'acme', label: 'Acme Ltd', chunks: 3, lastChunkAt: '2026-11-22T21:03:00.000Z', secondsLeft, endsAt: NOW + secondsLeft * 1000, ...extra }] } as ActivityData);
+  it('shows a line with the customer and the time left, between running work and the inbox', () => {
+    const d = { ...waiting(187), running: [act(10, { state: 'Running', label: 'a.xml', detail: null })], inbox: [{ stem: 'small', xmlName: 'small.xml', xmlBytes: 10, pdfName: 'small.pdf', pdfBytes: 5, modifiedAt: '2026-11-22T21:04:00.000Z' }] } as ActivityData;
+    const l = buildLines(d, NOW);
+    expect(l.map((x) => x.stage)).toEqual(['Processing', 'Collecting chunks', 'Waiting']);
+    expect(l[1]).toMatchObject({ account: 'Acme Ltd', name: '3 chunks received' });
+    expect(l[1]!.detail).toBe('Waiting for more chunks. The job is complete in 3:07 unless another chunk arrives.');
+    expect(durationText(l[1]!, NOW)).toBe('3:07 left');
+  });
+  it('counts down as time passes, and says so when the wait is over', () => {
+    const d = waiting(187);
+    expect(durationText(buildLines(d, NOW + 60_000)[0]!, NOW + 60_000)).toBe('2:07 left');
+    const over = buildLines(d, NOW + 190_000)[0]!;
+    expect(durationText(over, NOW + 190_000)).toBe('0:00 left');
+    expect(over.detail).toMatch(/being imported/);
+  });
+  it('keeps the screen refreshing quickly while a job is waiting', () => { expect(isBusy(waiting(100))).toBe(true); expect(isBusy(data())).toBe(false); });
+});
+
 describe('buildLines', () => {
   it('lists running work first, then the inbox in order, jobs awaiting a PDF, failures, and finished jobs newest first at the bottom', () => {
     const d = data({

@@ -7,8 +7,12 @@ import { comparePacks } from '../packOrder.js';
 
 export interface PlanPack {
   packId: number;
-  startPage: number; // pages of the source PDF, 1-based, inclusive
+  startPage: number; // pages of the source PDF, 1-based, inclusive (the pack's chunk's PDF, for a job supplied as chunks)
   endPage: number;
+  /** A job supplied as chunks: the chunk (job_chunk id) whose PDF the pages are in. Null for a job with one PDF. */
+  chunkId?: number | null;
+  /** The pack's place in the job as a whole: the pages of the chunks before its chunk plus startPage. Packs are ordered by it; startPage when absent. */
+  orderPage?: number;
   /** The pack's source: XML OwnerAccount and OwnerUser. */
   ownerAccount: string;
   ownerUser: string;
@@ -40,6 +44,8 @@ export interface PlannedPage {
   kind: PageKind;
   /** 1-based page of the source PDF (kind = source). */
   sourcePage?: number;
+  /** The chunk whose PDF that page is in (kind = source); null or absent for a job with one PDF. */
+  sourceChunk?: number | null;
   /** Print this page in greyscale. */
   mono: boolean;
   /** Set on the first page of a mailpiece: the page that carries the control marks. */
@@ -75,7 +81,7 @@ export function assignSequences(mailpieces: PlanMailpiece[]): Map<number, number
 
 /** The order of the packs inside one mailpiece. */
 export function orderPacks(m: PlanMailpiece): PlanPack[] {
-  const byAddress = (a: PlanPack, b: PlanPack): number => a.documentSequence - b.documentSequence || a.startPage - b.startPage;
+  const byAddress = (a: PlanPack, b: PlanPack): number => a.documentSequence - b.documentSequence || (a.orderPage ?? a.startPage) - (b.orderPage ?? b.startPage);
   return [...m.packs].sort(m.isAddressMatching ? byAddress : comparePacks);
 }
 
@@ -113,7 +119,7 @@ export function planBatch(mailpieces: PlanMailpiece[], opts: PlanOptions): Batch
       const outputStart = seg!.pages.length + 1;
       const count = p.endPage - p.startPage + 1;
       for (let n = 1; n <= count; n++) {
-        const page: PlannedPage = { kind: 'source', sourcePage: p.startPage + n - 1, mono: isMonoPage(m.colourMode, p.forceMono, packIndex, n) };
+        const page: PlannedPage = { kind: 'source', sourcePage: p.startPage + n - 1, ...(p.chunkId != null ? { sourceChunk: p.chunkId } : {}), mono: isMonoPage(m.colourMode, p.forceMono, packIndex, n) };
         if (packIndex === 0 && n === 1) page.mailpieceStart = { mailpieceId: m.mailpieceId, sequenceNumber };
         seg!.pages.push(page);
       }
@@ -123,6 +129,19 @@ export function planBatch(mailpieces: PlanMailpiece[], opts: PlanOptions): Batch
     if (seg.pages.length > opts.maxPagesPerPdf) seg = null; // closed after the mailpiece that went over
   }
   return { newSequences, segments };
+}
+
+/** A page of one of the job's PDFs: `chunk` is null for a job with one PDF. */
+export interface SourcePageRef { chunk: number | null; page: number }
+
+/** Source pages that have to be converted to greyscale, each once: by chunk (in the order they first appear), then ascending page. */
+export function sourcePagesToGrey(plan: BatchPlan): SourcePageRef[] {
+  const byChunk = new Map<number | null, Set<number>>();
+  for (const s of plan.segments) for (const p of s.pages) if (p.kind === 'source' && p.mono) {
+    const k = p.sourceChunk ?? null;
+    (byChunk.get(k) ?? byChunk.set(k, new Set()).get(k)!).add(p.sourcePage!);
+  }
+  return [...byChunk].flatMap(([chunk, pages]) => [...pages].sort((a, b) => a - b).map((page) => ({ chunk, page })));
 }
 
 /** Source pages that have to be converted to greyscale, in ascending order, once. */

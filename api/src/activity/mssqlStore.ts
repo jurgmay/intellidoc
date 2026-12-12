@@ -1,5 +1,5 @@
 import sql from 'mssql';
-import { STALLED_AFTER_MS, type ActivityRow, type ActivityStore } from './types.js';
+import { STALLED_AFTER_MS, type ActivityRow, type ActivityStore, type CollectingJob } from './types.js';
 
 type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const iso = (d: Date): string => d.toISOString();
@@ -28,6 +28,13 @@ export class MssqlActivityStore implements ActivityStore {
       const rs = (await this.pool.request().query('SELECT file_name, customer_name FROM intellidoc.inbox_customer')).recordset as R[];
       return Object.fromEntries(rs.map((r) => [String(r['file_name']).toLowerCase(), String(r['customer_name'])]));
     } catch { return {}; } // an older database without the table: no early names, nothing else is affected
+  }
+  async collecting(): Promise<CollectingJob[]> {
+    try {
+      const rs = (await this.pool.request().query(`SELECT label, chunk_count, collect_key, CONVERT(VARCHAR(33), last_chunk_at, 126) + 'Z' AS last_chunk_at, DATEDIFF(SECOND, SYSUTCDATETIME(), closes_at) AS seconds_left
+        FROM intellidoc.job_collecting ORDER BY closes_at, label`)).recordset as R[];
+      return rs.map((r) => ({ key: String(r['collect_key']), label: String(r['label']), chunks: Number(r['chunk_count']), lastChunkAt: String(r['last_chunk_at']), secondsLeft: Math.max(0, Number(r['seconds_left'])) }));
+    } catch { return []; } // an older database without the table
   }
   async priorities(): Promise<string[]> {
     try {
