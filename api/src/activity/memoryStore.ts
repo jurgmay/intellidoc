@@ -4,6 +4,10 @@ import type { ActivityRow, ActivityStore, InboxItem, InboxReader } from './types
 export class MemoryActivityStore implements ActivityStore {
   rows: ActivityRow[] = [];
   customers: Record<string, string> = {};
+  prio: string[] = [];
+  async priorities(): Promise<string[]> { return [...this.prio]; }
+  async prioritise(baseName: string): Promise<void> { if (!this.prio.includes(baseName)) this.prio.push(baseName); }
+  async unprioritise(baseName: string): Promise<void> { this.prio = this.prio.filter((p) => p !== baseName); }
   async fileCustomers(): Promise<Record<string, string>> { return this.customers; }
   async running(): Promise<ActivityRow[]> { return this.rows.filter((r) => r.state === 'Running'); }
   async get(id: number): Promise<ActivityRow | null> { return this.rows.find((r) => r.id === id) ?? null; }

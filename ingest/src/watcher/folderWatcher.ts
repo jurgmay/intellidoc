@@ -20,6 +20,11 @@ export interface WatcherDeps {
    * before it starts importing any of them, and again between files. Resolves to the name, or null when there is none. A thrown error is logged and tried again later.
    */
   nameCustomer?(xmlPath: string): Promise<string | null>;
+  /**
+   * The file stems (lower case) someone asked to be done next, in the order asked. Their files are taken before all others, and a change in the list during a pass
+   * ends the pass early so the next one starts with the new order (a long import does not hold an urgent job up for the rest of the list).
+   */
+  priorities?(): Promise<string[]>;
   /** Checked on every pass; false = wait for the pair even if processXmlOnly/attachPdf are given. Defaults to true. */
   xmlFirstEnabled?(): boolean;
   log(level: 'info' | 'warn' | 'error', msg: string): void;
@@ -71,8 +76,9 @@ export class FolderWatcher {
   /** One pass over the inbox. Returns the number of pairs handled. Files are handled strictly one pair at a time, smallest XML first. */
   async scanOnce(): Promise<number> {
     const now = this.deps.now();
-    // XML first: every XML that is ready gets its customer named (smallest first) before any import or PDF work starts.
-    await this.nameCustomers();
+    const prio = await this.priorityList();
+    // XML first: every XML that is ready gets its customer named (prioritised files first, then smallest first) before any import or PDF work starts.
+    await this.nameCustomers(prio);
     const entries = await readdir(this.dirs.inbox, { withFileTypes: true });
     const stems = new Map<string, { xml?: string; pdf?: string }>();
     for (const e of entries) {
@@ -98,9 +104,17 @@ export class FolderWatcher {
       size.set(stem, n);
     }
     let first = true;
-    for (const [stem, f] of [...stems].sort((a, b) => (size.get(a[0])! === size.get(b[0])! ? a[0].localeCompare(b[0]) : size.get(a[0])! < size.get(b[0])! ? -1 : 1))) {
-      // An import or PDF check can take a long time: name any XML that arrived meanwhile before starting the next file.
-      if (!first) await this.nameCustomers(); first = false;
+    const rank = (stem: string): number => { const i = prio.indexOf(stem); return i < 0 ? Number.MAX_SAFE_INTEGER : i; };
+    // Prioritised files first, in the order they were asked for; then smallest XML first.
+    const inOrder = [...stems].sort((a, b) => (rank(a[0]) !== rank(b[0]) ? (rank(a[0]) < rank(b[0]) ? -1 : 1) : size.get(a[0])! === size.get(b[0])! ? a[0].localeCompare(b[0]) : size.get(a[0])! < size.get(b[0])! ? -1 : 1));
+    for (const [stem, f] of inOrder) {
+      // An import or PDF check can take a long time: name any XML that arrived meanwhile before starting the next file, and look again at who is to go next.
+      if (!first) {
+        const now2 = await this.priorityList();
+        if (now2.join('|') !== prio.join('|')) { this.deps.log('info', 'The order of priority work changed: starting the pass again'); break; }
+        await this.nameCustomers(prio);
+      }
+      first = false;
       if (!f.xml || !f.pdf) {
         const lone = f.xml ?? f.pdf!;
         const on = this.deps.xmlFirstEnabled ? this.deps.xmlFirstEnabled() : true;
@@ -153,7 +167,7 @@ export class FolderWatcher {
    * Names the customer of every XML in the inbox that has stopped changing for `stableMs` and has not been named yet, smallest XML first. Only reads files; moves nothing.
    * A failure (e.g. the database is busy) is logged once per file and the file is tried again on the next pass; naming is a convenience and never stops the import.
    */
-  private async nameCustomers(): Promise<void> {
+  private async nameCustomers(prio: string[] = []): Promise<void> {
     const name = this.deps.nameCustomer;
     if (!name) return;
     const now = this.deps.now();
@@ -168,7 +182,8 @@ export class FolderWatcher {
     for (const k of [...this.xmlSeen.keys()]) if (!present.has(k)) this.xmlSeen.delete(k);
     for (const k of [...this.named]) if (!present.has(k.split('|')[0]!)) this.named.delete(k);
     for (const k of [...this.nameFailed]) if (!present.has(k.split('|')[0]!)) this.nameFailed.delete(k);
-    files = files.sort((a, b) => (a.size === b.size ? a.stem.localeCompare(b.stem) : a.size - b.size));
+    const rank = (stem: string): number => { const i = prio.indexOf(stem); return i < 0 ? Number.MAX_SAFE_INTEGER : i; };
+    files = files.sort((a, b) => (rank(a.stem) !== rank(b.stem) ? (rank(a.stem) < rank(b.stem) ? -1 : 1) : a.size === b.size ? a.stem.localeCompare(b.stem) : a.size - b.size));
     for (const f of files) {
       const key = `${f.stem}|${f.sig}`;
       if (this.named.has(key)) continue;
@@ -183,6 +198,10 @@ export class FolderWatcher {
         if (!this.nameFailed.has(key)) { this.nameFailed.add(key); this.deps.log('warn', `${f.file}: could not name the customer yet (${(e as Error).message})`); }
       }
     }
+  }
+
+  private async priorityList(): Promise<string[]> {
+    try { return (await this.deps.priorities?.()) ?? []; } catch { return []; }   // a convenience: never stops the work
   }
 
   /** Pairs seen but not yet handled (still settling). Used by --once to know when to stop. */

@@ -126,3 +126,7 @@ After the address lines have gone (18 months), the name and postcode go too, onc
 - **`settings.production_days`** (was `production_summary_days`; Monday to Friday to start with) and **`settings.production_days_skip_bank_holidays`** (was `production_summary_skip_bank_holidays`; on to start with) say which days work is done on. A day is a production day when it is one of the days and, if the second is on, not in `intellidoc.bank_holiday`. Existing values were kept.
 - **`intellidoc.is_production_day(date)`** applies them. **`intellidoc.next_working_day`** is now the next production day, and **`intellidoc.mailing_date`** moves a same-day service made on a non-production day to the next production day (it used to stay on the day it was made). Batches that already have a mailing date keep it.
 - Used by: the batch mailing date, the production summary schedule and the automatic postal dockets (see `docs/production-summary.md` and `docs/docketing.md`).
+
+## Priority work (migration 0033)
+
+- **`intellidoc.priority_work`** has a row for each job (by its file stem, lower case) that someone gave "Do next" on the Activity screen, with when it was asked. The watcher takes the files of these first, and the print file maker makes their print files first, in the order asked. The row is removed when the job's print files have been made, and the watcher clears any left for more than 14 days. Without the table (an older database) everything runs in the usual order.

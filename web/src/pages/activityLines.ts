@@ -8,6 +8,11 @@ export interface ActivityLine {
   /** When a file arrived or a job started waiting (ISO), for how long it has been waiting; null when it is not waiting. */
   waitingSince: string | null;
   stalled: boolean;
+  /**
+   * The file name without its extension, lower case: what "Do next" is asked for. Only on lines that are waiting (in the inbox, awaiting the PDF, or waiting for print files).
+   * `prioritised` is the place in the queue (1 = first) once it has been asked for; `prioritiseBlocked` says why it cannot be asked for.
+   */
+  stem?: string; prioritised?: number; prioritiseBlocked?: string;
   /** On a failed row that can be tried again: the activity row and what it was. */
   retry?: { id: number; kind: 'Import' | 'PDF check' | 'Print files'; jobId: number | null; /** Every failed row this line stands for (the newest first), so a retry can clear them all. */ ids: number[] };
   /** On a failed row that stands for several failed attempts at the same work: each attempt, newest first (shown when the row is expanded). Absent for a single failure. */
@@ -71,10 +76,10 @@ export function buildLines(d: ActivityData, now: number = Date.now()): ActivityL
   }
   for (const f of d.inbox) {
     if ((f.xmlName && busy.has(f.xmlName.toLowerCase())) || (f.pdfName && busy.has(f.pdfName.toLowerCase()))) continue;
-    lines.push({ key: `i${f.stem}`, stage: 'Waiting', name: f.xmlName ?? f.pdfName ?? f.stem, account: jobByStem.get(f.stem.toLowerCase())?.customerName ?? early(f.xmlName) ?? null, pdfBytes: f.pdfBytes, detail: f.xmlName ? (f.pdfName ? 'Ready' : 'Waiting for the PDF') + '.' : 'Waiting for the data.', progress: null, start: null, end: null, waitingSince: f.modifiedAt, stalled: false });
+    lines.push({ key: `i${f.stem}`, stem: f.stem.toLowerCase(), stage: 'Waiting', name: f.xmlName ?? f.pdfName ?? f.stem, account: jobByStem.get(f.stem.toLowerCase())?.customerName ?? early(f.xmlName) ?? null, pdfBytes: f.pdfBytes, detail: f.xmlName ? (f.pdfName ? 'Ready' : 'Waiting for the PDF') + '.' : 'Waiting for the data.', progress: null, start: null, end: null, waitingSince: f.modifiedAt, stalled: false });
   }
   for (const j of d.jobs.filter((x) => x.status === 'Awaiting PDF')) {
-    lines.push({ key: `j${j.id}`, stage: 'Awaiting PDF', name: j.pdfFileName, account: j.customerName, pdfBytes: null, detail: 'Data imported; waiting for the PDF file.', progress: null, start: null, end: null, waitingSince: j.receivedAt, stalled: false });
+    lines.push({ key: `j${j.id}`, stem: j.baseName.toLowerCase(), stage: 'Awaiting PDF', name: j.pdfFileName, account: j.customerName, pdfBytes: null, detail: 'Data imported; waiting for the PDF file.', progress: null, start: null, end: null, waitingSince: j.receivedAt, stalled: false });
   }
   // The same work can fail again and again (the automatic print file maker tries a failed job every few minutes), so every failed row for the same
   // job, or the same file, becomes one line, newest attempt first, with the earlier attempts kept under it.
@@ -103,11 +108,14 @@ export function buildLines(d: ActivityData, now: number = Date.now()): ActivityL
     // Imported but no print files yet: it is still waiting, from when its last step finished.
     const waiting = j.status !== 'PDF Rejected' && j.composedBatchCount === 0;
     const times = jobTimes(j.id, doneByStem.get(j.baseName.toLowerCase()), j.receivedAt);
-    lines.push({ key: `c${j.id}`, stage: j.status === 'PDF Rejected' ? 'Failed' : waiting ? 'Waiting' : 'Completed', name: j.pdfFileName, account: j.customerName, pdfBytes: pdfSizeOfJob(j), detail: j.status === 'PDF Rejected' ? `PDF rejected (${j.pdfError ?? 'no reason given'}).` : made ? 'Print files created.' : j.composedBatchCount > 0 ? `Print files created for ${j.composedBatchCount} of ${j.batchCount} batches.` : 'Waiting to create print files.',
+    lines.push({ key: `c${j.id}`, ...(waiting ? { stem: j.baseName.toLowerCase(), ...(d.autoCompose === false ? { prioritiseBlocked: 'Print files are not made automatically at the moment (Settings), so there is no queue to move this up.' } : {}) } : {}), stage: j.status === 'PDF Rejected' ? 'Failed' : waiting ? 'Waiting' : 'Completed', name: j.pdfFileName, account: j.customerName, pdfBytes: pdfSizeOfJob(j), detail: j.status === 'PDF Rejected' ? `PDF rejected (${j.pdfError ?? 'no reason given'}).` : made ? 'Print files created.' : j.composedBatchCount > 0 ? `Print files created for ${j.composedBatchCount} of ${j.batchCount} batches.` : 'Waiting to create print files.',
       progress: null, start: waiting ? null : times.start, end: waiting ? null : times.end, waitingSince: waiting ? times.end : null, stalled: false });
   }
-  // Stable: keep the order built above within a stage (the inbox is already in the watcher's order), and show the stages in ORDER.
-  return lines.map((l, i) => ({ l, i })).sort((a, b) => ORDER.indexOf(a.l.stage) - ORDER.indexOf(b.l.stage) || a.i - b.i).map((x) => x.l);
+  // Work someone asked to be done next goes first within its stage, in the order asked; the rest keeps the order built above (the inbox is already in the watcher's order).
+  const asked = (d.priorities ?? []).map((p) => p.toLowerCase());
+  for (const l of lines) if (l.stem !== undefined && (l.stage === 'Waiting' || l.stage === 'Awaiting PDF')) { const at = asked.indexOf(l.stem); if (at >= 0) l.prioritised = at + 1; }
+  const rank = (l: ActivityLine): number => l.prioritised ?? Number.MAX_SAFE_INTEGER;
+  return lines.map((l, i) => ({ l, i })).sort((a, b) => ORDER.indexOf(a.l.stage) - ORDER.indexOf(b.l.stage) || rank(a.l) - rank(b.l) || a.i - b.i).map((x) => x.l);
 }
 
 export const COLOUR: Record<Stage, string> = { 'Making print files': 'blue', Processing: 'blue', Waiting: 'gray', 'Awaiting PDF': 'yellow', Failed: 'red', Completed: 'green' };

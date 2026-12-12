@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react';
 import { notifications } from '@mantine/notifications';
 import { Link } from 'react-router-dom';
 import { ActionIcon, Alert, Anchor, Badge, Group, Loader, Paper, Progress, Stack, Table, Text, Title, Tooltip } from '@mantine/core';
-import { IconAlertCircle, IconChevronDown, IconChevronRight, IconRefresh } from '@tabler/icons-react';
+import { IconAlertCircle, IconChevronDown, IconChevronRight, IconChevronsUp, IconRefresh } from '@tabler/icons-react';
 import { composeJob } from '../api/jobs';
-import { dismissActivity, getActivity, retryActivity, type ActivityData } from '../api/activity';
+import { dismissActivity, getActivity, prioritiseWork, retryActivity, unprioritiseWork, type ActivityData } from '../api/activity';
 import { buildLines, clock, COLOUR, durationText, elapsed, ORDER, sizeText, type ActivityLine, type Stage } from './activityLines';
 
 /** Badges that always show all their text: Mantine's badge shortens its text with an ellipsis when its cell is narrow. */
@@ -75,6 +75,17 @@ export function ActivityPage({ refreshMs }: { refreshMs?: number }) {
     return () => { live = false; clearTimeout(timer); };
   }, [refreshMs]);
 
+  /** Lines whose "Do next" request is being sent, so a second click cannot overlap the first. */
+  const [asking, setAsking] = useState<Set<string>>(new Set());
+  const doNext = async (l: ActivityLine) => {
+    if (l.stem === undefined || asking.has(l.key)) return;
+    setAsking((a) => new Set(a).add(l.key));
+    try {
+      if (l.prioritised) await unprioritiseWork(l.stem); else await prioritiseWork(l.stem);
+      await refresh();
+    } catch (e) { notifications.show({ color: 'red', title: 'Could not change the order', message: (e as Error).message }); }
+    finally { setAsking((a) => { const n = new Set(a); n.delete(l.key); return n; }); }
+  };
   /** One extra refresh now (after a retry), so the failed row goes at once rather than at the next tick. */
   const refresh = async () => { try { setData(await getActivity()); setNow(Date.now()); } catch { /* the next scheduled refresh shows any error */ } };
 
@@ -106,10 +117,22 @@ export function ActivityPage({ refreshMs }: { refreshMs?: number }) {
                   <Table.Td ta="center" style={{ whiteSpace: 'nowrap' }}><Group gap={6} justify="center" wrap="nowrap">{l.attempts && <Tooltip label={open.has(l.key) ? 'Hide the attempts' : 'Show every attempt'}><ActionIcon variant="subtle" color="gray" onClick={() => toggle(l.key)} aria-expanded={open.has(l.key)} aria-label={`${open.has(l.key) ? 'Hide' : 'Show'} ${l.attempts.length} attempts for ${l.name}`}>{open.has(l.key) ? <IconChevronDown size={18} /> : <IconChevronRight size={18} />}</ActionIcon></Tooltip>}<Badge color={COLOUR[l.stage]} variant={l.stage === 'Completed' ? 'light' : 'filled'} styles={BADGE_FULL}>{l.stage}</Badge>{l.attempts && <Badge color="red" variant="outline" styles={BADGE_FULL}>{l.attempts.length} attempts</Badge>}{l.retry && <RetryButton line={l} onDone={() => { void refresh(); }} />}</Group></Table.Td>
                   <Table.Td>{l.account}</Table.Td>
                   <Table.Td miw={260}>
+                    <Group justify="space-between" wrap="nowrap" align="flex-start" gap="xs">
+                    <div style={{ flex: 1, minWidth: 0 }}>
                     {l.progress && <Progress value={l.progress.total ? (l.progress.done / l.progress.total) * 100 : 0} mb={4} animated aria-label={`${l.progress.done} of ${l.progress.total} ${l.progress.unit}`} />}
                     {!l.progress && (l.stage === 'Processing' || l.stage === 'Making print files') && !l.stalled && <Progress value={100} animated mb={4} />}
                     <Text size="sm" c={l.stalled || l.stage === 'Failed' ? 'red' : undefined}>{l.detail}</Text>
                     <Text size="xs" c="dimmed" style={{ overflowWrap: 'anywhere' }}>{l.name}</Text>
+                    </div>
+                    {l.stem !== undefined && (l.stage === 'Waiting' || l.stage === 'Awaiting PDF') && (
+                      <Tooltip multiline w={240} label={l.prioritiseBlocked ?? (l.prioritised ? `Next in line (${l.prioritised}). Click to cancel.` : 'Do this next. Anything already running finishes first.')}>
+                        <span>
+                          <ActionIcon variant={l.prioritised ? 'filled' : 'subtle'} color={l.prioritised ? 'orange' : 'gray'} disabled={!!l.prioritiseBlocked} loading={asking.has(l.key)} onClick={() => { void doNext(l); }}
+                            aria-pressed={!!l.prioritised} aria-label={l.prioritised ? `Cancel doing ${l.name} next` : `Do ${l.name} next`}><IconChevronsUp size={16} /></ActionIcon>
+                        </span>
+                      </Tooltip>
+                    )}
+                    </Group>
                   </Table.Td>
                   <Table.Td ta="center" style={{ whiteSpace: 'nowrap' }}>{sizeText(l.pdfBytes)}</Table.Td>
                   <Table.Td ta="center" style={{ whiteSpace: 'nowrap' }}>{clock(l.start)}</Table.Td>

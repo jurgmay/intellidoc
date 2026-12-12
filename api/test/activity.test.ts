@@ -26,6 +26,32 @@ beforeEach(async () => {
     recipients: new MemoryRecipientStore(), reports: new MemoryReportStore(), reference: new MemoryReferenceStore(), jobs: { store: jobs, composer: new MemoryJobComposer() }, activity: { store, inbox } });
 });
 
+describe('Do next (priority)', () => {
+  const post = (url: string, body: unknown) => app.inject({ method: 'POST', url, payload: body as object });
+  it('lists the stems asked for, in the order asked, with GET /api/activity', async () => {
+    expect((await app.inject({ method: 'GET', url: '/api/activity' })).json().priorities).toEqual([]);
+    expect((await post('/api/activity/prioritise', { baseName: 'Job-B' })).statusCode).toBe(200);
+    await post('/api/activity/prioritise', { baseName: 'job-a' });
+    expect((await app.inject({ method: 'GET', url: '/api/activity' })).json().priorities).toEqual(['job-b', 'job-a']);
+  });
+  it('keeps the first request\'s place when a job is asked for twice', async () => {
+    await post('/api/activity/prioritise', { baseName: 'a' }); await post('/api/activity/prioritise', { baseName: 'b' }); await post('/api/activity/prioritise', { baseName: 'A' });
+    expect(store.prio).toEqual(['a', 'b']);
+  });
+  it('cancels a request, and cancelling one that is not there is harmless', async () => {
+    await post('/api/activity/prioritise', { baseName: 'a' });
+    expect((await post('/api/activity/unprioritise', { baseName: 'A' })).statusCode).toBe(200);
+    expect((await post('/api/activity/unprioritise', { baseName: 'a' })).statusCode).toBe(200);
+    expect(store.prio).toEqual([]);
+  });
+  it('rejects a missing, blank or over-long name', async () => {
+    for (const body of [{}, { baseName: '  ' }, { baseName: 5 }, { baseName: 'x'.repeat(261) }, null]) {
+      expect((await post('/api/activity/prioritise', body)).statusCode).toBe(422);
+    }
+    expect(store.prio).toEqual([]);
+  });
+});
+
 describe('GET /api/activity', () => {
   it('lists as many finished tasks as the setting says', async () => {
     store.rows = Array.from({ length: 60 }, (_, i) => row(i + 1));

@@ -29,6 +29,18 @@ export class MssqlActivityStore implements ActivityStore {
       return Object.fromEntries(rs.map((r) => [String(r['file_name']).toLowerCase(), String(r['customer_name'])]));
     } catch { return {}; } // an older database without the table: no early names, nothing else is affected
   }
+  async priorities(): Promise<string[]> {
+    try {
+      return ((await this.pool.request().query('SELECT base_name FROM intellidoc.priority_work ORDER BY requested_at, base_name')).recordset as R[]).map((r) => String(r['base_name']));
+    } catch { return []; } // an older database without the table
+  }
+  async prioritise(baseName: string): Promise<void> {
+    await this.pool.request().input('n', sql.NVarChar(260), baseName).query(
+      `IF NOT EXISTS (SELECT 1 FROM intellidoc.priority_work WHERE base_name = @n) INSERT INTO intellidoc.priority_work (base_name) VALUES (@n)`);
+  }
+  async unprioritise(baseName: string): Promise<void> {
+    await this.pool.request().input('n', sql.NVarChar(260), baseName).query('DELETE FROM intellidoc.priority_work WHERE base_name = @n');
+  }
   async recent(limit: number): Promise<ActivityRow[]> {
     return ((await this.pool.request().input('n', sql.Int, limit).query(`SELECT TOP (@n) ${COLS} FROM intellidoc.activity WHERE state <> N'Running' ORDER BY activity_id DESC`)).recordset as R[]).map((r) => row(r));
   }

@@ -2231,3 +2231,12 @@ BEGIN
     RETURN CASE WHEN @same_day = 1 AND intellidoc.is_production_day(@day) = 1 THEN @day ELSE intellidoc.next_working_day(@day) END;
 END;
 GO
+
+/* ===========================================================================
+   44. PRIORITY WORK (migration 0033)
+   =========================================================================== */
+CREATE TABLE intellidoc.priority_work (
+    base_name     NVARCHAR(260) NOT NULL CONSTRAINT pk_priority_work PRIMARY KEY,   -- file stem, lower case
+    requested_at  DATETIME2(3)  NOT NULL CONSTRAINT df_priority_work_requested DEFAULT (SYSUTCDATETIME())
+);
+GO

@@ -7,13 +7,13 @@ import { AutoComposer } from '../src/compose/auto.js';
 import { claimRun, findSourcePdf, JobBusyError, madeSummary, PdfNotFiledError } from '../src/compose/job.js';
 import type { ActivityLog } from '../src/activity.js';
 
-const make = (o: { enabled?: boolean; jobs?: number[]; compose?: (id: number, wait: boolean) => Promise<{ batchCode: number; files: string[] }[]> }) => {
+const make = (o: { enabled?: boolean; jobs?: number[]; listJobs?: () => Promise<number[]>; compose?: (id: number, wait: boolean) => Promise<{ batchCode: number; files: string[] }[]> }) => {
   const clock = { t: 0 };
   const logs: string[] = [], mails: string[] = [], composed: number[] = [];
   const c = new AutoComposer({
     pool: {} as sql.ConnectionPool, pdfDir: '', outDir: '', grey: null, now: () => clock.t,
     log: (l, m) => logs.push(`${l} ${m}`), notify: async (s) => { mails.push(s); },
-    isEnabled: async () => o.enabled ?? true, listJobs: async () => o.jobs ?? [7],
+    isEnabled: async () => o.enabled ?? true, listJobs: o.listJobs ?? (async () => o.jobs ?? [7]),
     compose: o.compose ?? (async (id) => { composed.push(id); return [{ batchCode: 1, files: ['1_1.pdf'] }]; }),
   });
   return { c, clock, logs, mails, composed };
@@ -80,6 +80,18 @@ describe('findSourcePdf', () => {
     expect((await findSourcePdf(dir, 'job.pdf')).endsWith('job.pdf')).toBe(true);
     await expect(findSourcePdf(dir, 'ob.pdf')).rejects.toThrow(/not in/);
     await expect(findSourcePdf(dir, 'other.pdf')).resolves.toContain('20260101120000_other.pdf');
+  });
+  it('asks for the list again after each job, so a job asked for while another is being made goes next', async () => {
+    let order = [1, 2, 3, 4]; const made: number[] = [];
+    const t = make({ listJobs: async () => order.filter((id) => !made.includes(id)), compose: async (id: number) => { made.push(id); if (id === 1) order = [4, 1, 2, 3]; return [{ batchCode: id, files: ['a.pdf'] }]; } });
+    expect(await t.c.run()).toBe(4);
+    expect(made).toEqual([1, 4, 2, 3]);
+  });
+  it('does not try the same job twice in one run, even when the list still shows it', async () => {
+    let calls = 0;
+    const t = make({ listJobs: async () => [1, 2], compose: async () => { calls++; return [{ batchCode: 1, files: ['a.pdf'] }]; } });
+    expect(await t.c.run()).toBe(2);
+    expect(calls).toBe(2);
   });
   it('leaves a job to the run that is already making its print files: no failure, no wait, no e-mail, and tries again next minute', async () => {
     let busy = true; let calls = 0;
