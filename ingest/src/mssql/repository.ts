@@ -350,7 +350,7 @@ export class MssqlRepository implements Repository, PdfTracker {
         ['pc', sql.Int, m.packs.length], ['pg', sql.Int, m.packs.reduce((n, p) => n + p.parsed.pageCount, 0)], ['sh', sql.Int, m.sheets],
         ['w', sql.Int, m.weightG], ['t', sql.Decimal(6, 2), m.thicknessMm], ['route', sql.NVarChar(20), m.route], ['mk', sql.Char(64), sha(m.packs.map((p) => p.matchKey).join('|'))]]))!;
       mpDbId.set(m.id, row.id);
-      progress?.(mpDbId.size, null, `Saving mailpiece ${nOf(mpDbId.size)} of ${nOf(r.mailpieces.length)}.`);
+      progress?.(mpDbId.size, r.mailpieces.length, `Saving mailpiece ${nOf(mpDbId.size)} of ${nOf(r.mailpieces.length)}.`);
     }
 
     // ---- packs and their children
@@ -359,7 +359,7 @@ export class MssqlRepository implements Repository, PdfTracker {
     for (const m of r.mailpieces) {
       for (const p of m.packs) {
         const x = p.parsed;
-        progress?.(++packsSaved, null, `Saving letter ${nOf(packsSaved)} of ${nOf(packTotal)}.`);
+        progress?.(++packsSaved, packTotal, `Saving letter ${nOf(packsSaved)} of ${nOf(packTotal)}.`);
         const row = (await db.one<{ id: number }>(`
           INSERT INTO intellidoc.pack (pack_guid, job_id, account_id, submitting_account_id, source_id, address_id, option_set_id, brand_id, mailpiece_id,
                                  recipient_first_name, recipient_surname, page_count, start_page, end_page, sheet_count, status,

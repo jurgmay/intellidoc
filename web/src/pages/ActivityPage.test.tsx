@@ -185,7 +185,7 @@ describe('PDF check progress', () => {
     const l = buildLines(data({
       running: [act(1, { kind: 'PDF check', state: 'Running', label: 'big.pdf', detail: 'Inspecting page 1,200 of 54,000', done: 1200, total: 54000 })],
       inbox: [{ stem: 'a', xmlName: 'a.xml', xmlBytes: 1, pdfName: 'a.pdf', pdfBytes: 1, modifiedAt: '2026-11-22T21:00:00.000Z' }] }), NOW);
-    expect(l[0]).toMatchObject({ stage: 'Processing', progress: { done: 1200, total: 54000, unit: 'pages' } });
+    expect(l[0]).toMatchObject({ stage: 'Processing', progress: { done: 1200, total: 54000, unit: 'items' } });
     expect(l[0]).not.toHaveProperty('seconds');
     expect(l[1]).toMatchObject({ stage: 'Waiting', detail: 'Ready.' });
   });
@@ -239,7 +239,7 @@ describe('ActivityPage progress', () => {
       inbox: [{ stem: 'a', xmlName: 'a.xml', xmlBytes: 1, pdfName: 'a.pdf', pdfBytes: 1, modifiedAt: new Date().toISOString() }] });
     show();
     expect(await screen.findByText('Inspecting page 1,200 of 54,000')).toBeInTheDocument();
-    expect(screen.getByRole('progressbar', { name: '1200 of 54000 pages' })).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: '1200 of 54000 items' })).toBeInTheDocument();
     expect(screen.queryByText(/to clear the inbox/)).toBeNull();
     expect(screen.queryByText(/left/)).toBeNull();
     expect(screen.getByText('Ready.')).toBeInTheDocument();

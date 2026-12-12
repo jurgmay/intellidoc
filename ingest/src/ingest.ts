@@ -77,9 +77,10 @@ export async function ingest(
   // Everything from here to the end is database work and sorting that takes a while on a big job: say where it has got to, so the Activity row never looks stuck.
   const nOf = (n: number): string => n.toLocaleString('en-GB');
   let checked = 0;
-  if (parsed.length > 0) opts.progress?.(0, null, 'Checking the letters.');
+  if (parsed.length > 0) opts.progress?.(0, parsed.length, 'Checking the letters.');
   for (const p of parsed) {
-    opts.progress?.(++checked, null, `Checking letter ${nOf(checked)} of ${nOf(parsed.length)}.`);
+    // With a total, the last letter is always shown (a count with no total can be skipped by the one-a-second limit) and the row shows a bar.
+    opts.progress?.(++checked, parsed.length, `Checking letter ${nOf(checked)} of ${nOf(parsed.length)}.`);
     if (await repo.packExists(p.guid)) { duplicates.push(p.guid); continue; }
     const acct = ref.accounts.get(p.source.ownerAccount);
     if (!acct) { issues.push({ severity: 'error', packGuid: p.guid, message: `Unknown account "${p.source.ownerAccount}"` }); continue; }
@@ -115,6 +116,8 @@ export async function ingest(
 
   const mailpieces: Mailpiece[] = [];
   opts.progress?.(0, null, 'Working out the mailpieces and batches.');
+  // The grouping below is a long run of work with no waiting in it, which stops the message above being written until it ends: let the write go first.
+  await new Promise<void>((resolve) => setImmediate(resolve));
   if (!issues.some((i) => i.severity === 'error')) {
     let id = 1;
     // Packs go into mailpieces in owner account, owner user, release date order, so mailpieces are created (and numbered) in that order
