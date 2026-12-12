@@ -44,8 +44,23 @@ export type EnclosingRoute = 'RECEPTION' | 'MACHINE_CANDIDATE' | 'HAND';
 export type EnclosingMethod = 'MACHINE' | 'HAND' | 'RECEPTION';
 
 import type { InkCounts } from './pdfInk.js';
+/** One chunk of a job supplied as chunks: its own XML and PDF, imported against the job's one job number. */
+export interface IngestChunk {
+  /** 1, 2, ... in arrival order. */
+  number: number;
+  guid: string;
+  /** File stem of the chunk's .xml / .pdf pair. */
+  name: string;
+  pdfName: string;
+  /** Pages in the chunks before this one: the pack's place in the job as a whole is pageOffset + startPage. */
+  pageOffset: number;
+  pages: number;
+  packCount: number;
+}
 export interface IngestPack {
   parsed: ParsedPack;
+  /** The chunk this pack came in; its page numbers are pages of that chunk's PDF. Absent for a job with a single PDF. */
+  chunk?: IngestChunk;
   /** Colour, mono and blank pages of this pack, read from the PDF. Absent while the PDF is awaited, or when it could not be read. */
   ink?: InkCounts;
   address: NormalisedAddress;
@@ -135,4 +150,6 @@ export interface IngestResult {
   duplicates: string[];
   issues: IngestIssue[];
   persisted: boolean;
+  /** Present for a job supplied as chunks, in arrival order. */
+  chunks?: IngestChunk[];
 }

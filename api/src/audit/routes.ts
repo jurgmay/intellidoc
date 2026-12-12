@@ -48,7 +48,7 @@ export function auditRoutes(app: FastifyInstance, store: AuditStore, renderer: P
     if (!q.thumbnails) rows.forEach((r) => thumbs.set(r.mailpieceId, { kind: 'off' }));
     else await pool(rows, 4, async (r) => {
       const first = r.packs[0];
-      const jpeg = renderer && first ? await renderer.firstPage(r.job.pdfFile, first.startPage) : null;
+      const jpeg = renderer && first ? await renderer.firstPage(first.pdfFile ?? r.job.pdfFile, first.startPage) : null;
       thumbs.set(r.mailpieceId, jpeg ? { kind: 'image', jpeg } : { kind: 'missing' });
     });
     const dockets = q.dockets && docketFiles ? await readDockets(rows, docketFiles) : null;

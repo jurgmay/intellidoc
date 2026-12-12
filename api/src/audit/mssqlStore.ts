@@ -64,12 +64,12 @@ export class MssqlAuditStore implements AuditStore {
     const r4 = this.pool.request();
     const packs = new Map<number, AuditPack[]>();
     for (const k of any((await r4.query(`SELECT p.mailpiece_id, p.pack_id, LOWER(CONVERT(CHAR(36), p.pack_guid)) AS pack_guid, LOWER(CONVERT(CHAR(36), sc.source_guid)) AS job_guid,
-                                                p.document_sequence, p.start_page, p.page_count, ${utc('p.release_date')} AS release_date, ${utc('p.created_at')} AS received_at, sc.owner_account, sc.owner_user
-                                         FROM intellidoc.pack p JOIN intellidoc.source sc ON sc.source_id = p.source_id
+                                                p.document_sequence, p.start_page, p.page_count, ${utc('p.release_date')} AS release_date, ${utc('p.created_at')} AS received_at, sc.owner_account, sc.owner_user, ch.pdf_file_name AS chunk_pdf
+                                         FROM intellidoc.pack p JOIN intellidoc.source sc ON sc.source_id = p.source_id LEFT JOIN intellidoc.job_chunk ch ON ch.chunk_id = p.chunk_id
                                          WHERE p.mailpiece_id IN (${inList(r4, 'm', mpIds)}) ORDER BY p.mailpiece_id, p.document_sequence, p.start_page, p.pack_id`)).recordset)) {
       const id = Number(k['mailpiece_id']); const list = packs.get(id) ?? packs.set(id, []).get(id)!;
       list.push({ packId: Number(k['pack_id']), packGuid: k['pack_guid'], jobGuid: k['job_guid'], position: list.length + 1, sequence: Number(k['document_sequence']) >= UNLISTED ? null : Number(k['document_sequence']),
-        startPage: Number(k['start_page']), pageCount: Number(k['page_count']), releaseDate: k['release_date'], receivedAt: k['received_at'], references: refs.get(Number(k['pack_id'])) ?? {}, ownerAccount: k['owner_account'], ownerUser: k['owner_user'] });
+        startPage: Number(k['start_page']), pageCount: Number(k['page_count']), releaseDate: k['release_date'], receivedAt: k['received_at'], references: refs.get(Number(k['pack_id'])) ?? {}, ownerAccount: k['owner_account'], ownerUser: k['owner_user'], ...(k['chunk_pdf'] ? { pdfFile: k['chunk_pdf'] } : {}) });
     }
     const events = new Map<number, AuditEvent[]>(); const files = new Map<number, { segment: number; fileName: string; createdAt: string }[]>();
     if (batchIds.length) {

@@ -17,7 +17,11 @@ export interface ActivityRow {
   /** Size of the file it is about, and whether a PDF is read as part of it. */
   bytes: number | null; withPdf: boolean;
 }
+/** A customer's job still waiting for more chunks: it is complete (and imported) `secondsLeft` from now unless another chunk arrives, which starts the wait again. */
+export interface CollectingJob { key: string; label: string; chunks: number; lastChunkAt: string; secondsLeft: number }
 export interface ActivityStore {
+  /** Jobs the watcher is holding while it waits for more chunks. [] on a database that is not migrated yet. */
+  collecting(): Promise<CollectingJob[]>;
   /** Rows still Running, oldest first. */
   running(): Promise<ActivityRow[]>;
   /** Finished rows, newest first. */
@@ -57,5 +61,7 @@ export interface ActivityResponse {
   autoCompose: boolean;
   /** File stems (lower case) asked to be done next, in the order asked. */
   priorities: string[];
+  /** Jobs waiting for more chunks, with the time left in each wait. */
+  collecting: CollectingJob[];
 }
 export const STALLED_AFTER_MS = 10 * 60_000;

@@ -54,6 +54,10 @@ How it works: the watcher and the composer write what they are doing to `intelli
 * It works whether or not "Make print files automatically" is on. Only Received jobs can be composed. A job still waiting for its PDF, or whose PDF was rejected, shows why in its status.
 * Nothing is written to the change log; the print files and their records are the evidence.
 
+## Jobs supplied as chunks
+
+A job imported from chunks has several source PDFs, one per chunk (see `ingest/README.md`, *Jobs supplied as chunks*; chunks of one customer that arrive within 5 minutes of each other are one job). Composition treats them as one source in job page order (chunk order, then page): sorting, sequence numbers, colour mode, padding and the 9 000-page file split work exactly as for a single PDF, and a batch may take packs from any chunk. Only one or a few chunk PDFs are held in memory at a time (about 512 MB at most), so a batch spread over many chunks reopens chunk PDFs as it goes. All the chunk PDFs must be in the Processed files folder; if one is missing the job fails with the chunk named and is retried.
+
 ## What it does
 
 * One PDF per batch, named as the run sheet's *File name* row says, as FileMaker did: `<job no> - IntelliDoc - <customer> - <batch code> - Batch <n> of <m>.pdf`. A batch that needs several files has ` - Segment <x> of <y>` before the `.pdf`. (Print files made before this change keep their old `<batchCode>_<segment>.pdf` names until they are made again; the old files are removed then.) A file is closed after the mailpiece that takes it past **Maximum pages in one print file** (Settings, default 10 000; the run sheet and padding count), so a file can run over by one mailpiece. The rest of the batch continues in the next file.

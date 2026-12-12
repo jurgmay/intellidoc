@@ -6,7 +6,7 @@ export function summarise(r: IngestResult): Record<string, unknown> {
   const exclusions: Record<string, number> = {};
   for (const p of r.packs) if (p.matchExclusion) exclusions[p.matchExclusion] = (exclusions[p.matchExclusion] ?? 0) + 1;
   return {
-    xml: r.xmlName, pdf: r.pdfName, pdfPages: r.pdfPages, persisted: r.persisted,
+    xml: r.xmlName, pdf: r.pdfName, ...(r.chunks ? { chunks: r.chunks.map((c) => ({ number: c.number, name: c.name, guid: c.guid, packs: c.packCount, pages: c.pages })) } : {}), pdfPages: r.pdfPages, persisted: r.persisted,
     packs: r.packs.length, duplicatePacksSkipped: r.duplicates.length, mailpieces: r.mailpieces.length, mergedMailpieces: merged,
     matchExclusions: exclusions,
     batches: r.batches.map((b) => ({

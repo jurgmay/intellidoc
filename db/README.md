@@ -130,3 +130,9 @@ After the address lines have gone (18 months), the name and postcode go too, onc
 ## Priority work (migration 0033)
 
 - **`intellidoc.priority_work`** has a row for each job (by its file stem, lower case) that someone gave "Do next" on the Activity screen, with when it was asked. The watcher takes the files of these first, and the print file maker makes their print files first, in the order asked. The row is removed when the job's print files have been made, and the watcher clears any left for more than 14 days. Without the table (an older database) everything runs in the usual order.
+
+## Jobs supplied as chunks (migration 0034)
+
+- **`intellidoc.job_chunk`** has a row for each chunk of a job that was supplied as several XML+PDF pairs: its number in the job, its GUID (worked out from its packs) (unique across all jobs, so a re-sent chunk is refused), the base name and PDF file name, pack and page counts, and `page_offset` (the pages of the chunks before it, which gives the job-wide page order).
+- **`intellidoc.job_collecting`** has a row for each customer's job the watcher is holding while it waits for more chunks (chunks received, when the last arrived, when the wait ends). The watcher keeps it in step with its collecting folder; the Activity screen shows the countdown from it.
+- **`intellidoc.pack.chunk_id`** (null for an ordinary job) says which chunk a pack came from. A pack's `start_page` / `end_page` are always pages of that chunk's own PDF.

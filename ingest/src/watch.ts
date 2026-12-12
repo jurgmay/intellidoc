@@ -1,10 +1,12 @@
+import { join } from 'node:path';
 import { applyDuePendingJobNumbers } from './mssql/jobNumbers.js';
 import { appendFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import sql from 'mssql';
 import { FolderWatcher } from './watcher/folderWatcher.js';
 import { loadConfig, ConfigError } from './watcher/config.js';
-import { makeProcessor, makeAttachProcessor, makeCustomerNamer } from './watcher/processor.js';
+import { makeProcessor, makeGroupProcessor, makeCustomerGrouper, makeAttachProcessor, makeCustomerNamer } from './watcher/processor.js';
+import { replaceCollecting } from './mssql/collecting.js';
 import { loadCustomerNames, saveInboxCustomer, tidyInboxCustomers } from './mssql/inboxCustomer.js';
 import { loadPriorities, tidyPriorities } from './mssql/priority.js';
 import { PdfWatchdog } from './watcher/pdfWatchdog.js';
@@ -63,7 +65,7 @@ try { folders = resolveFolders(rt, process.env); } catch (e) {
   throw e;
 }
 if (folders.fromEnv.length) log('warn', `Taken from the old .env values because Settings has nothing: ${folders.fromEnv.join(', ')}. Set them on the Settings screen and remove them from .env.`);
-const dirs = { inbox: folders.inbox, processing: folders.processing, processed: folders.processed, duplicates: folders.duplicates, failed: folders.failed };
+const dirs = { inbox: folders.inbox, processing: folders.processing, processed: folders.processed, duplicates: folders.duplicates, failed: folders.failed, collecting: join(folders.processed, 'collecting') };
 const composeOutDir = folders.outDir, mrdfOutDir = folders.mrdfDir;
 const gsExe = rt.ghostscriptPath || undefined;
 function qpdfAvailable(): boolean {
@@ -82,7 +84,7 @@ async function refreshSettings(): Promise<void> {
   try { live = await loadAlertSettings(pool); } catch (e) { log('warn', `Could not read the alert settings from the database (${(e as Error).message}); using the last known values`); }
 }
 await refreshSettings();
-const repo: Repository = cfg.dryRun ? { packExists: (g) => real.packExists(g), saveJob: async () => { /* dry run */ } } : real;
+const repo: Repository = cfg.dryRun ? { packExists: (g) => real.packExists(g), chunkExists: (g) => real.chunkExists(g), saveJob: async () => { /* dry run */ } } : real;
 const mailer: Mailer = new SettingsMailer(async () => pool, secretBoxFromEnv(process.env));
 const legacy = legacySmtpEnvWarning(process.env);
 if (legacy) log('warn', legacy);
@@ -90,6 +92,7 @@ const mailProblem = await mailer.unavailable!();
 if (mailProblem) log('warn', `E-mail will not be sent: ${mailProblem} ("PDF missing" alerts will only be written to the log.)`);
 else if (live.alertTo.length === 0) log('warn', 'No alert recipients are set (Settings screen): there is nobody to send "PDF missing" alerts to');
 const process1 = makeProcessor({ loadReference: () => loadReferenceData(pool), repo, pdf, checkPostcodes: rt.checkPostcodes });
+const processGroup = makeGroupProcessor({ loadReference: () => loadReferenceData(pool), repo, pdf, checkPostcodes: rt.checkPostcodes });
 const attach = makeAttachProcessor({ repo: real, pdf, notify: async (_to, subject, text) => { try { await mailer.send(live.alertTo, subject, text); } catch (e) { log('error', `Could not send "${subject}": ${(e as Error).message}`); } } });
 const dbActivity = new DbActivity(pool, (m) => log('warn', m));
 const activity: ActivityLog = cfg.dryRun ? noActivity : dbActivity;
@@ -100,9 +103,12 @@ const watcher = new FolderWatcher(dirs, {
   priorities: cfg.dryRun ? undefined : () => loadPriorities(pool),
   process: (x, p) => tracked(activity, 'Import', x, (report) => process1(x, p, report), { sizeOf: p, withPdf: true }),
   processXmlOnly: (x: string) => tracked(activity, 'Import', x, (report) => process1(x, null, report)),
+  groupOf: cfg.dryRun ? undefined : makeCustomerGrouper(() => loadCustomerNames(pool)),
+  processGroup: (g) => tracked(activity, 'Import', g.chunks[0]!.xmlPath, (report) => processGroup(g, report), { withPdf: true }),
+  collectingChanged: (list) => replaceCollecting(pool, list, Date.now()),
   attachPdf: (p: string) => tracked(activity, 'PDF check', p, (report) => attach(p, report), { withPdf: true }), xmlFirstEnabled: () => live.xmlFirst,
   log, now: () => Date.now(),
-}, { stableMs: cfg.stableMs, retryMs: cfg.retryMs, orphanWarnMs: 5 * 60_000, dryRun: cfg.dryRun });
+}, { stableMs: cfg.stableMs, retryMs: cfg.retryMs, orphanWarnMs: 5 * 60_000, collectMs: cfg.chunkWindowMinutes * 60_000, dryRun: cfg.dryRun });
 
 const abort = new AbortController();
 /** Set when the watcher is stopping because Settings changed: it then exits with code 3 so the service restarts it. */

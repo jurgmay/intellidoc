@@ -11,7 +11,8 @@ import type { Mailer } from '../mail.js';
 import { noActivity, type ActivityLog } from '../activity.js';
 import { emailRunSheets, loadEmailSettings, type RunSheetEmailResult } from '../runsheet/email.js';
 import { composeBatch } from './compose.js';
-import type { BatchToCompose } from './db.js';
+import { SourceSet } from './sources.js';
+import type { BatchToCompose, JobToCompose } from './db.js';
 import type { BatchPlan } from './plan.js';
 import { loadComposeSettings, loadJobToCompose, loadMrdfRecipients, recordedFiles, saveComposition } from './db.js';
 import { batchKeywords } from './keywords.js';
@@ -65,6 +66,24 @@ export async function findSourcePdf(dir: string, name: string): Promise<string> 
 }
 
 /**
+ * Where a job's customer PDF(s) are read from. A job with one PDF reads that file; a job supplied as chunks reads each chunk's PDF as it is needed (several at a time are kept
+ * while the memory allows, see SourceSet). `pdfDir` is the watcher's processed folder.
+ */
+export function sourceSetForJob(job: Pick<JobToCompose, 'pdfFileName' | 'chunks'>, pdfDir: string): SourceSet {
+  const byId = new Map(job.chunks.map((c) => [c.chunkId, c]));
+  return new SourceSet(async (chunk) => {
+    const name = chunk === null ? job.pdfFileName : byId.get(chunk)?.pdfFileName;
+    if (name === undefined) throw new Error(`The job has no chunk ${chunk}`);
+    return new Uint8Array(await readFile(await findSourcePdf(pdfDir, name)));
+  });
+}
+
+/** Throws PdfNotFiledError unless every PDF of the job (every chunk's, for a job supplied as chunks) is in the processed folder. */
+export async function assertSourcesFiled(job: Pick<JobToCompose, 'pdfFileName' | 'chunks'>, pdfDir: string): Promise<void> {
+  for (const name of job.chunks.length ? job.chunks.map((c) => c.pdfFileName) : [job.pdfFileName]) await findSourcePdf(pdfDir, name);
+}
+
+/**
  * The print file's name, as the run sheet's File name row says it: "77440 - IntelliDoc - Uinsure - 81899 - Batch 16 of 23.pdf"
  * (runSheetName). A batch in several files gets " - Segment 1 of 2" before the .pdf, as FileMaker named them.
  */
@@ -98,7 +117,7 @@ export async function composeJob(o: ComposeJobOptions): Promise<ComposedBatch[]>
   const log = o.activity ?? noActivity;
   const job = await loadJobToCompose(o.pool, o.jobId);
   // Asked to wait for a PDF that is not filed yet: say so before an Activity row is started, so nothing shows as Failed.
-  if (o.waitForPdf) await findSourcePdf(o.pdfDir, job.pdfFileName);
+  if (o.waitForPdf) await assertSourcesFiled(job, o.pdfDir);
   const todo = job.batches.filter((b) => b.status === 'Created').length;
   // The bar counts mailpieces, so a batch of thousands is as long as it should be next to one of a few.
   const pieces = job.batches.filter((b) => b.status === 'Created').reduce((t, b) => t + b.mailpieces.length, 0);
@@ -113,7 +132,7 @@ export async function composeJob(o: ComposeJobOptions): Promise<ComposedBatch[]>
 
 async function composeJobBatches(o: ComposeJobOptions, job: Awaited<ReturnType<typeof loadJobToCompose>>, act: number | null, log: ActivityLog, todo: number, pieces: number): Promise<ComposedBatch[]> {
   if (job.status !== 'Received') throw new Error(`Job ${o.jobId} is "${job.status}"; only a Received job (its PDF checked) can be composed`);
-  const source = new Uint8Array(await readFile(await findSourcePdf(o.pdfDir, job.pdfFileName)));
+  const source = sourceSetForJob(job, o.pdfDir);   // read when needed, a chunk at a time for a job supplied as chunks
   const settings = await loadComposeSettings(o.pool);
   await applyDuePendingJobNumbers(o.pool); // a job number due today must be on the run sheet
   const runInputs = await loadRunSheetInputs(o.pool, o.jobId);

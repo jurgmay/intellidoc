@@ -7,7 +7,9 @@ export interface ActivityRow {
   detail: string | null; done: number | null; total: number | null; startedAt: string; updatedAt: string; finishedAt: string | null; stalled: boolean;
   bytes: number | null; withPdf: boolean;
 }
-export interface ActivityData { /** File stems (lower case) asked to be done next, in the order asked. */ priorities?: string[]; inbox: InboxItem[]; inboxUnavailable: string | null; running: ActivityRow[]; recent: ActivityRow[]; jobs: JobRow[]; /** Customer names for files not yet imported, by XML file name in lower case. */ fileCustomers?: Record<string, string>; /** The "Make print files automatically" setting. */ autoCompose: boolean }
+/** A customer's job waiting for more chunks. `endsAt` is when its wait ends on this computer's clock (worked out when the data arrived). */
+export interface CollectingJob { key: string; label: string; chunks: number; lastChunkAt: string; secondsLeft: number; endsAt?: number }
+export interface ActivityData { /** Jobs waiting for more chunks; the job is complete when the wait ends unless another chunk arrives. */ collecting?: CollectingJob[]; /** File stems (lower case) asked to be done next, in the order asked. */ priorities?: string[]; inbox: InboxItem[]; inboxUnavailable: string | null; running: ActivityRow[]; recent: ActivityRow[]; jobs: JobRow[]; /** Customer names for files not yet imported, by XML file name in lower case. */ fileCustomers?: Record<string, string>; /** The "Make print files automatically" setting. */ autoCompose: boolean }
 /** Puts a failed import or PDF check back in the inbox for the watcher to take again. */
 export const retryActivity = (id: number): Promise<{ restored: string[] }> => api(`/api/activity/${id}/retry`, { method: 'POST' });
 /** Takes a failed row off the list. */
@@ -16,4 +18,8 @@ export const dismissActivity = (id: number): Promise<{ ok: boolean }> => api(`/a
 export const prioritiseWork = (baseName: string): Promise<{ ok: boolean }> => api('/api/activity/prioritise', { method: 'POST', body: { baseName } });
 /** Cancels that request. */
 export const unprioritiseWork = (baseName: string): Promise<{ ok: boolean }> => api('/api/activity/unprioritise', { method: 'POST', body: { baseName } });
-export const getActivity = (): Promise<ActivityData> => api('/api/activity');
+export const getActivity = async (): Promise<ActivityData> => {
+  const d = await api<ActivityData>('/api/activity');
+  const at = Date.now();
+  return d.collecting ? { ...d, collecting: d.collecting.map((c) => ({ ...c, endsAt: at + c.secondsLeft * 1000 })) } : d;
+};

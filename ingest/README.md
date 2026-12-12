@@ -86,6 +86,18 @@ looks up the customer (the account that holds the settings, the same one the job
 **before** it starts the data import of the first; it checks for newly arrived XMLs again between files, so a long import or PDF check does not delay naming. A lone PDF is handled after the XML files.
 Naming only reads the file: if it fails (database busy) the import carries on and naming is tried again on the next pass. The Activity screen uses the saved name for a file that is waiting, being imported or failed; once the job exists it shows the job's customer as before. Names are cleared after the Activity keep-days. Run `npm run db:migrate` to add the table; without it everything else works, only the early name is missing.
 
+### Jobs supplied as chunks
+
+A very large PDF (a 1.4 GB, 7,000-page file ran the watcher out of memory) can be supplied as **chunks**: several XML+PDF pairs that are imported as ONE job. There is no manifest.
+
+* Each chunk is an ordinary pair with the same file-name stem (`<name>.xml` + `<name>.pdf`). A chunk holds at most **500 packs**; page numbers in its packs refer to its own PDF. Each chunk gets a GUID worked out from its packs, so a chunk sent twice is recognised.
+* **Every complete pair waits.** When a pair has finished copying, the watcher finds its customer (the account that holds the settings, from the packs' owner accounts) and moves the pair into `<Processed files folder>\collecting\<customer>`. A **5-minute wait** starts. Each further pair for the same customer that arrives restarts it. When 5 minutes pass with nothing new, the chunks are imported as one job, in the order they arrived. A customer with a single pair gets an ordinary job (after the wait).
+* The wait is `CHUNK_WINDOW_MINUTES` (default 5). The Activity screen lists each waiting job with a countdown. If the watcher restarts, the chunks in the collecting folder and their waits carry on (the folder is the record).
+* **Any bad chunk fails the whole job** (nothing saved; the error names the chunk). So does a chunk imported before, a chunk that holds the same packs as another, a pack that appears twice, and a chunk with more than 500 packs. All the chunk files are filed together in the Hold folder with `<first chunk>.error.txt` and `<first chunk>.chunks.json` (the list); **Retry** on the Activity screen puts them all back in the In folder.
+* The job is named after its first chunk's file name. After import everything behaves as for any job: packs are sorted by job page order (arrival order, then page), batches may span chunks and are not limited in size, sequence numbers run across the whole job, and the print files are made as usual.
+* Making the print files opens one chunk PDF at a time (about 512 MB of chunk PDFs at most are kept in memory), so memory use depends on the chunk size and the segment size, not on the whole job.
+* **Two different jobs for the same customer that arrive within 5 minutes of each other become one job**, and every job is held for at least 5 minutes before it is imported. A lone XML (XML first, below) is not held: it is imported at once, so switch **XML first** off while a customer sends chunks, or each chunk's XML will be imported as a job of its own.
+
 ### Settings (environment variables)
 
 Only what the program needs before it can read the database is in `.env`. Everything else is on the web app's **Settings** screen: the folders (In, Out, Hold, Processed files, and the Bluecrest Input folder for MRDF files), the Ghostscript program, *Check postcodes against the PDF*, the mail server, and the DocuWare service user. The old `WATCH_DIR`, `COMPOSE_OUT_DIR`, `MRDF_OUT_DIR`, `GS_PATH`, `CHECK_POSTCODES`, `DOCUWARE_USERNAME` and `DOCUWARE_PASSWORD` are read only for a setting that is still empty on the screen (the watcher warns), so remove them once the screen has the values.
@@ -96,6 +108,7 @@ Only what the program needs before it can read the database is in `.env`. Everyt
 | `POLL_SECONDS` / `STABLE_SECONDS` / `RETRY_SECONDS` | 5 / 10 / 60 |
 | `PDF_ENGINE` | `auto` (qpdf if installed, else built-in pdf-lib), `qpdf`, `pdflib` |
 | `LOG_FILE` | also append the log to this file |
+| `CHUNK_WINDOW_MINUTES` | how long a customer's job waits for another chunk (5) |
 | `XML_FIRST` / `PDF_WAIT_MINUTES` / `PDF_REMINDER_MINUTES` | only a fallback now: these are set on the web app's **Settings** screen (stored in `intellidoc.settings`) and re-read every minute. The `.env` values are used only until the first successful read |
 | `INTELLIDOC_SECRET_KEY` | the passphrase the Settings passwords were encrypted with (the same as in the API's `.env`). The watcher needs it to read the saved SMTP and DocuWare passwords. The mail server, from address, password and the *Send e-mail* switch are on the Settings screen (Email settings), not here; the old `SMTP_*` and `ALERT_TO` lines are no longer read (the watcher warns if `SMTP_HOST` is still there) |
 
