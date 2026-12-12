@@ -2,7 +2,7 @@ import type { ActivityData, ActivityRow } from '../api/activity';
 
 export type Stage = 'Making print files' | 'Processing' | 'Waiting' | 'Awaiting PDF' | 'Failed' | 'Completed';
 export interface ActivityLine {
-  key: string; stage: Stage; /** The file this is about (shown in the Progress column). */ name: string; /** The customer's account name, when it is known (not for a file that has not been imported yet). */ account: string | null; /** Size of the PDF in bytes, when it has arrived and its size is known. */ pdfBytes: number | null; detail: string | null; progress: { done: number; total: number; unit: 'mailpieces' | 'pages' } | null;
+  key: string; stage: Stage; /** The file this is about (shown in the Progress column). */ name: string; /** The customer's account name, when it is known (not for a file that has not been imported yet). */ account: string | null; /** Size of the PDF in bytes, when it has arrived and its size is known. */ pdfBytes: number | null; detail: string | null; progress: { done: number; total: number; unit: 'mailpieces' | 'items' } | null;
   /** When the work started and, once it has, ended (ISO); null when it has not started or the time is not known. */
   start: string | null; end: string | null;
   /** When a file arrived or a job started waiting (ISO), for how long it has been waiting; null when it is not waiting. */
@@ -72,7 +72,7 @@ export function buildLines(d: ActivityData, now: number = Date.now()): ActivityL
     if (printingJob && printingJob.status !== 'Awaiting PDF') printingJobs.add(printingJob.id);
     // The running line keeps the job's own key, so the row waiting for its print files becomes the row making them.
     lines.push({ key: takesJobRow ? `c${printingJob!.id}` : `r${r.id}`, stage: printing ? 'Making print files' : 'Processing', name: fileOf(r), account: jobOf(r)?.customerName ?? early(r.label) ?? null, pdfBytes: printing ? pdfSizeOfJob(jobOf(r)) : r.withPdf || r.kind === 'PDF check' ? r.bytes ?? null : null, detail: r.stalled ? 'No progress for a while; the program doing this may have stopped.' : r.detail ?? (printing ? 'Starting.' : r.kind === 'PDF check' ? 'Checking the PDF.' : 'Importing the data.'),
-      progress: r.total ? { done: r.done ?? 0, total: r.total, unit: printing ? 'mailpieces' : 'pages' } : null, start: r.startedAt, end: null, waitingSince: null, stalled: r.stalled });
+      progress: r.total ? { done: r.done ?? 0, total: r.total, unit: printing ? 'mailpieces' : 'items' } : null, start: r.startedAt, end: null, waitingSince: null, stalled: r.stalled });
   }
   for (const f of d.inbox) {
     if ((f.xmlName && busy.has(f.xmlName.toLowerCase())) || (f.pdfName && busy.has(f.pdfName.toLowerCase()))) continue;

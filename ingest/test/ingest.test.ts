@@ -415,7 +415,7 @@ describe('progress while a job is imported', () => {
     class Spy extends InMemoryRepository { async saveJob(r: IngestResult, progress?: Progress): Promise<void> { savedWith = progress; return super.saveJob(r); } }
     const { xml } = buildXml([person('A', 'B'), person('C', 'D')]);
     await ingest(xml, 'j.xml', 'j.pdf', { ref: fixtureReference(), pdf: new FakePdf(4), repo: new Spy() }, { progress: (done, total, detail) => said.push(`${done}/${total} ${detail}`) });
-    expect(said).toEqual(['0/null Counting the pages.', '0/null Checking the letters.', '1/null Checking letter 1 of 2.', '2/null Checking letter 2 of 2.', '0/null Working out the mailpieces and batches.']);
+    expect(said).toEqual(['0/null Counting the pages.', '0/2 Checking the letters.', '1/2 Checking letter 1 of 2.', '2/2 Checking letter 2 of 2.', '0/null Working out the mailpieces and batches.']);
     expect(typeof savedWith).toBe('function');
   });
   it('says nothing extra when nobody is listening', async () => {
