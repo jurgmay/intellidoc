@@ -10,7 +10,7 @@ interface Rule { prefix: string; /** Only these methods need the role; omit for 
 const WRITES = ['POST', 'PUT', 'PATCH', 'DELETE'];
 
 /**
- * What only an Admin may do. Everything else needs the User role. Settings, the margin report and the PDF of the default costing model show or change money and production
+ * What only an Admin may do. Everything else needs the User role. Settings, the margin report and the PDFs of the default costing model and postal rates show or change money and production
  * behaviour; the reference data, price lists, postal rates and re-pricing change what customers are charged. A User can look at customers
  * (accounts, brands, envelopes, inserts, rules and costing models) but not change them.
  */
@@ -18,6 +18,7 @@ export const ADMIN_ONLY: Rule[] = [
   { prefix: '/api/settings' },
   { prefix: '/api/reports/margin' },
   { prefix: '/api/costing/default.pdf' },
+  { prefix: '/api/postal/rates.pdf' },
   { prefix: '/api/reference' },
   { prefix: '/api/costing', methods: WRITES },
   { prefix: '/api/postal', methods: WRITES },

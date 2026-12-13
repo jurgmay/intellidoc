@@ -4,7 +4,7 @@ import { moveCharge, moveGroup, stepCharge, stepGroup } from './costingOrder';
 const order = { groups: [{ id: 1, charges: ['A', 'B', 'C'] }, { id: 2, charges: ['D'] }, { id: 3, charges: [] }] };
 const show = (o: typeof order) => o.groups.map((g) => `${g.id}:${g.charges.join('')}`).join(' ');
 
-describe('ordering the Costing page', () => {
+describe('ordering the Costing tab', () => {
   it('moves a charge within its group', () => {
     expect(show(moveCharge(order, 'C', 1, 'A'))).toBe('1:CAB 2:D 3:');
     expect(show(moveCharge(order, 'A', 1, null))).toBe('1:BCA 2:D 3:');

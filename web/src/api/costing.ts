@@ -39,7 +39,7 @@ export interface RepriceResult { priced: number; noModel: number; unknownColours
 export const previewReprice = (customerId: number, body: RepriceInput) => api<RepricePreview>(`/api/customers/${customerId}/reprice/preview`, { method: 'POST', body });
 export const runReprice = (customerId: number, body: RepriceInput) => api<RepriceResult>(`/api/customers/${customerId}/reprice`, { method: 'POST', body });
 
-/* The Costing page: the groups and charges every price list is made of, and the default costing model new price lists start from. */
+/* The Costing tab: the groups and charges every price list is made of, and the default costing model new price lists start from. */
 export type ChargeBasis = 'MAILPIECE' | 'PACK' | 'MERGED_PACK' | 'SHEET' | 'EXTRA_SHEET' | 'PAGE' | 'COLOUR_PAGE' | 'MONO_PAGE' | 'BLANK_PAGE' | 'INSERT';
 export type ChargeCondition = 'ALWAYS' | 'MACHINE_ENCLOSED' | 'HAND_ENCLOSED' | 'SMALL_BATCH' | 'LETTER' | 'LARGE_LETTER' | 'OVERSTICKER' | 'ADDRESS_MATCHING';
 export interface DefaultPrice { cost: number; sellPrice: number; adjustment: number }

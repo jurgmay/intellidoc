@@ -1,7 +1,7 @@
 import { BUILT_IN_CHARGES, type ChargeBasis, type ChargeCondition } from '../../../ingest/src/costing/types.js';
 export { CHARGE_BASES, CHARGE_CONDITIONS, type ChargeBasis, type ChargeCondition } from '../../../ingest/src/costing/types.js';
 
-/** The charges a new database starts with. The live list is in intellidoc.charge and is maintained on the Costing page. */
+/** The charges a new database starts with. The live list is in intellidoc.charge and is maintained on the Costing tab. */
 export const CHARGES = BUILT_IN_CHARGES;
 export type ChargeCode = string;
 
@@ -48,7 +48,7 @@ export interface CostingLookups {
   envelopeStock: { id: number; code: string | null; description: string; size: string | null }[];
 }
 
-/* The Costing page: the groups and charges every price list is made of, and the default costing model new price lists start from. */
+/* The Costing tab: the groups and charges every price list is made of, and the default costing model new price lists start from. */
 export interface DefaultPrice { cost: number; sellPrice: number; adjustment: number }
 export interface SetupCharge extends DefaultPrice {
   code: ChargeCode; label: string; basis: ChargeBasis; appliesWhen: ChargeCondition; sellOnly: boolean;

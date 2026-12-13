@@ -17,7 +17,7 @@ function idOf(raw: string): number {
 export function costingRoutes(app: FastifyInstance, store: CostingStore): void {
   app.get('/api/costing/lookups', async () => store.lookups());
 
-  // The Costing page. Every change answers with the whole list, so the page shows what is now saved.
+  // The Costing tab. Every change answers with the whole list, so the page shows what is now saved.
   app.get('/api/costing/setup', async () => store.setup());
   app.get('/api/costing/default.pdf', async (_req, reply) => {
     const now = new Date();

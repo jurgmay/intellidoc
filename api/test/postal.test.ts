@@ -1,3 +1,4 @@
+import { PDFDocument } from 'pdf-lib';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.js';
@@ -27,6 +28,15 @@ beforeEach(async () => {
 });
 
 describe('postal editor', () => {
+  it('exports the rates as a PDF', async () => {
+    for (const url of ['/api/postal/rates.pdf', '/api/postal/rates.pdf?ended=1']) {
+      const res = await app.inject({ method: 'GET', url });
+      expect(res.statusCode).toBe(200);
+      expect(res.headers['content-type']).toBe('application/pdf');
+      expect(res.headers['content-disposition']).toMatch(/^inline; filename="postal-rates-\d{4}-\d{2}-\d{2}\.pdf"$/);
+      expect((await PDFDocument.load(res.rawPayload)).getTitle()).toMatch(/^Postal rates - /);
+    }
+  });
   it('lists providers, services and rates with their status', async () => {
     const o = (await app.inject({ method: 'GET', url: '/api/postal' })).json();
     expect(o.today).toBe('2026-11-21');

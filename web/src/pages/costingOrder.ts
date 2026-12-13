@@ -1,6 +1,6 @@
 import type { OrderInput } from '../api/costing';
 
-/* Moving groups and charges on the Costing page. Pure functions: the page shows the result and sends it to be saved. */
+/* Moving groups and charges on the Costing tab. Pure functions: the page shows the result and sends it to be saved. */
 
 type Group = OrderInput['groups'][number];
 export const orderOf = (groups: { id: number; charges: { code: string }[] }[]): OrderInput => ({ groups: groups.map((g) => ({ id: g.id, charges: g.charges.map((c) => c.code) })) });

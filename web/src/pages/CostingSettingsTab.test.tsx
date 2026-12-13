@@ -4,7 +4,7 @@ import { MantineProvider } from '@mantine/core';
 import { Notifications } from '@mantine/notifications';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { theme } from '../theme';
-import { CostingPage } from './CostingPage';
+import { CostingSettingsTab } from './CostingSettingsTab';
 import type { CostingSetup, SetupCharge } from '../api/costing';
 
 const charge = (code: string, label: string, over: Partial<SetupCharge> = {}): SetupCharge => ({
@@ -29,7 +29,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const open = async () => { render(<MantineProvider theme={theme}><Notifications /><CostingPage /></MantineProvider>); await screen.findByText('H-POD processing'); };
+const open = async () => { render(<MantineProvider theme={theme}><Notifications /><CostingSettingsTab /></MantineProvider>); await screen.findByText('H-POD processing'); };
 const sent = (method: string, url: string) => calls.find((c) => c.method === method && c.url === url);
 const transfer = () => ({ setData: vi.fn(), setDragImage: vi.fn() });
 const drag = (handle: string, onto: HTMLElement) => {
@@ -39,7 +39,7 @@ const drag = (handle: string, onto: HTMLElement) => {
   fireEvent.drop(onto, { dataTransfer });
 };
 
-describe('Costing page', () => {
+describe('Settings > Costing', () => {
   it('shows the groups and their charges with how each is counted', async () => {
     await open();
     expect(within(screen.getByTestId('group-Print')).getByText('Per mono page · Every mailpiece')).toBeInTheDocument();
@@ -102,6 +102,7 @@ describe('Costing page', () => {
     await userEvent.type(await screen.findByLabelText('Name'), 'Enclosing');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(sent('POST', '/api/costing/groups')?.body).toEqual({ name: 'Enclosing' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     await userEvent.click(screen.getByRole('button', { name: 'Add a charge to Inserts' }));
     await userEvent.type(await screen.findByLabelText('Name'), 'Leaflet');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));

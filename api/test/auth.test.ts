@@ -161,7 +161,7 @@ describe('who may do what', () => {
 
     claims = { roles: ['User'] };
     const user = await signIn(app);
-    for (const url of ['/api/settings', '/api/reference', '/api/reports/margin', '/api/reports/margin.pdf', '/api/costing/default.pdf']) {
+    for (const url of ['/api/settings', '/api/reference', '/api/reports/margin', '/api/reports/margin.pdf', '/api/costing/default.pdf', '/api/postal/rates.pdf']) {
       const x = await app.inject({ method: 'GET', url, headers: { cookie: user.cookie } });
       expect(x.statusCode, url).toBe(403); expect(x.json().error).toMatch(/administrator/);
     }

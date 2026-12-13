@@ -1,7 +1,7 @@
 import { ConflictError, ValidationError } from '../errors.js';
 import type { ChargeInput, CostingSetup, DefaultPriceInput, OrderInput, SetupCharge } from './types.js';
 
-/* What the Costing page may do, shared by the SQL store and the in-memory one. */
+/* What the Costing tab may do, shared by the SQL store and the in-memory one. */
 
 export const CHARGE_CHANGED = 'Someone else has changed this since you opened it. Your change was not saved: check what is there now and make it again.';
 export const LIST_CHANGED = 'The list of charges has changed since you opened it. Nothing was moved: check what is there now and try again.';
