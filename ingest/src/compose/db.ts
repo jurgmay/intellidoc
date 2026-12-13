@@ -149,10 +149,10 @@ export async function jobsToCompose(pool: sql.ConnectionPool): Promise<number[]>
     return (await pool.request().query<{ job_id: number }>(`
       SELECT j.job_id FROM intellidoc.job AS j LEFT JOIN intellidoc.priority_work AS p ON p.base_name = LOWER(j.base_name)
       WHERE ${needs}
-      ORDER BY CASE WHEN p.base_name IS NULL THEN 1 ELSE 0 END, p.requested_at, j.job_id`)).recordset.map((r) => Number(r.job_id));
+      ORDER BY CASE WHEN p.base_name IS NULL THEN 1 ELSE 0 END, p.requested_at, CASE WHEN j.page_count IS NULL THEN 1 ELSE 0 END, j.page_count, j.job_id`)).recordset.map((r) => Number(r.job_id));
   } catch (e) {
     if ((e as { number?: number }).number !== 208) throw e;   // 208: invalid object name, the table is not there yet
-    return (await pool.request().query<{ job_id: number }>(`SELECT j.job_id FROM intellidoc.job AS j WHERE ${needs} ORDER BY j.job_id`)).recordset.map((r) => Number(r.job_id));
+    return (await pool.request().query<{ job_id: number }>(`SELECT j.job_id FROM intellidoc.job AS j WHERE ${needs} ORDER BY CASE WHEN j.page_count IS NULL THEN 1 ELSE 0 END, j.page_count, j.job_id`)).recordset.map((r) => Number(r.job_id));
   }
 }
 
