@@ -1,0 +1,55 @@
+{
+  // Terminal > Run Task > "IntelliDoc: start all" (or Ctrl+Shift+B): installs what is missing and migrates the database (dev.ps1), then starts the watcher, API
+  // and web app, each in its own terminal in the Terminal panel. Stop one by closing its terminal (or Terminal > Terminate Task).
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "IntelliDoc: prepare (install and migrate)",
+      "type": "shell",
+      "command": "powershell -NoProfile -ExecutionPolicy Bypass -File ./dev.ps1",
+      "options": { "cwd": "${workspaceFolder}" },
+      "presentation": { "reveal": "always", "panel": "dedicated", "group": "intellidoc-prepare", "clear": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "IntelliDoc: watcher",
+      "type": "shell",
+      "command": "npm run watch:env",
+      "options": { "cwd": "${workspaceFolder}/ingest" },
+      "isBackground": true,
+      "presentation": { "reveal": "always", "panel": "dedicated", "group": "intellidoc-services" },
+      "problemMatcher": []
+    },
+    {
+      "label": "IntelliDoc: API",
+      "type": "shell",
+      "command": "npm run dev",
+      "options": { "cwd": "${workspaceFolder}/api" },
+      "isBackground": true,
+      "presentation": { "reveal": "always", "panel": "dedicated", "group": "intellidoc-services" },
+      "problemMatcher": []
+    },
+    {
+      "label": "IntelliDoc: web",
+      "type": "shell",
+      "command": "npm run dev",
+      "options": { "cwd": "${workspaceFolder}/web" },
+      "isBackground": true,
+      "presentation": { "reveal": "always", "panel": "dedicated", "group": "intellidoc-services" },
+      "problemMatcher": []
+    },
+    {
+      "label": "IntelliDoc: services",
+      "dependsOn": ["IntelliDoc: watcher", "IntelliDoc: API", "IntelliDoc: web"],
+      "dependsOrder": "parallel",
+      "problemMatcher": []
+    },
+    {
+      "label": "IntelliDoc: start all",
+      "dependsOn": ["IntelliDoc: prepare (install and migrate)", "IntelliDoc: services"],
+      "dependsOrder": "sequence",
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": []
+    }
+  ]
+}
