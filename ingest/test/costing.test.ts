@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { priceMailpiece } from '../src/costing/calculate.js';
-import type { ChargeCode, CostingModel, PricingInput, Rate } from '../src/costing/types.js';
+import { BUILT_IN_CHARGES, type ChargeDef, type CostingModel, type PricingInput, type Rate } from '../src/costing/types.js';
 
 const r = (cost: number, sellPrice: number, adjustment = 0): Rate => ({ cost, sellPrice, adjustment });
 const model = (): CostingModel => ({
-  id: 1, name: 'Standard',
-  rates: new Map<ChargeCode, Rate>([
+  id: 1, name: 'Standard', charges: BUILT_IN_CHARGES,
+  rates: new Map<string, Rate>([
     ['HPOD', r(0.10, 0.20)], ['PROCESSING', r(0.05, 0.15)], ['PAPER_SHEET', r(0.01, 0.02)], ['COLOUR_PAGE', r(0.05, 0.10)], ['MONO_PAGE', r(0.02, 0.04, 0.01)],
     ['INSERT', r(0.03, 0.06)], ['HAND_ENCLOSING_SETUP', r(0.20, 0.40)], ['HAND_ENCLOSING_SHEET', r(0.05, 0.08)],
     ['MACHINE_ENCLOSING_SETUP', r(0.10, 0.20)], ['MACHINE_ENCLOSING_SHEET', r(0.02, 0.04)], ['ADDRESS_MATCHING', r(0.01, 0.03)], ['OVERSTICKERING', r(0.04, 0.09)],
@@ -26,9 +26,9 @@ describe('priceMailpiece', () => {
   it('prices a hand-enclosed letter line by line, with the unit adjustments and postage kept apart', () => {
     const p = priceMailpiece(model(), input({ packs: 2, colourPages: 2, monoPages: 4, inserts: 1, isAddressMatching: true }));
     expect(p.lines.map((l) => [l.code, l.quantity, l.cost, l.sell])).toEqual([
-      ['HPOD', 1, 0.10, 0.20], ['PROCESSING', 1, 0.05, 0.15], ['PAPER_SHEET', 3, 0.03, 0.06], ['COLOUR_PAGE', 2, 0.10, 0.20], ['MONO_PAGE', 4, 0.08, 0.20],
-      ['ENVELOPE', 1, 0.04, 0.09], ['INSERT', 1, 0.03, 0.06], ['HAND_ENCLOSING_SETUP', 1, 0.20, 0.40], ['HAND_ENCLOSING_SHEET', 2, 0.10, 0.16], ['BAGGING', 1, 0, 0],
-      ['ADDRESS_MATCHING', 1, 0.01, 0.03], ['HAND_LETTER_ADJUSTMENT', 1, 0, 0.07], ['ADJUSTMENT', 1, 0, 0.02],
+      ['HPOD', 1, 0.10, 0.20], ['PROCESSING', 1, 0.05, 0.15], ['ADDRESS_MATCHING', 1, 0.01, 0.03], ['PAPER_SHEET', 3, 0.03, 0.06], ['COLOUR_PAGE', 2, 0.10, 0.20], ['MONO_PAGE', 4, 0.08, 0.20],
+      ['INSERT', 1, 0.03, 0.06], ['HAND_ENCLOSING_SETUP', 1, 0.20, 0.40], ['HAND_ENCLOSING_SHEET', 2, 0.10, 0.16], ['BAGGING', 1, 0, 0],
+      ['ENVELOPE', 1, 0.04, 0.09], ['ADJUSTMENT', 1, 0, 0.02], ['HAND_LETTER_ADJUSTMENT', 1, 0, 0.07],
     ]);
     expect(p).toMatchObject({ productionCost: 0.74, productionSell: 1.64, postageCost: 0.55, postageSell: 0.75, totalCost: 1.29, totalSell: 2.39, warnings: [] });
     expect(line(p, 'MONO_PAGE')).toMatchObject({ unitCost: 0.02, unitSell: 0.05 }); // sell price 0.04 + adjustment 0.01
@@ -37,8 +37,8 @@ describe('priceMailpiece', () => {
 
   it('machine enclosing, oversticker, small batch and large letter; empty charges are skipped', () => {
     const p = priceMailpiece(model(), input({ monoPages: 1, blankPages: 1, enclosing: 'Machine', isOversticker: true, batchMailpieces: 10, postalFormat: 'Large Letter' }));
-    expect(p.lines.map((l) => l.code)).toEqual(['HPOD', 'PROCESSING', 'PAPER_SHEET', 'MONO_PAGE', 'BLANK_PAGE', 'ENVELOPE', 'MACHINE_ENCLOSING_SETUP', 'BAGGING', 'OVERSTICKERING',
-      'HAND_SMALL_BATCH_ADJUSTMENT', 'HAND_LARGE_LETTER_ADJUSTMENT', 'ADJUSTMENT']); // no inserts, no extra sheet, no letter adjustment
+    expect(p.lines.map((l) => l.code)).toEqual(['HPOD', 'PROCESSING', 'PAPER_SHEET', 'MONO_PAGE', 'BLANK_PAGE', 'MACHINE_ENCLOSING_SETUP', 'BAGGING', 'OVERSTICKERING',
+      'ENVELOPE', 'ADJUSTMENT', 'HAND_SMALL_BATCH_ADJUSTMENT', 'HAND_LARGE_LETTER_ADJUSTMENT']); // no inserts, no extra sheet, no letter adjustment
     expect(p).toMatchObject({ productionCost: 0.36, productionSell: 1.32 });
   });
 
@@ -98,5 +98,28 @@ describe('priceMailpiece', () => {
   });
   it('bills a sheet a page for a pack that is not duplex', () => {
     expect(line(priceMailpiece(model(), input({ monoPages: 3, sheets: 3 })), 'PAPER_SHEET')).toMatchObject({ quantity: 3 });
+  });
+});
+
+describe('charges added on the Costing page', () => {
+  const charge = (code: string, over: Partial<ChargeDef>): ChargeDef => ({ code, label: code, basis: 'MAILPIECE', appliesWhen: 'ALWAYS', sellOnly: false, ...over });
+  const priced = (charges: ChargeDef[], over: Partial<PricingInput> = {}) =>
+    priceMailpiece({ ...model(), charges, rates: new Map(charges.map((c) => [c.code, r(0.1, 0.3, 0.05)])) }, input(over));
+
+  it('are counted by what they are charged per', () => {
+    const p = priced([charge('A', { basis: 'PAGE' }), charge('B', { basis: 'PACK' }), charge('C', { basis: 'SHEET' }), charge('D', { basis: 'INSERT' })],
+      { colourPages: 2, monoPages: 3, blankPages: 1, packs: 2, sheets: 3, inserts: 0 });
+    expect(p.lines.filter((l) => l.code !== 'ENVELOPE').map((l) => [l.code, l.quantity])).toEqual([['A', 6], ['B', 2], ['C', 3]]);
+    expect(line(p, 'A')).toMatchObject({ unitCost: 0.1, unitSell: 0.35, cost: 0.6, sell: 2.1 });
+  });
+  it('are left off a mailpiece they do not apply to', () => {
+    const charges = [charge('LARGE', { appliesWhen: 'LARGE_LETTER' }), charge('MACHINE', { appliesWhen: 'MACHINE_ENCLOSED' })];
+    expect(priced(charges).lines.map((l) => l.code)).toEqual(['ENVELOPE']);
+    expect(priced(charges, { postalFormat: 'Large Letter', enclosing: 'Machine' }).lines.map((l) => l.code)).toEqual(['LARGE', 'MACHINE', 'ENVELOPE']);
+  });
+  it('follow the order of the list, with the envelope before the first sell-only adjustment', () => {
+    const p = priced([charge('Z', {}), charge('OFF', { sellOnly: true }), charge('A', {})]);
+    expect(p.lines.map((l) => l.code)).toEqual(['Z', 'ENVELOPE', 'OFF', 'A']);
+    expect(line(p, 'OFF')).toMatchObject({ unitCost: 0, unitSell: 0.3 });
   });
 });

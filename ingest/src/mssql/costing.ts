@@ -1,5 +1,5 @@
 import sql from 'mssql';
-import type { ChargeCode, CostingModel, Rate } from '../costing/types.js';
+import type { ChargeDef, CostingModel, Rate } from '../costing/types.js';
 
 /**
  * The costing model that prices an account's mail on a day: the model of the account that holds the costing setting
@@ -17,11 +17,16 @@ export async function findCostingModel(pool: sql.ConnectionPool, accountId: numb
   if (!head) return null;
   const q = (text: string) => pool.request().input('m', sql.Int, head.id).query(text);
   const rate = (r: { cost: number; sell_price: number; adjustment: number }): Rate => ({ cost: Number(r.cost), sellPrice: Number(r.sell_price), adjustment: Number(r.adjustment) });
-  const rates = new Map<ChargeCode, Rate>((await q('SELECT charge_code, cost, sell_price, adjustment FROM intellidoc.costing_model_rate WHERE costing_model_id = @m')).recordset
-    .map((r) => [r.charge_code as ChargeCode, rate(r)]));
+  const charges = (await pool.request().query(`
+    SELECT c.charge_code, c.label, c.basis, c.applies_when, c.is_sell_only
+    FROM intellidoc.charge AS c INNER JOIN intellidoc.charge_group AS g ON g.charge_group_id = c.charge_group_id
+    ORDER BY g.sort_order, g.charge_group_id, c.sort_order, c.charge_code`)).recordset
+    .map((r): ChargeDef => ({ code: r.charge_code, label: r.label, basis: r.basis, appliesWhen: r.applies_when, sellOnly: !!r.is_sell_only }));
+  const rates = new Map<string, Rate>((await q('SELECT charge_code, cost, sell_price, adjustment FROM intellidoc.costing_model_rate WHERE costing_model_id = @m')).recordset
+    .map((r) => [r.charge_code as string, rate(r)]));
   const envelopes = new Map<number, Rate>((await q('SELECT stock_item_id, cost, sell_price, adjustment FROM intellidoc.costing_model_envelope WHERE costing_model_id = @m')).recordset
     .map((r) => [Number(r.stock_item_id), rate(r)]));
   const postageAdjustments = new Map<number, number>((await q('SELECT postal_rate_id, adjustment FROM intellidoc.costing_model_postage WHERE costing_model_id = @m')).recordset
     .map((r) => [Number(r.postal_rate_id), Number(r.adjustment)]));
-  return { id: head.id, name: head.name, rates, envelopes, postageAdjustments };
+  return { id: head.id, name: head.name, charges, rates, envelopes, postageAdjustments };
 }

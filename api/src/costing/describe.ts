@@ -1,10 +1,9 @@
-import { CHARGES, type ModelInput } from './types.js';
+import type { ModelInput } from './types.js';
 
 const n = (x: number): string => String(Math.round(x * 1e4) / 1e4);
-const label = (code: string): string => CHARGES.find((c) => c.code === code)?.label ?? code;
 
 /** One readable audit line saying what changed in a costing model. */
-export function describeModelChange(name: string, before: ModelInput, after: ModelInput, envName: (stockItemId: number) => string, rateName: (id: number) => string): string | null {
+export function describeModelChange(name: string, before: ModelInput, after: ModelInput, envName: (stockItemId: number) => string, rateName: (id: number) => string, label: (code: string) => string): string | null {
   const parts: string[] = [];
   if (before.name !== after.name) parts.push(`name "${before.name}" → "${after.name}"`);
   if ((before.validFrom ?? '') !== (after.validFrom ?? '')) parts.push(`first day ${before.validFrom ?? 'none'} → ${after.validFrom ?? 'none'}`);
@@ -31,6 +30,18 @@ export function describeModelChange(name: string, before: ModelInput, after: Mod
   }
   return parts.length ? `Costing model "${name}" changed: ${parts.join('; ')}` : null;
 }
-export const describeModelCreated = (name: string, from: string | null): string => `Created costing model "${name}"${from ? ` (copied from "${from}")` : ''}`;
+export const describeModelCreated = (name: string, from: string | null, fromDefault = false): string =>
+  `Created costing model "${name}"${from ? ` (copied from "${from}")` : fromDefault ? ' (from the default costing model)' : ''}`;
 export const describeModelRemoved = (name: string): string => `Deleted costing model "${name}"`;
 export const describeCostingMode = (from: string, to: string): string => `Costing: ${from === 'OWN' ? 'own prices' : 'parent’s prices'} → ${to === 'OWN' ? 'own prices' : 'parent’s prices'}`;
+
+/** The order of the charge list, or null when nothing moved. */
+export function describeOrder(before: { id: number; name: string; charges: { code: string; label: string }[] }[], after: { id: number; charges: string[] }[]): string | null {
+  const groupOf = new Map(before.flatMap((g) => g.charges.map((c) => [c.code, g.id] as const)));
+  const groupName = new Map(before.map((g) => [g.id, g.name]));
+  const label = new Map(before.flatMap((g) => g.charges.map((c) => [c.code, c.label] as const)));
+  const moved = after.flatMap((g) => g.charges.filter((c) => groupOf.get(c) !== g.id).map((c) => `"${label.get(c)}" to ${groupName.get(g.id)}`));
+  if (moved.length) return `Costing: moved ${moved.join(', ')}`;
+  const same = before.map((g) => `${g.id}:${g.charges.map((c) => c.code).join()}`).join('|') === after.map((g) => `${g.id}:${g.charges.join()}`).join('|');
+  return same ? null : 'Costing: changed the order of the groups or charges';
+}

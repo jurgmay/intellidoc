@@ -51,6 +51,7 @@ const charges = (over: Record<string, [number, number, number]>) => Object.entri
 await costing.create(acme, { name: '2025 prices', validFrom: '2025-01-01', validTo: '2025-12-31', isActive: true, copyFromId: null }, 'system');
 const acme2026 = await costing.create(acme, { name: '2026 prices', validFrom: '2026-01-01', validTo: null, isActive: true, copyFromId: null }, 'system');
 await costing.update(acme2026, {
+  rowVersion: (await costing.model(acme2026)).rowVersion,
   name: '2026 prices', validFrom: '2026-01-01', validTo: null, isActive: true, comments: 'Agreed with Acme in January 2026.',
   charges: charges({ HPOD: [0.04, 0.09, 0], PROCESSING: [0.02, 0.05, 0], PAPER_SHEET: [0.008, 0.015, 0], MONO_PAGE: [0.012, 0.03, 0.002], COLOUR_PAGE: [0.045, 0.085, 0], MACHINE_ENCLOSING_SETUP: [0.02, 0.05, 0], HAND_ENCLOSING_SETUP: [0.07, 0.14, 0], HAND_SMALL_BATCH_ADJUSTMENT: [0, 0.2, 0] }),
   envelopes: [{ stockItemId: 10, cost: 0.018, sellPrice: 0.035, adjustment: 0 }], postage: [{ postalRateId: 1, adjustment: -0.02 }],

@@ -1,9 +1,10 @@
 import { Fragment } from 'react';
 import { Anchor, AppShell, Divider, Group, Image, NavLink, Text } from '@mantine/core';
-import { IconActivity, IconChartBar, IconFiles, IconPackage, IconPlugConnected, IconRepeat, IconSearch, IconSettings, IconTruckDelivery, IconUsers } from '@tabler/icons-react';
+import { IconActivity, IconChartBar, IconCurrencyPound, IconFiles, IconPackage, IconPlugConnected, IconRepeat, IconSearch, IconSettings, IconTruckDelivery, IconUsers } from '@tabler/icons-react';
 import { signOut, useIsAdmin, useMe } from './auth';
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { ActivityPage } from './pages/ActivityPage';
+import { CostingPage } from './pages/CostingPage';
 import { CustomerPage } from './pages/CustomerPage';
 import { CustomersPage } from './pages/CustomersPage';
 import { HpodPage } from './pages/HpodPage';
@@ -26,6 +27,7 @@ const NAV: { to: string; label: string; icon: typeof IconActivity; separatorBefo
   { to: '/spoils', label: 'Spoils', icon: IconRepeat },
   { to: '/reports', label: 'Reports', icon: IconChartBar },
   { to: '/hpod', label: 'H-POD', icon: IconPlugConnected, separatorBefore: true },
+  { to: '/costing', label: 'Costing', icon: IconCurrencyPound },
   { to: '/settings', label: 'Settings', icon: IconSettings },
 ];
 
@@ -33,7 +35,7 @@ export function App() {
   const { pathname } = useLocation();
   const me = useMe();
   const isAdmin = useIsAdmin();
-  const nav = isAdmin ? NAV : NAV.filter((n) => n.to !== '/settings');
+  const nav = isAdmin ? NAV : NAV.filter((n) => n.to !== '/settings' && n.to !== '/costing');
   return (
     <AppShell header={{ height: 64 }} navbar={{ width: 220, breakpoint: 'sm' }} padding="lg">
       <AppShell.Header>
@@ -60,6 +62,7 @@ export function App() {
           <Route path="/" element={<Navigate to="/customers" replace />} />
           <Route path="/customers" element={<CustomersPage />} />
           <Route path="/customers/:id" element={<CustomerPage />} />
+          <Route path="/costing" element={isAdmin ? <CostingPage /> : <Text>The costing is for administrators.</Text>} />
           <Route path="/activity" element={<ActivityPage />} />
           <Route path="/jobs" element={<JobsPage />} />
           <Route path="/batches" element={<BatchesPage />} />

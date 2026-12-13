@@ -1,9 +1,11 @@
+import { randomBytes } from 'node:crypto';
 import sql from 'mssql';
 import { assertCurrent, parseRowVersion, rowVersionToken } from '../db/rowVersion.js';
 import { transactionAs } from '../db/transaction.js';
 import { ConflictError, NotFoundError, ValidationError } from '../errors.js';
-import { describeCostingMode, describeModelChange, describeModelCreated, describeModelRemoved } from './describe.js';
-import { CHARGES, type ChargeCode, type CostingLookups, type CostingMode, type CostingOverview, type CostingStore, type ModelDetail, type ModelInput, type ModelSummary, type NewModelInput } from './types.js';
+import { describeCostingMode, describeModelChange, describeModelCreated, describeModelRemoved, describeOrder } from './describe.js';
+import { assertChargeChange, assertChargeNameFree, assertDeletable, assertGroupNameFree, assertSameSet, CHARGE_CHANGED, describeDefault, keptPrice } from './rules.js';
+import { type ChargeCode, type CostingLookups, type CostingMode, type CostingOverview, type CostingStore, type ModelDetail, type ModelInput, type ModelSummary, type NewModelInput, type ChargeInput, type CostingSetup, type DefaultPriceInput, type NewChargeInput, type OrderInput, type SetupCharge, type SetupGroup } from './types.js';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type R = Record<string, any>;
@@ -22,6 +24,145 @@ export class MssqlCostingStore implements CostingStore {
   private async audit(t: sql.Transaction, customerId: number, by: string, summary: string): Promise<void> {
     await this.req(t).input('c', sql.BigInt, customerId).input('by', sql.NVarChar(200), by).input('s', sql.NVarChar(1000), summary.slice(0, 1000))
       .query(`INSERT INTO intellidoc.audit_log (changed_by, entity, entity_id, summary) VALUES (@by, N'customer', @c, @s)`);
+  }
+
+  /** The groups and charges in the order they are shown. With a transaction the rows stay locked until it ends, so a change is made to what was read. */
+  private async current(t?: sql.Transaction): Promise<CostingSetup> {
+    const lock = t ? ' WITH (UPDLOCK, HOLDLOCK)' : '';
+    const groups = (await this.req(t).query(`SELECT charge_group_id AS id, name, version FROM intellidoc.charge_group${lock} ORDER BY sort_order, charge_group_id`)).recordset as R[];
+    const charges = (await this.req(t).query(`
+      SELECT c.charge_code, c.label, c.charge_group_id, c.basis, c.applies_when, c.is_sell_only, c.is_built_in, c.version, c.default_cost, c.default_sell_price, c.default_adjustment,
+             (SELECT COUNT(*) FROM intellidoc.costing_model_rate AS r WHERE r.charge_code = c.charge_code AND (r.cost <> 0 OR r.sell_price <> 0 OR r.adjustment <> 0)) AS lists,
+             CASE WHEN EXISTS (SELECT 1 FROM intellidoc.mailpiece_price_line AS l WHERE l.charge_code = c.charge_code) THEN 1 ELSE 0 END AS on_mail
+      FROM intellidoc.charge AS c${lock} WHERE c.charge_group_id IS NOT NULL ORDER BY c.sort_order, c.charge_code`)).recordset as R[];
+    const charge = (r: R): SetupCharge => ({
+      code: r.charge_code, label: r.label, basis: r.basis, appliesWhen: r.applies_when, sellOnly: !!r.is_sell_only, builtIn: !!r.is_built_in, version: r.version,
+      cost: num(r.default_cost), sellPrice: num(r.default_sell_price), adjustment: num(r.default_adjustment), priceListCount: r.lists, onPricedMail: !!r.on_mail,
+    });
+    return { groups: groups.map((g): SetupGroup => ({ id: g.id, name: g.name, version: g.version, charges: charges.filter((c) => c.charge_group_id === g.id).map(charge) })) };
+  }
+  private async note(t: sql.Transaction, by: string, summary: string): Promise<void> {
+    await this.req(t).input('by', sql.NVarChar(200), by).input('s', sql.NVarChar(1000), summary.slice(0, 1000))
+      .query(`INSERT INTO intellidoc.audit_log (changed_by, entity, entity_id, summary) VALUES (@by, N'costing', 0, @s)`);
+  }
+  private static group(setup: CostingSetup, id: number): SetupGroup {
+    const g = setup.groups.find((x) => x.id === id);
+    if (!g) throw new NotFoundError('Group not found');
+    return g;
+  }
+  private static charge(setup: CostingSetup, code: string): SetupCharge {
+    const c = setup.groups.flatMap((g) => g.charges).find((x) => x.code === code);
+    if (!c) throw new NotFoundError('Charge not found');
+    return c;
+  }
+
+  async setup(): Promise<CostingSetup> { return this.current(); }
+
+  async createGroup(name: string, by: string): Promise<number> {
+    return this.tx(by, async (t) => {
+      assertGroupNameFree(await this.current(t), name, null);
+      const id = (await this.req(t).input('n', sql.NVarChar(50), name).query(`
+        INSERT INTO intellidoc.charge_group (name, sort_order) OUTPUT INSERTED.charge_group_id AS id
+        SELECT @n, COALESCE(MAX(sort_order), 0) + 1 FROM intellidoc.charge_group`)).recordset[0].id as number;
+      await this.note(t, by, `Costing: added the group "${name}"`);
+      return id;
+    });
+  }
+
+  async renameGroup(id: number, name: string, version: number, by: string): Promise<void> {
+    await this.tx(by, async (t) => {
+      const setup = await this.current(t);
+      const g = MssqlCostingStore.group(setup, id);
+      if (g.version !== version) throw new ConflictError(CHARGE_CHANGED);
+      assertGroupNameFree(setup, name, id);
+      if (g.name === name) return;
+      await this.req(t).input('g', sql.Int, id).input('n', sql.NVarChar(50), name).query('UPDATE intellidoc.charge_group SET name = @n, version = version + 1 WHERE charge_group_id = @g');
+      await this.note(t, by, `Costing: renamed the group "${g.name}" to "${name}"`);
+    });
+  }
+
+  async removeGroup(id: number, by: string): Promise<void> {
+    await this.tx(by, async (t) => {
+      const g = MssqlCostingStore.group(await this.current(t), id);
+      if (g.charges.length) throw new ConflictError('Move or delete the charges in this group first.');
+      await this.req(t).input('g', sql.Int, id).query('DELETE FROM intellidoc.charge_group WHERE charge_group_id = @g');
+      await this.note(t, by, `Costing: deleted the group "${g.name}"`);
+    });
+  }
+
+  async createCharge(input: NewChargeInput, by: string): Promise<ChargeCode> {
+    return this.tx(by, async (t) => {
+      const setup = await this.current(t);
+      const g = MssqlCostingStore.group(setup, input.groupId);
+      assertChargeNameFree(setup, input.label, null);
+      const code = `CUSTOM_${randomBytes(8).toString('hex').toUpperCase()}`;
+      await this.req(t).input('c', sql.NVarChar(50), code).input('l', sql.NVarChar(100), input.label).input('g', sql.Int, input.groupId)
+        .input('b', sql.NVarChar(20), input.basis).input('w', sql.NVarChar(20), input.appliesWhen).input('s', sql.Bit, input.sellOnly).query(`
+        INSERT INTO intellidoc.charge (charge_code, label, charge_group_id, basis, applies_when, is_sell_only, sort_order)
+        SELECT @c, @l, @g, @b, @w, @s, COALESCE(MAX(sort_order), 0) + 1 FROM intellidoc.charge`);
+      await this.note(t, by, `Costing: added the charge "${input.label}" to ${g.name}`);
+      return code;
+    });
+  }
+
+  async updateCharge(code: ChargeCode, input: ChargeInput, version: number, by: string): Promise<void> {
+    await this.tx(by, async (t) => {
+      const setup = await this.current(t);
+      const c = MssqlCostingStore.charge(setup, code);
+      if (c.version !== version) throw new ConflictError(CHARGE_CHANGED);
+      assertChargeChange(c, input);
+      assertChargeNameFree(setup, input.label, code);
+      const kept = keptPrice(input, c);
+      await this.req(t).input('c', sql.NVarChar(50), code).input('l', sql.NVarChar(100), input.label).input('b', sql.NVarChar(20), input.basis)
+        .input('w', sql.NVarChar(20), input.appliesWhen).input('s', sql.Bit, input.sellOnly).input('dc', sql.Decimal(12, 4), kept.cost).input('da', sql.Decimal(12, 4), kept.adjustment).query(`
+        UPDATE intellidoc.charge SET label = @l, basis = @b, applies_when = @w, is_sell_only = @s, default_cost = @dc, default_adjustment = @da, version = version + 1 WHERE charge_code = @c`);
+      await this.note(t, by, c.label === input.label ? `Costing: changed how "${c.label}" is charged` : `Costing: renamed "${c.label}" to "${input.label}"`);
+    });
+  }
+
+  async removeCharge(code: ChargeCode, by: string): Promise<void> {
+    await this.tx(by, async (t) => {
+      const c = MssqlCostingStore.charge(await this.current(t), code);
+      assertDeletable(c);
+      await this.req(t).input('c', sql.NVarChar(50), code).query('DELETE FROM intellidoc.costing_model_rate WHERE charge_code = @c');
+      await this.req(t).input('c', sql.NVarChar(50), code).query('DELETE FROM intellidoc.charge WHERE charge_code = @c');
+      await this.note(t, by, `Costing: deleted the charge "${c.label}"`);
+    });
+  }
+
+  async saveDefaults(prices: DefaultPriceInput[], by: string): Promise<void> {
+    await this.tx(by, async (t) => {
+      const setup = await this.current(t);
+      const lines: string[] = [];
+      for (const p of prices) {
+        const c = MssqlCostingStore.charge(setup, p.code);
+        if (c.version !== p.version) throw new ConflictError(CHARGE_CHANGED);   // the transaction undoes the ones already written
+        const next = keptPrice(c, p);
+        const line = describeDefault(c.label, c, next);
+        if (!line) continue;
+        lines.push(line);
+        await this.req(t).input('c', sql.NVarChar(50), p.code).input('dc', sql.Decimal(12, 4), next.cost).input('ds', sql.Decimal(12, 4), next.sellPrice).input('da', sql.Decimal(12, 4), next.adjustment)
+          .query('UPDATE intellidoc.charge SET default_cost = @dc, default_sell_price = @ds, default_adjustment = @da, version = version + 1 WHERE charge_code = @c');
+      }
+      if (lines.length) await this.note(t, by, `Default costing model changed: ${lines.join('; ')}`);
+    });
+  }
+
+  async saveOrder(order: OrderInput, by: string): Promise<void> {
+    await this.tx(by, async (t) => {
+      const setup = await this.current(t);
+      assertSameSet(setup, order);
+      const line = describeOrder(setup.groups, order.groups);
+      if (!line) return;
+      const groups = order.groups.map((g, i) => ({ id: g.id, n: i + 1 }));
+      const charges = order.groups.flatMap((g) => g.charges.map((code) => ({ code, g: g.id }))).map((c, i) => ({ ...c, n: i + 1 }));
+      await this.req(t).input('j', sql.NVarChar(sql.MAX), JSON.stringify(groups)).query(`
+        UPDATE g SET sort_order = j.n FROM intellidoc.charge_group AS g JOIN OPENJSON(@j) WITH (id INT '$.id', n INT '$.n') AS j ON j.id = g.charge_group_id`);
+      await this.req(t).input('j', sql.NVarChar(sql.MAX), JSON.stringify(charges)).query(`
+        UPDATE c SET charge_group_id = j.g, sort_order = j.n FROM intellidoc.charge AS c
+        JOIN OPENJSON(@j) WITH (code NVARCHAR(50) '$.code', g INT '$.g', n INT '$.n') AS j ON j.code = c.charge_code`);
+      await this.note(t, by, line);
+    });
   }
 
   private async summaries(accountId: number): Promise<ModelSummary[]> {
@@ -100,10 +241,11 @@ export class MssqlCostingStore implements CostingStore {
          OR (r.valid_from <= CAST(SYSUTCDATETIME() AS DATE) AND (r.valid_to IS NULL OR r.valid_to >= CAST(SYSUTCDATETIME() AS DATE)))
       ORDER BY pp.name, ps.name, pf.rank_order, r.max_weight_g`)).recordset as R[];
     const ch = new Map(cur.detail.charges.map((c) => [c.code, c]));
+    const setup = await this.current();
     return {
       id, name: cur.detail.name, validFrom: cur.detail.validFrom, validTo: cur.detail.validTo, isActive: cur.detail.isActive, mailpieceCount: meta.used,
       rowVersion: rowVersionToken(meta.row_version), customerId: cur.customerId, comments: cur.detail.comments, copiedFrom: meta.copied_from_id ? { id: meta.copied_from_id, name: meta.copied_name } : null,
-      charges: CHARGES.map((c) => ({ code: c.code, label: c.label, group: c.group, cost: ch.get(c.code)?.cost ?? 0, sellPrice: ch.get(c.code)?.sellPrice ?? 0, adjustment: ch.get(c.code)?.adjustment ?? 0 })),
+      charges: setup.groups.flatMap((g) => g.charges.map((c) => ({ g, c }))).map(({ g, c }) => ({ code: c.code, label: c.label, group: g.name, sellOnly: c.sellOnly, cost: ch.get(c.code)?.cost ?? 0, sellPrice: ch.get(c.code)?.sellPrice ?? 0, adjustment: ch.get(c.code)?.adjustment ?? 0 })),
       envelopes: envs.map((r) => ({ stockItemId: r.stock_item_id, stockCode: r.stock_code, description: r.description, size: r.size, cost: num(r.cost), sellPrice: num(r.sell_price), adjustment: num(r.adjustment) })),
       postage: rates.map((r) => ({ postalRateId: r.postal_rate_id, label: rateLabel(r), format: r.format, suggestedCost: r.cost === null ? null : num(r.cost), suggestedSell: r.sell_price === null ? null : num(r.sell_price), adjustment: num(r.adjustment) })),
     };
@@ -124,13 +266,20 @@ export class MssqlCostingStore implements CostingStore {
           .input('act', sql.Bit, input.isActive).input('cp', sql.Int, input.copyFromId).query(`
           INSERT INTO intellidoc.costing_model (account_id, name, valid_from, valid_to, is_active, copied_from_id)
           OUTPUT INSERTED.costing_model_id AS id VALUES (@a, @n, @f, @to, @act, @cp)`)).recordset[0].id as number;
-        if (input.copyFromId !== null) {
+        let fromDefault = false;
+        if (input.copyFromId === null) {
+          // With nothing to copy, a new price list starts from the default costing model.
+          fromDefault = ((await this.req(t).input('new', sql.Int, id).query(`
+            INSERT INTO intellidoc.costing_model_rate (costing_model_id, charge_code, cost, sell_price, adjustment)
+            SELECT @new, charge_code, default_cost, default_sell_price, default_adjustment FROM intellidoc.charge
+            WHERE charge_group_id IS NOT NULL AND (default_cost <> 0 OR default_sell_price <> 0 OR default_adjustment <> 0)`)).rowsAffected[0] ?? 0) > 0;
+        } else {
           const q = (text: string) => this.req(t).input('new', sql.Int, id).input('old', sql.Int, input.copyFromId).query(text);
           await q('INSERT INTO intellidoc.costing_model_rate (costing_model_id, charge_code, cost, sell_price, adjustment) SELECT @new, charge_code, cost, sell_price, adjustment FROM intellidoc.costing_model_rate WHERE costing_model_id = @old');
           await q('INSERT INTO intellidoc.costing_model_envelope (costing_model_id, stock_item_id, cost, sell_price, adjustment) SELECT @new, stock_item_id, cost, sell_price, adjustment FROM intellidoc.costing_model_envelope WHERE costing_model_id = @old');
           await q('INSERT INTO intellidoc.costing_model_postage (costing_model_id, postal_rate_id, adjustment) SELECT @new, postal_rate_id, adjustment FROM intellidoc.costing_model_postage WHERE costing_model_id = @old');
         }
-        await this.audit(t, customerId, by, describeModelCreated(input.name, copyName));
+        await this.audit(t, customerId, by, describeModelCreated(input.name, copyName, fromDefault));
         return id;
       });
     } catch (e) { if (isDuplicate(e)) throw new ConflictError(CLASH); throw e; }
@@ -143,6 +292,10 @@ export class MssqlCostingStore implements CostingStore {
         await assertCurrent(t, 'costing_model', 'costing_model_id', id, rowVersion, 'Costing model');
         const before = await this.input(id, t);
         if (!before) throw new NotFoundError('Costing model not found');
+        const setup = await this.current(t);
+        const labels = new Map(setup.groups.flatMap((g) => g.charges.map((c) => [c.code, c.label] as const)));
+        const unknown = input.charges.findIndex((c) => !labels.has(c.code));
+        if (unknown >= 0) throw new ValidationError({ [`charges.${unknown}.code`]: 'Unknown charge' });
         const kept = { ...input, postage: input.postage.filter((p) => p.adjustment !== 0) };
         const stockIds = kept.envelopes.map((e) => e.stockItemId); const rateIds = kept.postage.map((p) => p.postalRateId);
         const names = (await this.req(t).input('s', sql.NVarChar(sql.MAX), JSON.stringify(stockIds)).input('r', sql.NVarChar(sql.MAX), JSON.stringify(rateIds)).query(`
@@ -171,7 +324,7 @@ export class MssqlCostingStore implements CostingStore {
         if (kept.postage.length) await this.req(t).input('m', sql.Int, id).input('j', sql.NVarChar(sql.MAX), json(kept.postage)).query(`
           INSERT INTO intellidoc.costing_model_postage (costing_model_id, postal_rate_id, adjustment)
           SELECT @m, postalRateId, adjustment FROM OPENJSON(@j) WITH (postalRateId INT '$.postalRateId', adjustment DECIMAL(12,4) '$.adjustment')`);
-        const line = describeModelChange(kept.name, before.detail, kept, (s) => sn.get(s) ?? String(s), (r) => rn.get(r) ?? String(r));
+        const line = describeModelChange(kept.name, before.detail, kept, (s) => sn.get(s) ?? String(s), (r) => rn.get(r) ?? String(r), (code) => labels.get(code) ?? code);
         if (line) await this.audit(t, before.customerId, by, line);
       });
     } catch (e) { if (isDuplicate(e)) throw new ConflictError(CLASH); throw e; }
