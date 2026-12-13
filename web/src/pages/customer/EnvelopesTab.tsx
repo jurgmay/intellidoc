@@ -74,19 +74,20 @@ export function EnvelopesTab({ detail, lookups, reload }: TabProps) {
       )}
       <Paper withBorder>
         <Table verticalSpacing="sm">
-          <Table.Thead><Table.Tr><Table.Th>Brand</Table.Th><Table.Th>Delivery band</Table.Th><Table.Th>Postal service and weight band</Table.Th><Table.Th>Envelope</Table.Th><Table.Th>Reference</Table.Th><Table.Th /></Table.Tr></Table.Thead>
+          <Table.Thead><Table.Tr><Table.Th>Brand</Table.Th><Table.Th>Delivery band</Table.Th><Table.Th>Postal provider</Table.Th><Table.Th>Postal service</Table.Th><Table.Th>Postal format</Table.Th><Table.Th>Weight band</Table.Th><Table.Th>Stock code</Table.Th><Table.Th>Description</Table.Th><Table.Th>Reference</Table.Th><Table.Th /></Table.Tr></Table.Thead>
           <Table.Tbody>
             {shown.map((e) => (
               <Table.Tr key={e.id}>
                 <Table.Td>{e.brandName ?? <Text span c="dimmed">Any brand</Text>}</Table.Td>
                 <Table.Td>{e.deliveryBand}</Table.Td>
-                <Table.Td>{e.rateLabel}</Table.Td>
-                <Table.Td>{e.stockCode ?? 'no code'} – {e.stockDescription} {e.isOversticker && <Badge ml="xs" variant="light">Oversticker</Badge>}</Table.Td>
+                <Table.Td>{e.postalProvider}</Table.Td><Table.Td>{e.postalService}</Table.Td><Table.Td>{e.postalFormat}</Table.Td><Table.Td>{e.maxWeightG}g</Table.Td>
+                <Table.Td>{e.stockCode ?? 'no code'}</Table.Td>
+                <Table.Td>{e.stockDescription} {e.isOversticker && <Badge ml="xs" variant="light">Oversticker</Badge>}</Table.Td>
                 <Table.Td>{e.reference ?? <Text span c="dimmed">–</Text>}</Table.Td>
                 <Table.Td><Group justify="flex-end" gap="xs"><Button size="xs" variant="default" onClick={() => open(e)}>Edit</Button><Button size="xs" variant="subtle" color="red" onClick={() => setConfirm(e)}>Remove</Button></Group></Table.Td>
               </Table.Tr>
             ))}
-            {shown.length === 0 && <Table.Tr><Table.Td colSpan={6}><Text c="dimmed" ta="center" py="md">{filtering && detail.envelopes.length > 0 ? 'No envelope settings for this brand.' : mode === 'OWN' ? 'No envelope settings. Files for this customer cannot be given an envelope until one is added.' : 'No envelope settings of its own.'}</Text></Table.Td></Table.Tr>}
+            {shown.length === 0 && <Table.Tr><Table.Td colSpan={10}><Text c="dimmed" ta="center" py="md">{filtering && detail.envelopes.length > 0 ? 'No envelope settings for this brand.' : mode === 'OWN' ? 'No envelope settings. Files for this customer cannot be given an envelope until one is added.' : 'No envelope settings of its own.'}</Text></Table.Td></Table.Tr>}
           </Table.Tbody>
         </Table>
       </Paper>
@@ -94,12 +95,13 @@ export function EnvelopesTab({ detail, lookups, reload }: TabProps) {
         <Paper withBorder>
           <Text fw={600} px="md" pt="sm">From the parent</Text>
           <Table verticalSpacing="sm" c="dimmed">
-            <Table.Thead><Table.Tr><Table.Th>Brand</Table.Th><Table.Th>Delivery band</Table.Th><Table.Th>Postal service and weight band</Table.Th><Table.Th>Envelope</Table.Th><Table.Th>Reference</Table.Th><Table.Th>From</Table.Th></Table.Tr></Table.Thead>
+            <Table.Thead><Table.Tr><Table.Th>Brand</Table.Th><Table.Th>Delivery band</Table.Th><Table.Th>Postal provider</Table.Th><Table.Th>Postal service</Table.Th><Table.Th>Postal format</Table.Th><Table.Th>Weight band</Table.Th><Table.Th>Stock code</Table.Th><Table.Th>Description</Table.Th><Table.Th>Reference</Table.Th><Table.Th>From</Table.Th></Table.Tr></Table.Thead>
             <Table.Tbody>
               {shownInherited.map((e) => (
                 <Table.Tr key={`i${e.id}`}>
-                  <Table.Td>{e.brandName ?? 'Any brand'}</Table.Td><Table.Td>{e.deliveryBand}</Table.Td><Table.Td>{e.rateLabel}</Table.Td>
-                  <Table.Td>{e.stockCode ?? 'no code'} – {e.stockDescription}</Table.Td><Table.Td>{e.reference ?? '–'}</Table.Td><Table.Td>{e.from.name}</Table.Td>
+                  <Table.Td>{e.brandName ?? 'Any brand'}</Table.Td><Table.Td>{e.deliveryBand}</Table.Td>
+                  <Table.Td>{e.postalProvider}</Table.Td><Table.Td>{e.postalService}</Table.Td><Table.Td>{e.postalFormat}</Table.Td><Table.Td>{e.maxWeightG}g</Table.Td>
+                  <Table.Td>{e.stockCode ?? 'no code'}</Table.Td><Table.Td>{e.stockDescription}</Table.Td><Table.Td>{e.reference ?? '–'}</Table.Td><Table.Td>{e.from.name}</Table.Td>
                 </Table.Tr>
               ))}
             </Table.Tbody>

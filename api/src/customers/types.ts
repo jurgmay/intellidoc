@@ -15,6 +15,8 @@ export interface AccountView { id: number; code: string; name: string; isDeleted
 export interface BrandView { id: number; name: string; rowVersion: string; /** envelopes + stock items + mailpieces that use it */ usage: number }
 export interface EnvelopeView {
   id: number; rowVersion: string; brandId: number | null; brandName: string | null; deliveryBand: string; postalRateId: number; rateLabel: string;
+  /** The parts of the postal rate, for listing each in its own column; maxWeightG is the top of its weight band. */
+  postalProvider: string; postalService: string; postalFormat: string; maxWeightG: number;
   stockItemId: number; stockCode: string | null; stockDescription: string; reference: string | null; externalName: string | null; isOversticker: boolean;
 }
 /** An insert: a leaflet, reply envelope, brochure or other stock that goes in with the letter. Held by the customer that owns it. */
@@ -115,7 +117,7 @@ export interface Lookups {
   passthroughKeys: string[];
   customers: { id: number; code: string; name: string }[];
   deliveryBands: string[];
-  postalRates: { id: number; label: string; format: string }[];
+  postalRates: { id: number; label: string; format: string; provider: string; service: string; maxWeightG: number }[];
   insertSizes: { id: number; name: string; widthMm: number | null; heightMm: number | null }[];
   envelopeStock: { id: number; code: string | null; description: string; size: string | null }[];
 }

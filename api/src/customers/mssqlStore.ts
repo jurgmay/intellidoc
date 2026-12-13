@@ -18,6 +18,7 @@ const FLAG_COLUMNS: Record<FlagKey, string> = {
 
 const MODE_COLUMNS: Record<SettingKey, string> = { envelopes: 'envelopes_mode', brands: 'brands_mode', matching: 'matching_mode', sequence: 'sequence_mode', emails: 'emails_mode', inserts: 'inserts_mode' };
 const isDuplicate = (e: unknown): boolean => { const n = (e as { number?: number }).number; return n === 2627 || n === 2601; };
+const rateParts = (r: R) => ({ postalProvider: r.provider as string, postalService: r.service as string, postalFormat: r.format as string, maxWeightG: r.max_weight_g as number });
 const rateLabel = (r: R): string => `${r.provider} – ${r.service} (${r.format}), ${r.min_weight_g <= 1 ? 'up to ' : `${r.min_weight_g}–`}${r.max_weight_g}g`;
 
 /** The SQL behind the Customers screens. Anything written here also writes its audit line in the same transaction. */
@@ -154,7 +155,7 @@ export class MssqlCustomerStore implements CustomerStore {
       accounts: (accts.recordset as R[]).map((r) => ({ id: r.account_id, code: r.account_code, name: r.name, isDeleted: !!r.is_deleted, rowVersion: rowVersionToken(r.row_version) })),
       brands: (brands.recordset as R[]).map((r) => ({ id: r.brand_id, rowVersion: rowVersionToken(r.row_version), name: r.name, usage: r.usage })),
       envelopes: (envs.recordset as R[]).map((r) => ({
-        id: r.account_envelope_id, rowVersion: rowVersionToken(r.row_version), brandId: r.brand_id, brandName: r.brand, deliveryBand: r.delivery_band, postalRateId: r.postal_rate_id, rateLabel: rateLabel(r),
+        id: r.account_envelope_id, rowVersion: rowVersionToken(r.row_version), brandId: r.brand_id, brandName: r.brand, deliveryBand: r.delivery_band, postalRateId: r.postal_rate_id, rateLabel: rateLabel(r), ...rateParts(r),
         stockItemId: r.outer_stock_item_id, stockCode: r.stock_code, stockDescription: r.description, reference: r.reference, externalName: r.external_name, isOversticker: !!r.is_oversticker,
       })),
       modes: Object.fromEntries(SETTINGS.map((k) => [k, a[MODE_COLUMNS[k]] as InheritMode])) as Modes,
@@ -299,7 +300,7 @@ export class MssqlCustomerStore implements CustomerStore {
     for (const r of rows) {
       const k = key(r); if (seen.has(k)) continue; seen.add(k);
       out.push({
-        id: r.account_envelope_id, rowVersion: rowVersionToken(r.row_version), brandId: r.brand_id, brandName: r.brand, deliveryBand: r.delivery_band, postalRateId: r.postal_rate_id, rateLabel: rateLabel(r),
+        id: r.account_envelope_id, rowVersion: rowVersionToken(r.row_version), brandId: r.brand_id, brandName: r.brand, deliveryBand: r.delivery_band, postalRateId: r.postal_rate_id, rateLabel: rateLabel(r), ...rateParts(r),
         stockItemId: r.outer_stock_item_id, stockCode: r.stock_code, stockDescription: r.description, reference: r.reference, externalName: r.external_name, isOversticker: !!r.is_oversticker,
         from: { id: r.from_id, code: r.from_code, name: r.from_name },
       });
@@ -386,7 +387,7 @@ export class MssqlCustomerStore implements CustomerStore {
       passthroughKeys: (keys.recordset as R[]).map((r) => r.name),
       customers: (custs.recordset as R[]).map((r) => ({ id: r.account_id, code: r.account_code, name: r.name })),
       deliveryBands: [...new Set(['1st Class', '2nd Class', ...(bands.recordset as R[]).map((r) => r.delivery_band as string)])].sort(),
-      postalRates: (rates.recordset as R[]).map((r) => ({ id: r.postal_rate_id, label: rateLabel(r), format: r.format })),
+      postalRates: (rates.recordset as R[]).map((r) => ({ id: r.postal_rate_id, label: rateLabel(r), format: r.format, provider: r.provider, service: r.service, maxWeightG: r.max_weight_g })),
       insertSizes: (sizes.recordset as R[]).map((r) => ({ id: r.insert_size_id, name: r.name, widthMm: r.width_mm === null ? null : Number(r.width_mm), heightMm: r.height_mm === null ? null : Number(r.height_mm) })),
       envelopeStock: (stock.recordset as R[]).map((r) => ({ id: r.stock_item_id, code: r.stock_code, description: r.description, size: r.size })),
     };
