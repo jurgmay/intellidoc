@@ -161,15 +161,13 @@ export function CostingPage() {
 
   return (
     <Stack>
-      <Group justify="space-between" align="flex-end">
-        <div>
-          <Title order={2}>Costing</Title>
-          <Text size="sm" c="dimmed" maw={720}>
-            The default costing model. Every new price list starts with these prices, unless it is copied from another one. Changing them does not change price lists that already exist; a new charge appears in those at zero. Drag the handles to change the order.
-          </Text>
-        </div>
+      <Group justify="space-between">
+        <Title order={2} c="brand.6">Costing</Title>
         <Button leftSection={<IconPlus size={16} />} onClick={() => openGroup(null)}>New group</Button>
       </Group>
+      <Text size="sm" c="dimmed">
+        The default costing model. Every new price list starts with these prices, unless it is copied from another one. Changing them does not change price lists that already exist; a new charge appears in those at zero. Drag the handles to change the order.
+      </Text>
       {general && !modalOpen && <Alert color="red" icon={<IconAlertCircle />}>{general}</Alert>}
 
       {setup.groups.map((g, gi) => {
