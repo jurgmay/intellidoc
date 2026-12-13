@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, Anchor, Badge, Button, Group, Loader, Modal, NumberInput, Paper, Select, Stack, Switch, Table, Text, Textarea, TextInput, Title } from '@mantine/core';
-import { IconAlertCircle, IconArrowLeft, IconPlus, IconTrash } from '@tabler/icons-react';
-import { deleteModel, getCostingLookups, getModel, saveModel, type CostingLookups, type ModelDetail, type ModelInput } from '../../api/costing';
+import { IconAlertCircle, IconArrowLeft, IconFileTypePdf, IconPlus, IconTrash } from '@tabler/icons-react';
+import { deleteModel, getCostingLookups, getModel, priceListPdfUrl, saveModel, type CostingLookups, type ModelDetail, type ModelInput } from '../../api/costing';
 import { orNull, run } from './shared';
 
 const money = (n: number): string => (Math.round(n * 1e4) / 1e4).toFixed(4);
@@ -76,7 +76,13 @@ export function CostingModelEditor({ id, onBack }: Props) {
     <Stack>
       <div>
         <Anchor component="button" type="button" size="sm" onClick={() => { if (!dirty || window.confirm('Leave without saving your changes?')) onBack(); }}><Group gap={4}><IconArrowLeft size={14} />All price lists</Group></Anchor>
-        <Group mt="xs" gap="sm"><Title order={3}>{m.name}</Title>{m.validFrom === null ? <Badge color="orange">Draft: no dates yet</Badge> : !m.isActive && <Badge color="gray">Switched off</Badge>}{dirty && <Badge color="orange" variant="light">Unsaved changes</Badge>}</Group>
+        <Group mt="xs" justify="space-between">
+          <Group gap="sm"><Title order={3}>{m.name}</Title>{m.validFrom === null ? <Badge color="orange">Draft: no dates yet</Badge> : !m.isActive && <Badge color="gray">Switched off</Badge>}{dirty && <Badge color="orange" variant="light">Unsaved changes</Badge>}</Group>
+          {/* the PDF holds what is saved, so it waits until the changes are saved */}
+          {dirty
+            ? <Button variant="default" leftSection={<IconFileTypePdf size={16} />} disabled title="Save your changes first">Export PDF</Button>
+            : <Button component="a" variant="default" leftSection={<IconFileTypePdf size={16} />} href={priceListPdfUrl(id)} target="_blank" rel="noreferrer">Export PDF</Button>}
+        </Group>
         {m.copiedFrom && <Text size="sm" c="dimmed">Started as a copy of {m.copiedFrom.name}.</Text>}
       </div>
       {m.mailpieceCount > 0 && (

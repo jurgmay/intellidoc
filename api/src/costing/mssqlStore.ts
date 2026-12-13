@@ -5,7 +5,7 @@ import { transactionAs } from '../db/transaction.js';
 import { ConflictError, NotFoundError, ValidationError } from '../errors.js';
 import { describeCostingMode, describeModelChange, describeModelCreated, describeModelRemoved, describeOrder } from './describe.js';
 import { assertChargeChange, assertChargeNameFree, assertDeletable, assertGroupNameFree, assertSameSet, CHARGE_CHANGED, describeDefault, keptPrice } from './rules.js';
-import { type ChargeCode, type CostingLookups, type CostingMode, type CostingOverview, type CostingStore, type ModelDetail, type ModelInput, type ModelSummary, type NewModelInput, type ChargeInput, type CostingSetup, type DefaultPriceInput, type NewChargeInput, type OrderInput, type SetupCharge, type SetupGroup } from './types.js';
+import { type AccountRef, type ChargeCode, type CostingLookups, type CostingMode, type CostingOverview, type CostingStore, type ModelDetail, type ModelInput, type ModelSummary, type NewModelInput, type ChargeInput, type CostingSetup, type DefaultPriceInput, type NewChargeInput, type OrderInput, type SetupCharge, type SetupGroup } from './types.js';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type R = Record<string, any>;
@@ -57,6 +57,12 @@ export class MssqlCostingStore implements CostingStore {
   }
 
   async setup(): Promise<CostingSetup> { return this.current(); }
+
+  async customer(id: number): Promise<AccountRef> {
+    const r = (await this.req().input('a', sql.Int, id).query('SELECT account_id AS id, account_code AS code, name FROM intellidoc.account WHERE account_id = @a')).recordset[0] as R | undefined;
+    if (!r) throw new NotFoundError('Customer not found');
+    return { id: r.id, code: r.code, name: r.name };
+  }
 
   async createGroup(name: string, by: string): Promise<number> {
     return this.tx(by, async (t) => {

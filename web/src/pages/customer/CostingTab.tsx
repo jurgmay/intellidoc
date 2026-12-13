@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Alert, Anchor, Badge, Button, Group, Loader, Modal, Paper, Select, Stack, Switch, Table, Text, TextInput } from '@mantine/core';
-import { IconAlertCircle, IconPlus } from '@tabler/icons-react';
-import { createModel, getCosting, setCostingMode, type CostingMode, type CostingOverview, type ModelSummary } from '../../api/costing';
+import { IconAlertCircle, IconFileTypePdf, IconPlus } from '@tabler/icons-react';
+import { createModel, getCosting, priceListPdfUrl, setCostingMode, type CostingMode, type CostingOverview, type ModelSummary } from '../../api/costing';
 import { CostingModelEditor } from './CostingModelEditor';
 import { RepriceCard } from './RepriceCard';
 import { orNull, run, type TabProps } from './shared';
@@ -32,7 +32,12 @@ function ModelTable({ models, inForceId, onOpen }: { models: ModelSummary[]; inF
               <Table.Td>{dates(m)}</Table.Td>
               <Table.Td><Badge color={s.color} variant="light">{s.label}</Badge></Table.Td>
               <Table.Td>{m.mailpieceCount === 0 ? <Text span c="dimmed">None</Text> : m.mailpieceCount.toLocaleString('en-GB')}</Table.Td>
-              <Table.Td><Group justify="flex-end">{onOpen && <Button size="xs" variant="default" onClick={() => onOpen(m.id)}>Open</Button>}</Group></Table.Td>
+              <Table.Td>
+                <Group justify="flex-end" gap="xs" wrap="nowrap">
+                  <Button component="a" size="xs" variant="default" leftSection={<IconFileTypePdf size={14} />} aria-label={`Export ${m.name} as PDF`} href={priceListPdfUrl(m.id)} target="_blank" rel="noreferrer">Export PDF</Button>
+                  {onOpen && <Button size="xs" variant="default" onClick={() => onOpen(m.id)}>Open</Button>}
+                </Group>
+              </Table.Td>
             </Table.Tr>
           );
         })}

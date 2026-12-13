@@ -53,6 +53,8 @@ export interface OrderInput { groups: { id: number; charges: ChargeCode[] }[] }
 
 /** The saved default costing model as a PDF. */
 export const defaultCostingPdfUrl = '/api/costing/default.pdf';
+/** A customer's price list as a PDF. */
+export const priceListPdfUrl = (id: number) => `/api/costing-models/${id}/price-list.pdf`;
 export const getSetup = () => api<CostingSetup>('/api/costing/setup');
 export const createGroup = (name: string) => api<CostingSetup>('/api/costing/groups', { method: 'POST', body: { name } });
 export const renameGroup = (id: number, name: string, version: number) => api<CostingSetup>(`/api/costing/groups/${id}`, { method: 'PUT', body: { name, version } });

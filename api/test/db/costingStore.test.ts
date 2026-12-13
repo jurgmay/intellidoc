@@ -128,6 +128,11 @@ describe.skipIf(!cs)('MssqlCostingStore', { timeout: 120_000 }, () => {
     expect((await history(parent)).at(-1)).toBe('Deleted costing model "Unused"');
   });
 
+  it('names the customer a price list belongs to, for its PDF', async () => {
+    expect(await store.customer(parent)).toEqual({ id: parent, code: 'CS_PARENT', name: 'CS_PARENT' });
+    await expect(store.customer(999999)).rejects.toBeInstanceOf(NotFoundError);
+  });
+
   it('lists the envelopes that can be priced', async () => {
     expect((await store.lookups()).envelopeStock.some((s) => s.id === stock)).toBe(true);
   });

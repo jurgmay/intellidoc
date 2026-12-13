@@ -238,7 +238,7 @@ describe('pieces', () => {
     expect(needsAdmin('GET', '/api/jobs')).toBe(false);
   });
   it('lets a standard user look at customers but not change them, and use docketing and jobs', () => {
-    for (const path of ['/api/customers', '/api/customers/5', '/api/accounts/7', '/api/brands/1', '/api/envelopes/2', '/api/inserts/3', '/api/costing-models/4']) {
+    for (const path of ['/api/customers', '/api/customers/5', '/api/accounts/7', '/api/brands/1', '/api/envelopes/2', '/api/inserts/3', '/api/costing-models/4', '/api/costing-models/4/price-list.pdf']) {
       expect(needsAdmin('GET', path), `GET ${path}`).toBe(false);
     }
     for (const [method, path] of [['POST', '/api/customers'], ['PUT', '/api/customers/5'], ['DELETE', '/api/brands/1'], ['PUT', '/api/envelopes/2'], ['POST', '/api/customers/5/inserts'], ['PUT', '/api/costing-models/4'],
