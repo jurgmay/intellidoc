@@ -7,6 +7,7 @@ export class MemoryActivityStore implements ActivityStore {
   prio: string[] = [];
   waiting: CollectingJob[] = [];
   async collecting(): Promise<CollectingJob[]> { return this.waiting; }
+  async startCollecting(key: string): Promise<boolean> { const j = this.waiting.find((w) => w.key === key); if (j) j.starting = true; return !!j; }
   async priorities(): Promise<string[]> { return [...this.prio]; }
   async prioritise(baseName: string): Promise<void> { if (!this.prio.includes(baseName)) this.prio.push(baseName); }
   async unprioritise(baseName: string): Promise<void> { this.prio = this.prio.filter((p) => p !== baseName); }

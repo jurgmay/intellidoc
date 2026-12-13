@@ -11,8 +11,8 @@ const words = (o: Exclude<Outcome, { kind: 'retry' }>): { state: 'Done' | 'Faile
 };
 
 export interface TrackedOptions {
-  /** The file whose size says how long this will take: the PDF when one is read, else the XML. */
-  sizeOf?: string;
+  /** The file whose size says how long this will take: the PDF when one is read, else the XML. Several files (the PDFs of a job's chunks) are added together. */
+  sizeOf?: string | string[];
   /** A PDF is read as part of this work (a pair, or a PDF arriving for a waiting job). */
   withPdf?: boolean;
   /** Fewest milliseconds between progress writes to the database. */
@@ -28,7 +28,7 @@ export interface TrackedOptions {
 export async function tracked<R extends Outcome | { kind: 'unmatched' }>(activity: ActivityLog, kind: ActivityKind, path: string, run: (report: Progress) => Promise<R>, o: TrackedOptions = {}): Promise<R> {
   const now = o.now ?? Date.now;
   let bytes: number | null = null;
-  try { bytes = (await stat(o.sizeOf ?? path)).size; } catch { /* gone or unreadable: no size, so no estimate from it */ }
+  try { bytes = 0; for (const f of [o.sizeOf ?? path].flat()) bytes += (await stat(f)).size; } catch { bytes = null; /* gone or unreadable: no size, so no estimate from it */ }
   const id = await activity.start(kind, path.split(/[\\/]/).pop() ?? path, null, null, { bytes, withPdf: o.withPdf ?? kind === 'PDF check' });
   let last = 0;
   // Progress is written one statement at a time, newest message only. Fired off independently, two writes made close together can reach the database in either order, so an older

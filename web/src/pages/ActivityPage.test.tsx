@@ -34,6 +34,17 @@ describe('jobs waiting for more chunks', () => {
     expect(durationText(over, NOW + 190_000)).toBe('0:00 left');
     expect(over.detail).toMatch(/being imported/);
   });
+  it('shows the total size of the PDFs received so far, and no size when the watcher has not said', () => {
+    const l = buildLines(waiting(187, { pdfBytes: 3_500_000_000 }), NOW)[0]!;
+    expect(l.pdfBytes).toBe(3_500_000_000);
+    expect(sizeText(l.pdfBytes)).toBe('3.3 GB');
+    expect(buildLines(waiting(187), NOW)[0]!.pdfBytes).toBeNull();
+  });
+  it('says so when Start now has been pressed', () => {
+    const l = buildLines(waiting(187, { starting: true }), NOW)[0]!;
+    expect(l).toMatchObject({ collectKey: 'acme', starting: true, detail: 'Starting now, as requested.' });
+    expect(buildLines(waiting(187), NOW)[0]).toMatchObject({ collectKey: 'acme', starting: false });
+  });
   it('keeps the screen refreshing quickly while a job is waiting', () => { expect(isBusy(waiting(100))).toBe(true); expect(isBusy(data())).toBe(false); });
 });
 
@@ -519,5 +530,46 @@ describe('Do next (waiting rows)', () => {
       expect(await screen.findByText('Could not change the order')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Do a.xml next' })).toBeInTheDocument();
     });
+  });
+});
+
+describe('Start now (jobs waiting for chunks)', () => {
+  let posts: unknown[];
+  const waitingData = (extra: object = {}): ActivityData => ({ ...data(), collecting: [{ key: 'acme', label: 'Acme Ltd', chunks: 3, lastChunkAt: new Date().toISOString(), secondsLeft: 200, pdfBytes: 2_000_000_000, ...extra }] } as ActivityData);
+  beforeEach(() => {
+    posts = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: { method?: string; body?: string }) => {
+      if (init?.method === 'POST') { posts.push({ url, body: JSON.parse(init.body ?? '{}') }); current = waitingData({ starting: true }); return new Response(JSON.stringify({ ok: true }), { status: 200 }); }
+      return new Response(JSON.stringify(current), { status: 200 });
+    }));
+  });
+  const page = () => render(<MantineProvider theme={theme}><Notifications /><MemoryRouter><ActivityPage refreshMs={60_000} /></MemoryRouter></MantineProvider>);
+
+  it('shows the total PDF size and asks first, then starts the job', async () => {
+    current = waitingData();
+    page();
+    expect(await screen.findByText('1.9 GB')).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: 'Start the job for Acme Ltd now' }));
+    expect(posts).toEqual([]);                                                   // nothing yet: it asks first
+    expect(await screen.findByText(/Start this job now with the 3 chunks received\?/)).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: 'Start now', hidden: true }));
+    await waitFor(() => expect(posts).toEqual([{ url: '/api/activity/start-collecting', body: { key: 'acme' } }]));
+    expect(await screen.findByText('Starting now, as requested.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Start the job for Acme Ltd now' })).toBeDisabled();
+  });
+  it('does nothing when the question is cancelled', async () => {
+    current = waitingData();
+    page();
+    await userEvent.click(await screen.findByRole('button', { name: 'Start the job for Acme Ltd now' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancel', hidden: true }));
+    expect(posts).toEqual([]);
+  });
+  it('tells the user when the job could not be started', async () => {
+    current = waitingData();
+    vi.stubGlobal('fetch', vi.fn(async (_u: string, init?: { method?: string }) => (init?.method === 'POST' ? new Response(JSON.stringify({ message: 'That job is no longer waiting for chunks.' }), { status: 409 }) : new Response(JSON.stringify(current), { status: 200 }))));
+    page();
+    await userEvent.click(await screen.findByRole('button', { name: 'Start the job for Acme Ltd now' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Start now', hidden: true }));
+    expect(await screen.findByText('Could not start the job')).toBeInTheDocument();
   });
 });

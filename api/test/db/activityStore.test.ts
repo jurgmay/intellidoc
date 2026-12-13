@@ -37,4 +37,15 @@ describe.skipIf(!cs)('MssqlActivityStore', { timeout: 120_000 }, () => {
     expect((await store.get(bad.id))!.state).toBe('Abandoned');
     expect((await store.get(ok.id))!.state).toBe('Done');
   });
+  it('lists jobs waiting for chunks with the size of their PDFs, and Start now asks for one once', async () => {
+    await pool.request().query(`DELETE FROM intellidoc.collecting_start; DELETE FROM intellidoc.job_collecting;
+      INSERT INTO intellidoc.job_collecting (collect_key, label, chunk_count, last_chunk_at, closes_at, pdf_bytes)
+      VALUES (N'acme', N'Acme Ltd', 3, SYSUTCDATETIME(), DATEADD(MINUTE, 5, SYSUTCDATETIME()), 4000000000), (N'beta', N'Beta', 1, SYSUTCDATETIME(), DATEADD(MINUTE, 3, SYSUTCDATETIME()), NULL)`);
+    expect((await store.collecting()).map((c) => [c.key, c.pdfBytes, c.starting])).toEqual([['beta', null, false], ['acme', 4_000_000_000, false]]);
+    expect(await store.startCollecting('acme')).toBe(true);
+    expect(await store.startCollecting('acme')).toBe(true);                    // again: no second row, no error
+    expect(await store.startCollecting('nobody')).toBe(false);
+    expect((await store.collecting()).map((c) => [c.key, c.starting])).toEqual([['beta', false], ['acme', true]]);
+    expect(Number((await pool.request().query('SELECT COUNT(*) AS n FROM intellidoc.collecting_start')).recordset[0].n)).toBe(1);
+  });
 });

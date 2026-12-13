@@ -2276,6 +2276,18 @@ CREATE TABLE intellidoc.job_collecting (
     label         NVARCHAR(200) NOT NULL,   -- the customer's name
     chunk_count   INT           NOT NULL,   -- chunks (XML+PDF pairs) received so far
     last_chunk_at DATETIME2(0)  NOT NULL,   -- UTC
-    closes_at     DATETIME2(0)  NOT NULL    -- UTC: the job is complete (and imported) at this time unless another chunk arrives first
+    closes_at     DATETIME2(0)  NOT NULL,   -- UTC: the job is complete (and imported) at this time unless another chunk arrives first
+    pdf_bytes     BIGINT        NULL        -- total size of the PDFs of the chunks received so far (migration 0035)
+);
+GO
+
+/* ===========================================================================
+   46. START NOW FOR A JOB WAITING FOR CHUNKS (migration 0035)
+   A person pressed Start now: the watcher imports that job at its next pass instead of waiting for the wait to end, then removes the row.
+   No foreign key: the watcher replaces job_collecting wholesale each time its list changes.
+   =========================================================================== */
+CREATE TABLE intellidoc.collecting_start (
+    collect_key   NVARCHAR(60) NOT NULL CONSTRAINT pk_collecting_start PRIMARY KEY,   -- the same key as job_collecting.collect_key
+    requested_at  DATETIME2(3) NOT NULL CONSTRAINT df_collecting_start_requested DEFAULT (SYSUTCDATETIME())
 );
 GO

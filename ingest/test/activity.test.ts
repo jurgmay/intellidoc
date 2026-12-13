@@ -53,6 +53,14 @@ describe('tracked', () => {
     expect(a.events.filter((e) => e.startsWith('step'))).toEqual(['step 1/100 a', 'step 3/100 c', 'step 4/100 d']);
     expect(a.meta).toEqual({ bytes: 1234, withPdf: true });
   });
+  it('adds the sizes of several files (the PDFs of a job\'s chunks), and has no size when one cannot be read', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'intellidoc-tracked-')); const a1 = join(dir, 'a.pdf'), b1 = join(dir, 'b.pdf');
+    writeFileSync(a1, 'x'.repeat(1000)); writeFileSync(b1, 'x'.repeat(234));
+    const r = new Rec(); await tracked(r, 'Import', join(dir, 'a.xml'), async () => ({ kind: 'processed' as const, summary: {} }), { sizeOf: [a1, b1], withPdf: true });
+    expect(r.meta).toEqual({ bytes: 1234, withPdf: true });
+    const m = new Rec(); await tracked(m, 'Import', join(dir, 'a.xml'), async () => ({ kind: 'processed' as const, summary: {} }), { sizeOf: [a1, join(dir, 'missing.pdf')], withPdf: true });
+    expect(m.meta).toEqual({ bytes: null, withPdf: true });
+  });
   it('sizes an import by the file named, and an XML-only import is not a PDF read', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'intellidoc-tracked-')); const x = join(dir, 'a.xml'); writeFileSync(x, 'xx');
     const a = new Rec(); await tracked(a, 'Import', x, async () => ({ kind: 'processed' as const, summary: {} }));

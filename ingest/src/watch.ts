@@ -6,7 +6,7 @@ import sql from 'mssql';
 import { FolderWatcher } from './watcher/folderWatcher.js';
 import { loadConfig, ConfigError } from './watcher/config.js';
 import { makeProcessor, makeGroupProcessor, makeCustomerGrouper, makeAttachProcessor, makeCustomerNamer } from './watcher/processor.js';
-import { replaceCollecting } from './mssql/collecting.js';
+import { clearStartRequests, loadStartRequests, replaceCollecting } from './mssql/collecting.js';
 import { loadCustomerNames, saveInboxCustomer, tidyInboxCustomers } from './mssql/inboxCustomer.js';
 import { loadPriorities, tidyPriorities } from './mssql/priority.js';
 import { PdfWatchdog } from './watcher/pdfWatchdog.js';
@@ -104,8 +104,10 @@ const watcher = new FolderWatcher(dirs, {
   process: (x, p) => tracked(activity, 'Import', x, (report) => process1(x, p, report), { sizeOf: p, withPdf: true }),
   processXmlOnly: (x: string) => tracked(activity, 'Import', x, (report) => process1(x, null, report)),
   groupOf: cfg.dryRun ? undefined : makeCustomerGrouper(() => loadCustomerNames(pool)),
-  processGroup: (g) => tracked(activity, 'Import', g.chunks[0]!.xmlPath, (report) => processGroup(g, report), { withPdf: true }),
+  processGroup: (g) => tracked(activity, 'Import', g.chunks[0]!.xmlPath, (report) => processGroup(g, report), { withPdf: true, sizeOf: g.chunks.map((c) => c.pdfPath) }),
   collectingChanged: (list) => replaceCollecting(pool, list, Date.now()),
+  startNow: () => loadStartRequests(pool),
+  startedNow: (keys) => clearStartRequests(pool, keys),
   attachPdf: (p: string) => tracked(activity, 'PDF check', p, (report) => attach(p, report), { withPdf: true }), xmlFirstEnabled: () => live.xmlFirst,
   log, now: () => Date.now(),
 }, { stableMs: cfg.stableMs, retryMs: cfg.retryMs, orphanWarnMs: 5 * 60_000, collectMs: cfg.chunkWindowMinutes * 60_000, dryRun: cfg.dryRun });

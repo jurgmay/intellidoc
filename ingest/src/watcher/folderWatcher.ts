@@ -35,15 +35,19 @@ export interface WatcherDeps {
   processGroup?(group: GroupFiles): Promise<Outcome>;
   /** Tells the Activity screen which jobs are waiting for more chunks and when their wait ends. `waiting` is every group still collecting. */
   collectingChanged?(waiting: CollectingGroup[]): Promise<void>;
+  /** The keys of waiting jobs a person pressed Start now on: they are imported at the next pass without waiting for the wait to end. Asked for only while a job is waiting. */
+  startNow?(): Promise<string[]>;
+  /** Told which of those requests are finished with (the job was started, or is no longer waiting), so they can be removed. */
+  startedNow?(keys: string[]): Promise<void>;
   /** Checked on every pass; false = wait for the pair even if processXmlOnly/attachPdf are given. Defaults to true. */
   xmlFirstEnabled?(): boolean;
   log(level: 'info' | 'warn' | 'error', msg: string): void;
   now(): number;
 }
 export interface GroupFiles { key: string; label: string; chunks: { xmlPath: string; pdfPath: string }[] }
-export interface CollectingGroup { key: string; label: string; chunks: number; lastChunkAt: number; closesAt: number }
+export interface CollectingGroup { key: string; label: string; chunks: number; lastChunkAt: number; closesAt: number; /** Total size of the chunks' PDFs received so far (null when none could be measured). */ pdfBytes: number | null }
 /** What is kept on disk for a group that is still waiting, so a restart loses nothing. */
-interface GroupState { key: string; label: string; dir: string; chunks: { xml: string; pdf: string }[]; lastChunkAt: number; notBefore?: number }
+interface GroupState { key: string; label: string; dir: string; chunks: { xml: string; pdf: string; pdfBytes?: number }[]; lastChunkAt: number; notBefore?: number }
 export interface WatcherOptions {
   /** A customer's job is complete when no further chunk has arrived for this long (each arrival restarts the wait). Default 5 minutes. */
   collectMs?: number;
@@ -257,6 +261,7 @@ export class FolderWatcher {
       try {
         const g = JSON.parse(await readFile(join(root, d.name, 'group.json'), 'utf8')) as GroupState;
         g.dir = join(root, d.name);
+        for (const c of g.chunks) if (c.pdfBytes === undefined) c.pdfBytes = (await stat(join(g.dir, c.pdf)).catch(() => null))?.size;   // a group saved before sizes were kept
         this.groups.set(g.key, g);
         this.deps.log('info', `Job for ${g.label} was waiting for more chunks (${g.chunks.length} so far)`);
       } catch { this.deps.log('warn', `${d.name} in the collecting folder has no usable group.json; left alone`); }
@@ -271,7 +276,8 @@ export class FolderWatcher {
 
   private async notifyGroups(): Promise<void> {
     const ms = this.opts.collectMs ?? 5 * 60_000;
-    const list: CollectingGroup[] = [...this.groups.values()].map((g) => ({ key: g.key, label: g.label, chunks: g.chunks.length, lastChunkAt: g.lastChunkAt, closesAt: Math.max(g.lastChunkAt + ms, g.notBefore ?? 0) }));
+    const list: CollectingGroup[] = [...this.groups.values()].map((g) => ({ key: g.key, label: g.label, chunks: g.chunks.length, lastChunkAt: g.lastChunkAt, closesAt: Math.max(g.lastChunkAt + ms, g.notBefore ?? 0),
+      pdfBytes: g.chunks.some((c) => c.pdfBytes !== undefined) ? g.chunks.reduce((n, c) => n + (c.pdfBytes ?? 0), 0) : null }));
     const sig = JSON.stringify(list);
     if (sig === this.groupNotified) return;
     try { await this.deps.collectingChanged?.(list); this.groupNotified = sig; } catch (e) { this.deps.log('warn', `Could not tell the Activity screen about waiting jobs: ${(e as Error).message}`); }
@@ -297,6 +303,8 @@ export class FolderWatcher {
       this.notBefore.set(stem, this.deps.now() + this.opts.retryMs);
       return 'skipped';
     }
+    // A first chunk is a new job: a Start now left over from an earlier job of this customer must not start it
+    if (!this.groups.has(key)) await Promise.resolve(this.deps.startedNow?.([key])).catch(() => undefined);
     await mkdir(dir, { recursive: true });
     try { await rename(join(this.dirs.inbox, xml), join(dir, xml)); } catch (e) {
       this.deps.log('info', `${xml} not ready (${(e as NodeJS.ErrnoException).code ?? 'busy'})`); this.seen.delete(stem); return 'skipped';
@@ -305,7 +313,7 @@ export class FolderWatcher {
       await rename(join(dir, xml), join(this.dirs.inbox, xml));
       this.deps.log('info', `${pdf} not ready (${(e as NodeJS.ErrnoException).code ?? 'busy'})`); this.seen.delete(stem); return 'skipped';
     }
-    group.chunks.push({ xml, pdf });
+    group.chunks.push({ xml, pdf, pdfBytes: (await stat(join(dir, pdf)).catch(() => null))?.size });
     group.lastChunkAt = this.deps.now();
     delete group.notBefore;
     this.groups.set(key, group);
@@ -320,11 +328,18 @@ export class FolderWatcher {
   private async closeDueGroups(): Promise<number> {
     const ms = this.opts.collectMs ?? 5 * 60_000;
     let n = 0;
+    // A job a person pressed Start now on does not wait for the end of its wait (it still waits out a retry delay after a database problem)
+    let forced = new Set<string>();
+    if (this.groups.size > 0) { try { forced = new Set(await this.deps.startNow?.() ?? []); } catch (e) { this.deps.log('warn', `Could not read the Start now requests: ${(e as Error).message}`); } }
     for (const g of [...this.groups.values()]) {
       const now = this.deps.now();
-      if (now - g.lastChunkAt < ms || (g.notBefore ?? 0) > now) continue;
+      if (g.chunks.length === 0 || (!forced.has(g.key) && now - g.lastChunkAt < ms) || (g.notBefore ?? 0) > now) continue;
+      if (forced.has(g.key)) this.deps.log('info', `Starting the job for ${g.label} now, as requested (${g.chunks.length} chunk${g.chunks.length === 1 ? '' : 's'})`);
       if (await this.closeGroup(g)) n++;
     }
+    // Requests for jobs that have been started, or were closed in the meantime, are finished with
+    const done = [...forced].filter((k) => !this.groups.has(k));
+    if (done.length > 0) { try { await this.deps.startedNow?.(done); } catch (e) { this.deps.log('warn', `Could not clear the Start now requests: ${(e as Error).message}`); } }
     await this.notifyGroups();
     return n;
   }
@@ -362,7 +377,7 @@ export class FolderWatcher {
       ? `${outcome.message}\n\n${JSON.stringify(outcome.summary, null, 2)}\n`
       : `${JSON.stringify(outcome.summary, null, 2)}\n`, 'utf8');
     // The chunks of a job that has several, so a failed job can be put back whole (Activity, Retry)
-    if (g.chunks.length > 1) await writeFile(join(dest, `${prefix}${parse(first.xml).name}.chunks.json`), `${JSON.stringify({ chunks: g.chunks }, null, 2)}\n`, 'utf8');
+    if (g.chunks.length > 1) await writeFile(join(dest, `${prefix}${parse(first.xml).name}.chunks.json`), `${JSON.stringify({ chunks: g.chunks.map(({ xml, pdf }) => ({ xml, pdf })) }, null, 2)}\n`, 'utf8');
     this.deps.log(outcome.kind === 'failed' ? 'error' : 'info', `${first.xml}: ${outcome.kind}${outcome.kind === 'failed' ? ` - ${outcome.message.split('\n')[0]}` : ''}`);
     this.groups.delete(g.key);
     await rm(g.dir, { recursive: true, force: true });

@@ -159,21 +159,22 @@ describe('configuration', () => {
 });
 
 describe('FolderWatcher: chunks of one customer arriving within the wait are one job', () => {
-  let root: string; let dirs: WatcherDirs; let t: number; let logs: string[]; let groups: GroupFiles[]; let shown: CollectingGroup[][]; let pairs: string[]; let next: Outcome; let who: Record<string, string | null>;
+  let root: string; let dirs: WatcherDirs; let t: number; let logs: string[]; let groups: GroupFiles[]; let shown: CollectingGroup[][]; let pairs: string[]; let next: Outcome; let who: Record<string, string | null>; let forcedKeys: string[]; let cleared: string[][];
   const ls = async (d: string): Promise<string[]> => (await readdir(d)).sort();
-  const put = async (name: string): Promise<void> => { await writeFile(join(dirs.inbox, name), 'x'); await utimes(join(dirs.inbox, name), 1000, 1000); };
+  const put = async (name: string, content = 'x'): Promise<void> => { await writeFile(join(dirs.inbox, name), content); await utimes(join(dirs.inbox, name), 1000, 1000); };
   const WAIT = 300_000;
   const mk = (dryRun = false): FolderWatcher => new FolderWatcher(dirs, {
     process: async (x) => { pairs.push(x); return { kind: 'processed', summary: {} }; },
     groupOf: async (x) => { const stem = x.split(/[\\/]/).pop()!.replace(/\.xml$/i, ''); const c = stem in who ? who[stem] : 'Acme'; return c === null || c === undefined ? null : { key: c, label: c }; },
     processGroup: async (g) => { groups.push(g); return next; },
     collectingChanged: async (l) => { shown.push(l); },
+    startNow: async () => [...forcedKeys], startedNow: async (k) => { cleared.push(k); forcedKeys = forcedKeys.filter((x) => !k.includes(x)); },
     log: (l, m) => { logs.push(`${l}:${m}`); }, now: () => t,
   }, { stableMs: 10_000, retryMs: 60_000, orphanWarnMs: 120_000, collectMs: WAIT, dryRun });
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), 'intellidoc-groupwatch-'));
     dirs = { inbox: join(root, 'inbox'), processing: join(root, 'processing'), processed: join(root, 'processed'), duplicates: join(root, 'duplicates'), failed: join(root, 'failed'), collecting: join(root, 'collecting') };
-    t = Date.now(); logs = []; groups = []; shown = []; pairs = []; who = {}; next = { kind: 'processed', summary: { ok: 1 } };
+    t = Date.now(); logs = []; groups = []; shown = []; pairs = []; who = {}; forcedKeys = []; cleared = []; next = { kind: 'processed', summary: { ok: 1 } };
   });
   afterEach(async () => { await rm(root, { recursive: true, force: true }); });
   /** One pass to see the files, one 11 s later to find them stable and take them. */
@@ -186,7 +187,7 @@ describe('FolderWatcher: chunks of one customer arriving within the wait are one
     expect(groups).toHaveLength(0);
     expect(await ls(dirs.inbox)).toEqual([]);
     expect(await ls(join(dirs.collecting!, 'acme'))).toEqual(['a.pdf', 'a.xml', 'group.json']);
-    expect(shown.at(-1)).toEqual([{ key: 'acme', label: 'Acme', chunks: 1, lastChunkAt: t - 0, closesAt: expect.any(Number) }].map((x) => ({ ...x, lastChunkAt: expect.any(Number) })));
+    expect(shown.at(-1)).toEqual([{ key: 'acme', label: 'Acme', chunks: 1, lastChunkAt: t - 0, closesAt: expect.any(Number), pdfBytes: 1 }].map((x) => ({ ...x, lastChunkAt: expect.any(Number) })));
     t += WAIT - 2_000; await w.scanOnce(); expect(groups).toHaveLength(0);   // not yet
     t += 3_000; expect(await w.scanOnce()).toBe(1);
     expect(groups).toHaveLength(1);
@@ -245,6 +246,78 @@ describe('FolderWatcher: chunks of one customer arriving within the wait are one
     t += 31_000; await w.scanOnce();
     expect(groups).toHaveLength(2);
     expect(await ls(dirs.processed)).toContain('a.xml');
+  });
+  it('reports the total size of the PDFs received so far, and keeps it across a restart', async () => {
+    const w = mk(); await w.init();
+    await put('a.xml'); await put('a.pdf', 'x'.repeat(1000)); await settle(w);
+    expect(shown.at(-1)![0]!.pdfBytes).toBe(1000);
+    await put('b.xml'); await put('b.pdf', 'x'.repeat(250)); await settle(w);
+    expect(shown.at(-1)![0]!.pdfBytes).toBe(1250);
+    const w2 = mk(); await w2.init();
+    expect(shown.at(-1)![0]!.pdfBytes).toBe(1250);
+  });
+  it('measures the PDFs of a group saved before sizes were kept', async () => {
+    const w = mk(); await w.init();
+    await put('a.xml'); await put('a.pdf', 'x'.repeat(500)); await settle(w);
+    const f = join(dirs.collecting!, 'acme', 'group.json'); const g = JSON.parse(await readFile(f, 'utf8'));
+    for (const c of g.chunks) delete c.pdfBytes;
+    await writeFile(f, JSON.stringify(g));
+    const w2 = mk(); await w2.init();
+    expect(shown.at(-1)![0]!.pdfBytes).toBe(500);
+  });
+  describe('Start now', () => {
+    it('imports a waiting job at once, with every chunk received so far, and clears the request', async () => {
+      const w = mk(); await w.init();
+      await put('a.xml'); await put('a.pdf'); await put('b.xml'); await put('b.pdf'); await settle(w);
+      t += 30_000; await w.scanOnce(); expect(groups).toHaveLength(0);          // 30 s into a 5 minute wait
+      forcedKeys = ['acme'];
+      expect(await w.scanOnce()).toBe(1);
+      expect(groups).toHaveLength(1);
+      expect(groups[0]!.chunks.map((c) => c.xmlPath.split(/[\\/]/).pop())).toEqual(['a.xml', 'b.xml']);
+      expect(await ls(dirs.processed)).toEqual(['a.chunks.json', 'a.pdf', 'a.result.json', 'a.xml', 'b.pdf', 'b.xml']);
+      expect(logs.some((l) => /Starting the job for Acme now, as requested \(2 chunks\)/.test(l))).toBe(true);
+      expect(forcedKeys).toEqual([]);                                             // cleared
+      expect(shown.at(-1)).toEqual([]);
+    });
+    it('leaves other customers\' jobs waiting', async () => {
+      who = { a: 'Acme', b: 'Beta' };
+      const w = mk(); await w.init();
+      await put('a.xml'); await put('a.pdf'); await put('b.xml'); await put('b.pdf'); await settle(w);
+      forcedKeys = ['beta']; await w.scanOnce();
+      expect(groups.map((g) => g.label)).toEqual(['Beta']);
+      expect(w.waiting()).toBe(1);
+    });
+    it('still waits out the retry delay after a database problem, and keeps the request until the job is started', async () => {
+      next = { kind: 'retry', message: 'Database not available' };
+      const w = mk(); await w.init();
+      await put('a.xml'); await put('a.pdf'); await settle(w);
+      forcedKeys = ['acme']; await w.scanOnce();
+      expect(groups).toHaveLength(1); expect(forcedKeys).toEqual(['acme']);       // tried, put back, request kept
+      t += 30_000; await w.scanOnce(); expect(groups).toHaveLength(1);            // not before the retry time
+      next = { kind: 'processed', summary: {} };
+      t += 31_000; await w.scanOnce();
+      expect(groups).toHaveLength(2); expect(forcedKeys).toEqual([]);
+    });
+    it('clears a request for a job that is no longer waiting, and ignores it', async () => {
+      const w = mk(); await w.init();
+      await put('a.xml'); await put('a.pdf'); await settle(w);
+      forcedKeys = ['gone']; await w.scanOnce();
+      expect(groups).toHaveLength(0); expect(forcedKeys).toEqual([]);
+    });
+    it('does not let a request left over from an earlier job start the next one', async () => {
+      const w = mk(); await w.init();
+      forcedKeys = ['acme'];                                                      // stale: nothing is waiting for Acme
+      await put('a.xml'); await put('a.pdf'); await settle(w);
+      expect(forcedKeys).toEqual([]);
+      await w.scanOnce(); expect(groups).toHaveLength(0);                         // the new job waits as usual
+    });
+    it('does not ask for requests while nothing is waiting', async () => {
+      let asked = 0;
+      const w = new FolderWatcher(dirs, { process: async () => ({ kind: 'processed', summary: {} }), groupOf: async () => null, processGroup: async () => next, startNow: async () => { asked++; return []; }, log: () => undefined, now: () => t },
+        { stableMs: 10_000, retryMs: 60_000, orphanWarnMs: 120_000, collectMs: WAIT });
+      await w.init(); await w.scanOnce(); await w.scanOnce();
+      expect(asked).toBe(0);
+    });
   });
   it('a restart carries on with the waiting job and its wait', async () => {
     const w = mk(); await w.init();

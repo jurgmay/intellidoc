@@ -15,6 +15,8 @@ export interface ActivityLine {
    * `prioritised` is the place in the queue (1 = first) once it has been asked for; `prioritiseBlocked` says why it cannot be asked for.
    */
   stem?: string; prioritised?: number; prioritiseBlocked?: string;
+  /** A job waiting for more chunks: its key (what Start now is asked for), and whether Start now has been pressed. */
+  collectKey?: string; starting?: boolean;
   /** On a failed row that can be tried again: the activity row and what it was. */
   retry?: { id: number; kind: 'Import' | 'PDF check' | 'Print files'; jobId: number | null; /** Every failed row this line stands for (the newest first), so a retry can clear them all. */ ids: number[] };
   /** On a failed row that stands for several failed attempts at the same work: each attempt, newest first (shown when the row is expanded). Absent for a single failure. */
@@ -78,8 +80,8 @@ export function buildLines(d: ActivityData, now: number = Date.now()): ActivityL
   }
   for (const c of d.collecting ?? []) {
     const left = Math.max(0, Math.round(((c.endsAt ?? now + c.secondsLeft * 1000) - now) / 1000));
-    lines.push({ key: `w${c.key}`, stage: 'Collecting chunks', name: `${c.chunks} chunk${c.chunks === 1 ? '' : 's'} received`, account: c.label, pdfBytes: null,
-      detail: left > 0 ? `Waiting for more chunks. The job is complete in ${countdown(left)} unless another chunk arrives.` : 'No more chunks arrived; the job is being imported.',
+    lines.push({ key: `w${c.key}`, stage: 'Collecting chunks', name: `${c.chunks} chunk${c.chunks === 1 ? '' : 's'} received`, account: c.label, pdfBytes: c.pdfBytes ?? null, collectKey: c.key, starting: c.starting === true,
+      detail: c.starting ? 'Starting now, as requested.' : left > 0 ? `Waiting for more chunks. The job is complete in ${countdown(left)} unless another chunk arrives.` : 'No more chunks arrived; the job is being imported.',
       progress: null, start: c.lastChunkAt, end: null, waitingSince: null, stalled: false, endsAt: c.endsAt ?? now + c.secondsLeft * 1000 });
   }
   for (const f of d.inbox) {
