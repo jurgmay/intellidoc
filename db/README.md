@@ -141,3 +141,7 @@ After the address lines have gone (18 months), the name and postcode go too, onc
 
 - **`intellidoc.collecting_start`** has a row for each job (by its `collect_key`) that a person pressed Start now on. The watcher imports that job at its next pass instead of waiting for the wait to end, then removes the row. Chunks still in the inbox are not part of it.
 - **`intellidoc.job_collecting.pdf_bytes`** is the total size of the PDFs of the chunks received so far, for the PDF size column of the Activity screen.
+
+## Schema gaps fixed (migration 0036)
+
+- `npm run test:db` found two gaps. `mailpiece.postal_service_id` (migration 0029) had a foreign key but no index, so migration 0036 adds `ix_mailpiece_postal_service` (a plain, offline build: apply it with the services stopped). And `intellidoc.inbox_customer` (migration 0030) was missing from `intellidoc_core_schema.sql`, so a database built from that file lacked it; it is there now.

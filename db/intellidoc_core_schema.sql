@@ -2170,6 +2170,20 @@ GO
    =========================================================================== */
 ALTER TABLE intellidoc.mailpiece ADD postal_service_id INT NULL CONSTRAINT fk_mp_postal_service REFERENCES intellidoc.postal_service (postal_service_id);
 GO
+CREATE INDEX ix_mailpiece_postal_service ON intellidoc.mailpiece (postal_service_id);   -- migration 0036
+GO
+
+/* ===========================================================================
+   41A. THE CUSTOMER OF A FILE IN THE INBOX (migration 0030)
+   The watcher reads the submitting account from each XML as soon as it has finished copying and records the customer's name here, so the Activity screen can show it
+   while the file is still waiting or being imported. file_name is the XML's name, lower case.
+   =========================================================================== */
+CREATE TABLE intellidoc.inbox_customer (
+    file_name      NVARCHAR(260) NOT NULL CONSTRAINT pk_inbox_customer PRIMARY KEY,
+    customer_name  NVARCHAR(200) NOT NULL,
+    named_at       DATETIME2(0)  NOT NULL CONSTRAINT df_inbox_customer_named DEFAULT (SYSUTCDATETIME())
+);
+GO
 
 /* ===========================================================================
    42. PRODUCTION SUMMARY REPORT AND ITS SCHEDULE (migration 0031)
