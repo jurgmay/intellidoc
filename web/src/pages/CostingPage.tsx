@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState, type DragEvent, type KeyboardEvent } from 'react';
 import { ActionIcon, Alert, Badge, Button, Group, Loader, Modal, Paper, Select, Stack, Switch, Table, Text, TextInput, Title } from '@mantine/core';
-import { IconAlertCircle, IconGripVertical, IconPencil, IconPlus, IconTrash } from '@tabler/icons-react';
+import { IconAlertCircle, IconFileTypePdf, IconGripVertical, IconPencil, IconPlus, IconTrash } from '@tabler/icons-react';
 import {
-  createCharge, createGroup, deleteCharge, deleteGroup, getSetup, renameGroup, saveDefaults, saveOrder, updateCharge,
+  createCharge, createGroup, defaultCostingPdfUrl, deleteCharge, deleteGroup, getSetup, renameGroup, saveDefaults, saveOrder, updateCharge,
   type ChargeBasis, type ChargeCondition, type ChargeInput, type CostingSetup, type DefaultPrice, type OrderInput, type SetupCharge, type SetupGroup,
 } from '../api/costing';
 import { Num } from './customer/CostingModelEditor';
@@ -163,7 +163,13 @@ export function CostingPage() {
     <Stack>
       <Group justify="space-between">
         <Title order={2} c="brand.6">Costing</Title>
-        <Button leftSection={<IconPlus size={16} />} onClick={() => openGroup(null)}>New group</Button>
+        <Group gap="xs">
+          {/* the PDF holds what is saved, so it waits until typed prices are saved or discarded */}
+          {changed.length > 0
+            ? <Button variant="default" leftSection={<IconFileTypePdf size={16} />} disabled title="Save or discard the prices first">Export PDF</Button>
+            : <Button component="a" variant="default" leftSection={<IconFileTypePdf size={16} />} href={defaultCostingPdfUrl} target="_blank" rel="noreferrer">Export PDF</Button>}
+          <Button leftSection={<IconPlus size={16} />} onClick={() => openGroup(null)}>New group</Button>
+        </Group>
       </Group>
       <Text size="sm" c="dimmed">
         The default costing model. Every new price list starts with these prices, unless it is copied from another one. Changing them does not change price lists that already exist; a new charge appears in those at zero. Drag the handles to change the order.

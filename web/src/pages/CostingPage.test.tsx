@@ -87,6 +87,15 @@ describe('Costing page', () => {
     await waitFor(() => expect(screen.queryByText('1 default price not saved')).not.toBeInTheDocument());
   });
 
+  it('exports the saved costing model as a PDF, but not while typed prices are unsaved', async () => {
+    await open();
+    expect(screen.getByRole('link', { name: 'Export PDF' })).toHaveAttribute('href', '/api/costing/default.pdf');
+    const box = screen.getByRole('textbox', { name: 'H-POD processing sell price' });
+    await userEvent.clear(box);
+    await userEvent.type(box, '0.25');
+    expect(screen.getByRole('button', { name: 'Export PDF' })).toBeDisabled();
+  });
+
   it('adds a group and a charge', async () => {
     await open();
     await userEvent.click(screen.getByRole('button', { name: 'New group' }));
