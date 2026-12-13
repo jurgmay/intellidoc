@@ -6,5 +6,6 @@
 - `api/` - web API (Fastify + SQL Server); see its README
 - `web/` - web app (React + Mantine); see its README
 - `deploy/` - installs the API and the folder watcher as Windows services; see `docs/deployment.md`
+- `dev.ps1` - development: from this folder, `.\dev.ps1` installs missing packages, applies database migrations, then starts the watcher, API and web app in their own windows (`-MigrateOnly`, `-SkipMigrate`, `-NoWatcher`, `-NoApi`, `-NoWeb`, `-Install`, `-MigrateDb`; see the top of the script)
 
 Real customer XML/PDF files must never be committed (see `.gitignore`).
