@@ -97,6 +97,8 @@ describe.skipIf(!cs)('MssqlDocketStore', { timeout: 120_000 }, () => {
     const { xml, pages } = buildXml([{ first: 'Ann', surname: 'Patel', lines: ['Ann Patel', '1 High Street', 'Town', 'AB1 2CD'] }, { first: 'Joe', surname: 'Patel', lines: ['Joe Patel', '2 High Street', 'Town', 'AB1 2CD'] }]);
     await ingest(xml, 'job-held.xml', 'job-held.pdf', { ref: await loadReferenceData(ipool), pdf: new FakePdf(pages), repo: new MssqlRepository(ipool) });
     const code = Number((await run(`SELECT b.batch_code AS c FROM intellidoc.batch b JOIN intellidoc.job j ON j.job_id = b.job_id WHERE j.base_name = N'job-held'`)).recordset[0].c);
+    // sequence numbers are given when the print files are made, which this test does not do
+    await run(`UPDATE m SET sequence_number = x.n FROM intellidoc.mailpiece AS m INNER JOIN (SELECT mp.mailpiece_id, ROW_NUMBER() OVER (ORDER BY mp.mailpiece_id) AS n FROM intellidoc.mailpiece mp INNER JOIN intellidoc.batch b ON b.batch_id = mp.batch_id WHERE b.batch_code = ${code}) AS x ON x.mailpiece_id = m.mailpiece_id WHERE m.sequence_number IS NULL`);
     const n = (await store.lookup([code])).batches[0]!.mailpieces;
     expect((await store.confirm([code], 'sam@example.com', { [code]: [n + 5] })).refused[0]!.reason).toBe(`Batch ${code} has no mailpiece ${n + 5}.`);
     expect((await store.confirm([code], 'sam@example.com', { [code]: Array.from({ length: n }, (_, i) => i + 1) })).refused[0]!.reason).toMatch(/Every mailpiece/);

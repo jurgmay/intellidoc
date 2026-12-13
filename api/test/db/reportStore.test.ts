@@ -24,6 +24,13 @@ describe.skipIf(!cs)('MssqlReportStore', { timeout: 120_000 }, () => {
     pool = new sql.ConnectionPool(cs!); await pool.connect();
     await assertScratchDatabase(pool, /test|scratch|tmp/i);
     ipool = await connectIngest(); await resetAndSeed(ipool); store = new MssqlReportStore(pool); repo = new MssqlRepository(ipool);
+    // a brand is only kept if the account has it, so set "Other brand" up (with Remus's envelopes) before importing
+    await pool.request().query(`
+      INSERT INTO intellidoc.brand (account_id, name) SELECT account_id, N'Other brand' FROM intellidoc.brand WHERE name = N'Remus';
+      INSERT INTO intellidoc.account_envelope (account_id, brand_id, delivery_band, postal_rate_id, outer_stock_item_id, reference)
+      SELECT e.account_id, nb.brand_id, e.delivery_band, e.postal_rate_id, e.outer_stock_item_id, N'Other brand'
+      FROM intellidoc.account_envelope e INNER JOIN intellidoc.brand rb ON rb.brand_id = e.brand_id AND rb.name = N'Remus'
+      INNER JOIN intellidoc.brand nb ON nb.account_id = rb.account_id AND nb.name = N'Other brand'`);
     const ref = await loadReferenceData(ipool);
     const { xml, pages } = buildXml([person('Ann', 'Lee'), person('Ann', 'Lee'), person('Bob', 'Lee'), person('Cat', 'Lee', { brand: 'Other brand' })]);
     await ingest(xml, 'job-usage.xml', 'job-usage.pdf', { ref, pdf: new FakePdf(pages), repo });
