@@ -8,7 +8,7 @@ export interface CostingOverview {
   customerId: number; mode: CostingMode; inheritsAll: boolean; source: AccountRef | null;
   models: ModelSummary[]; sourceModels: ModelSummary[]; inForceId: number | null;
 }
-export interface ChargeValue { code: ChargeCode; label: string; group: string; cost: number; sellPrice: number; adjustment: number }
+export interface ChargeValue { code: ChargeCode; label: string; group: string; sellOnly: boolean; cost: number; sellPrice: number; adjustment: number }
 export interface EnvelopePrice { stockItemId: number; stockCode: string | null; description: string; size: string | null; cost: number; sellPrice: number; adjustment: number }
 export interface PostagePrice { postalRateId: number; label: string; format: string; suggestedCost: number | null; suggestedSell: number | null; adjustment: number }
 export interface ModelDetail extends ModelSummary {
@@ -38,3 +38,25 @@ export interface RepricePreview { inScope: number; alreadyPriced: number; wouldP
 export interface RepriceResult { priced: number; noModel: number; unknownColours: number }
 export const previewReprice = (customerId: number, body: RepriceInput) => api<RepricePreview>(`/api/customers/${customerId}/reprice/preview`, { method: 'POST', body });
 export const runReprice = (customerId: number, body: RepriceInput) => api<RepriceResult>(`/api/customers/${customerId}/reprice`, { method: 'POST', body });
+
+/* The Costing page: the groups and charges every price list is made of, and the default costing model new price lists start from. */
+export type ChargeBasis = 'MAILPIECE' | 'PACK' | 'MERGED_PACK' | 'SHEET' | 'EXTRA_SHEET' | 'PAGE' | 'COLOUR_PAGE' | 'MONO_PAGE' | 'BLANK_PAGE' | 'INSERT';
+export type ChargeCondition = 'ALWAYS' | 'MACHINE_ENCLOSED' | 'HAND_ENCLOSED' | 'SMALL_BATCH' | 'LETTER' | 'LARGE_LETTER' | 'OVERSTICKER' | 'ADDRESS_MATCHING';
+export interface DefaultPrice { cost: number; sellPrice: number; adjustment: number }
+export interface SetupCharge extends DefaultPrice {
+  code: ChargeCode; label: string; basis: ChargeBasis; appliesWhen: ChargeCondition; sellOnly: boolean; builtIn: boolean; version: number; priceListCount: number; onPricedMail: boolean;
+}
+export interface SetupGroup { id: number; name: string; version: number; charges: SetupCharge[] }
+export interface CostingSetup { groups: SetupGroup[] }
+export interface ChargeInput { label: string; basis: ChargeBasis; appliesWhen: ChargeCondition; sellOnly: boolean }
+export interface OrderInput { groups: { id: number; charges: ChargeCode[] }[] }
+
+export const getSetup = () => api<CostingSetup>('/api/costing/setup');
+export const createGroup = (name: string) => api<CostingSetup>('/api/costing/groups', { method: 'POST', body: { name } });
+export const renameGroup = (id: number, name: string, version: number) => api<CostingSetup>(`/api/costing/groups/${id}`, { method: 'PUT', body: { name, version } });
+export const deleteGroup = (id: number) => api<CostingSetup>(`/api/costing/groups/${id}`, { method: 'DELETE' });
+export const createCharge = (groupId: number, input: ChargeInput) => api<CostingSetup>('/api/costing/charges', { method: 'POST', body: { ...input, groupId } });
+export const updateCharge = (code: ChargeCode, input: ChargeInput, version: number) => api<CostingSetup>(`/api/costing/charges/${code}`, { method: 'PUT', body: { ...input, version } });
+export const deleteCharge = (code: ChargeCode) => api<CostingSetup>(`/api/costing/charges/${code}`, { method: 'DELETE' });
+export const saveDefaults = (prices: (DefaultPrice & { code: ChargeCode; version: number })[]) => api<CostingSetup>('/api/costing/defaults', { method: 'PUT', body: { prices } });
+export const saveOrder = (order: OrderInput) => api<CostingSetup>('/api/costing/order', { method: 'PUT', body: order });

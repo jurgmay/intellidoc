@@ -137,8 +137,31 @@ describe.skipIf(!cs)('MssqlCostingStore', { timeout: 120_000 }, () => {
     await store.update(id, input({ name: 'Versioned', validFrom: '2035-01-01', comments: 'one', rowVersion: old }), 'ann');
     await expect(store.update(id, input({ name: 'Versioned', validFrom: '2035-01-01', comments: 'two', rowVersion: old }), 'bob')).rejects.toBeInstanceOf(ConflictError);
   });
-  it('the charge table and the application’s list of charges are the same, in the same order', async () => {
-    const rows = (await pool.request().query(`SELECT charge_code, label, charge_group FROM intellidoc.charge WHERE charge_code <> N'ENVELOPE' ORDER BY sort_order`)).recordset as { charge_code: string; label: string; charge_group: string }[];
-    expect(rows.map((r) => ({ code: r.charge_code, label: r.label, group: r.charge_group }))).toEqual(CHARGES.map((c) => ({ code: c.code, label: c.label, group: c.group })));
+  it('a new database starts with the application’s standard charges, groups and counting rules, in the same order', async () => {
+    const setup = await store.setup();
+    const standard = setup.groups.flatMap((g) => g.charges.filter((c) => c.builtIn).map((c) => ({ code: c.code, label: c.label, group: g.name, basis: c.basis, appliesWhen: c.appliesWhen, sellOnly: c.sellOnly })));
+    expect(standard).toEqual(CHARGES.map((c) => ({ ...c })));
+  });
+
+  it('keeps the Costing page: groups, charges, default prices, order, and new price lists starting from the defaults', async () => {
+    const group = await store.createGroup('Finishing', 'ann');
+    const code = await store.createCharge({ groupId: group, label: 'Folding', basis: 'SHEET', appliesWhen: 'ALWAYS', sellOnly: false }, 'ann');
+    const find = async () => (await store.setup()).groups.flatMap((g) => g.charges).find((c) => c.code === code)!;
+    await store.saveDefaults([{ code, version: (await find()).version, cost: 0.01, sellPrice: 0.02, adjustment: 0.001 }], 'ann');
+    await expect(store.saveDefaults([{ code, version: 1, cost: 1, sellPrice: 1, adjustment: 0 }], 'bob')).rejects.toThrow(ConflictError);
+    const now = (await store.setup()).groups;
+    await store.saveOrder({ groups: [...now].reverse().map((g) => ({ id: g.id, charges: g.charges.map((c) => c.code) })) }, 'ann');
+    expect((await store.setup()).groups[0]!.name).toBe('Finishing');
+
+    const id = await store.create(parent, { name: 'From default', validFrom: '2031-01-01', validTo: null, isActive: false, copyFromId: null }, 'ann');
+    expect((await store.model(id)).charges.find((c) => c.code === code)).toMatchObject({ group: 'Finishing', cost: 0.01, sellPrice: 0.02, adjustment: 0.001 });
+
+    await expect(store.removeGroup(group, 'ann')).rejects.toThrow(ConflictError);
+    await store.updateCharge(code, { label: 'Fold', basis: 'MAILPIECE', appliesWhen: 'LETTER', sellOnly: true }, (await find()).version, 'ann');
+    expect(await find()).toMatchObject({ label: 'Fold', cost: 0, adjustment: 0, priceListCount: 1 });
+    await store.removeCharge(code, 'ann');
+    await store.renameGroup(group, 'Finishing 2', (await store.setup()).groups.find((g) => g.id === group)!.version, 'ann');
+    await store.removeGroup(group, 'ann');
+    expect((await store.model(id)).charges.map((c) => c.code)).not.toContain(code);
   });
 });

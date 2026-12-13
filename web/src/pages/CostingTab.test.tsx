@@ -14,9 +14,9 @@ const overview = (over: Partial<CostingOverview> = {}): CostingOverview => ({ cu
 const model = (over: Partial<ModelDetail> = {}): ModelDetail => ({
   ...summary, customerId: 7, rowVersion: '0x0000000000000005', comments: null, copiedFrom: null, ...over,
   charges: [
-    { code: 'HPOD', label: 'H-POD processing', group: 'Print', cost: 0.1, sellPrice: 0.2, adjustment: 0 },
-    { code: 'MONO_PAGE', label: 'Mono page', group: 'Print', cost: 0.02, sellPrice: 0.04, adjustment: 0.01 },
-    { code: 'ADJUSTMENT', label: 'General adjustment (sell price only)', group: 'Adjustments', cost: 0, sellPrice: 0.5, adjustment: 0 },
+    { code: 'HPOD', label: 'H-POD processing', group: 'Print', sellOnly: false, cost: 0.1, sellPrice: 0.2, adjustment: 0 },
+    { code: 'MONO_PAGE', label: 'Mono page', group: 'Print', sellOnly: false, cost: 0.02, sellPrice: 0.04, adjustment: 0.01 },
+    { code: 'ADJUSTMENT', label: 'General adjustment (sell price only)', group: 'Adjustments', sellOnly: true, cost: 0, sellPrice: 0.5, adjustment: 0 },
   ],
   envelopes: [{ stockItemId: 10, stockCode: 'C5', description: 'C5 window', size: 'C5', cost: 0.02, sellPrice: 0.04, adjustment: 0 }],
   postage: [{ postalRateId: 1, label: 'RM 2nd letter', format: 'Letter', suggestedCost: 0.6, suggestedSell: 0.65, adjustment: 0.05 }],

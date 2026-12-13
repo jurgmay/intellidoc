@@ -1,5 +1,5 @@
 import { ValidationError } from '../errors.js';
-import { CHARGE_CODES, type ChargeCode, type CostingMode, type ModelInput, type NewModelInput } from './types.js';
+import { CHARGE_BASES, CHARGE_CONDITIONS, type ChargeBasis, type ChargeCode, type ChargeCondition, type ChargeInput, type CostingMode, type DefaultPriceInput, type ModelInput, type NewChargeInput, type NewModelInput, type OrderInput } from './types.js';
 
 type Body = Record<string, unknown> | null | undefined;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -50,7 +50,7 @@ export function parseNewModel(body: Body): NewModelInput {
   return { ...h, validFrom: h.validFrom as string, copyFromId: c as number | null };
 }
 
-export function parseModel(body: Body): ModelInput {
+export function parseModel(body: Body, known: ReadonlySet<string>): ModelInput {
   const errs: Record<string, string> = {};
   const h = header(errs, body, false);
   const rawComments = body?.['comments'] ?? null;
@@ -64,7 +64,7 @@ export function parseModel(body: Body): ModelInput {
   const seen = new Set<string>();
   const charges = list('charges').map((raw, i) => {
     const r = (raw ?? {}) as Record<string, unknown>; const k = `charges.${i}`;
-    if (typeof r['code'] !== 'string' || !CHARGE_CODES.includes(r['code'])) errs[`${k}.code`] = 'Unknown charge';
+    if (typeof r['code'] !== 'string' || !known.has(r['code'])) errs[`${k}.code`] = 'Unknown charge';
     else if (seen.has(r['code'])) errs[`${k}.code`] = 'Each charge can only appear once';
     else seen.add(r['code']);
     return { code: r['code'] as ChargeCode, cost: money(errs, `${k}.cost`, 'Cost', r['cost'], false), sellPrice: money(errs, `${k}.sellPrice`, 'Sell price', r['sellPrice'], false), adjustment: money(errs, `${k}.adjustment`, 'Adjustment', r['adjustment'], true) };
@@ -89,4 +89,78 @@ export function parseModel(body: Body): ModelInput {
   });
   done(errs);
   return { ...h, comments, charges, envelopes, postage };
+}
+
+/* The Costing page */
+function nameOf(errs: Record<string, string>, key: string, v: unknown, max: number): string {
+  const name = typeof v === 'string' ? v.trim() : '';
+  if (!name) errs[key] = 'Name is required'; else if (name.length > max) errs[key] = `Name can be at most ${max} characters`;
+  return name;
+}
+function versionOf(errs: Record<string, string>, key: string, v: unknown): number {
+  if (!Number.isInteger(v) || (v as number) < 1) errs[key] = 'The version of this row is missing: reload the page and try again';
+  return v as number;
+}
+
+export function parseGroupName(body: Body): string {
+  const errs: Record<string, string> = {};
+  const name = nameOf(errs, 'name', body?.['name'], 50);
+  done(errs);
+  return name;
+}
+export function parseGroup(body: Body): { name: string; version: number } {
+  const errs: Record<string, string> = {};
+  const name = nameOf(errs, 'name', body?.['name'], 50); const version = versionOf(errs, 'version', body?.['version']);
+  done(errs);
+  return { name, version };
+}
+function chargeFields(errs: Record<string, string>, body: Body): ChargeInput {
+  const label = nameOf(errs, 'label', body?.['label'], 100);
+  const basis = body?.['basis']; const appliesWhen = body?.['appliesWhen']; const sellOnly = body?.['sellOnly'];
+  if (!(CHARGE_BASES as readonly unknown[]).includes(basis)) errs['basis'] = 'Choose what it is charged per';
+  if (!(CHARGE_CONDITIONS as readonly unknown[]).includes(appliesWhen)) errs['appliesWhen'] = 'Choose when it applies';
+  if (typeof sellOnly !== 'boolean') errs['sellOnly'] = 'Sell price only must be on or off';
+  return { label, basis: basis as ChargeBasis, appliesWhen: appliesWhen as ChargeCondition, sellOnly: sellOnly === true };
+}
+export function parseNewCharge(body: Body): NewChargeInput {
+  const errs: Record<string, string> = {};
+  const fields = chargeFields(errs, body);
+  const groupId = body?.['groupId'];
+  if (!Number.isInteger(groupId) || (groupId as number) < 1) errs['groupId'] = 'Choose a group';
+  done(errs);
+  return { ...fields, groupId: groupId as number };
+}
+export function parseCharge(body: Body): ChargeInput & { version: number } {
+  const errs: Record<string, string> = {};
+  const fields = chargeFields(errs, body); const version = versionOf(errs, 'version', body?.['version']);
+  done(errs);
+  return { ...fields, version };
+}
+export function parseDefaults(body: Body): DefaultPriceInput[] {
+  const errs: Record<string, string> = {};
+  const raw = body?.['prices'];
+  if (!Array.isArray(raw)) throw new ValidationError({ prices: 'Expected a list' });
+  const seen = new Set<string>();
+  const prices = raw.map((item, i) => {
+    const r = (item ?? {}) as Record<string, unknown>; const k = `prices.${i}`;
+    const code = r['code'];
+    if (typeof code !== 'string' || code === '') errs[`${k}.code`] = 'Unknown charge';
+    else if (seen.has(code)) errs[`${k}.code`] = 'Each charge can only appear once';
+    else seen.add(code);
+    return { code: code as ChargeCode, version: versionOf(errs, `${k}.version`, r['version']), cost: money(errs, `${k}.cost`, 'Cost', r['cost'], false),
+      sellPrice: money(errs, `${k}.sellPrice`, 'Sell price', r['sellPrice'], false), adjustment: money(errs, `${k}.adjustment`, 'Adjustment', r['adjustment'], true) };
+  });
+  done(errs);
+  return prices;
+}
+export function parseOrder(body: Body): OrderInput {
+  const raw = body?.['groups'];
+  const bad = (): never => { throw new ValidationError({ groups: 'Expected every group with its charges' }); };
+  if (!Array.isArray(raw)) return bad();
+  return { groups: raw.map((item) => {
+    const g = (item ?? {}) as Record<string, unknown>;
+    const charges = g['charges'];
+    if (!Number.isInteger(g['id']) || !Array.isArray(charges) || !charges.every((c) => typeof c === 'string')) return bad();
+    return { id: g['id'] as number, charges: charges as string[] };
+  }) };
 }

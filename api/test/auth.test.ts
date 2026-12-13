@@ -226,6 +226,8 @@ describe('pieces', () => {
     expect(unseal(undefined, SECRET, 1000)).toBeNull(); expect(unseal('nonsense', SECRET, 1000)).toBeNull();
   });
   it('knows which routes are for administrators', () => {
+    expect(needsAdmin('GET', '/api/costing/setup')).toBe(false);
+    for (const [m, u] of [['POST', '/api/costing/groups'], ['PUT', '/api/costing/defaults'], ['PUT', '/api/costing/order'], ['DELETE', '/api/costing/charges/CUSTOM_1']] as const) expect(needsAdmin(m, u)).toBe(true);
     expect(needsAdmin('GET', '/api/settings')).toBe(true);
     expect(needsAdmin('GET', '/api/settings/pdf')).toBe(true);
     expect(needsAdmin('GET', '/api/reports/margin.pdf')).toBe(true);

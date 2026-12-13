@@ -3,7 +3,7 @@ import { parseRowVersion } from '../db/rowVersion.js';
 import { NotFoundError } from '../errors.js';
 import { userOf } from '../settings/routes.js';
 import type { CostingStore } from './types.js';
-import { parseMode, parseModel, parseNewModel } from './validate.js';
+import { parseCharge, parseDefaults, parseGroup, parseGroupName, parseMode, parseModel, parseNewCharge, parseNewModel, parseOrder } from './validate.js';
 
 type Body = Record<string, unknown> | null;
 type IdParams = { id: string };
@@ -15,6 +15,43 @@ function idOf(raw: string): number {
 
 export function costingRoutes(app: FastifyInstance, store: CostingStore): void {
   app.get('/api/costing/lookups', async () => store.lookups());
+
+  // The Costing page. Every change answers with the whole list, so the page shows what is now saved.
+  app.get('/api/costing/setup', async () => store.setup());
+  app.post('/api/costing/groups', async (req, reply) => {
+    await store.createGroup(parseGroupName(req.body as Body), userOf(req));
+    return reply.code(201).send(await store.setup());
+  });
+  app.put<{ Params: IdParams }>('/api/costing/groups/:id', async (req) => {
+    const { name, version } = parseGroup(req.body as Body);
+    await store.renameGroup(idOf(req.params.id), name, version, userOf(req));
+    return store.setup();
+  });
+  app.delete<{ Params: IdParams }>('/api/costing/groups/:id', async (req) => {
+    await store.removeGroup(idOf(req.params.id), userOf(req));
+    return store.setup();
+  });
+  app.post('/api/costing/charges', async (req, reply) => {
+    await store.createCharge(parseNewCharge(req.body as Body), userOf(req));
+    return reply.code(201).send(await store.setup());
+  });
+  app.put<{ Params: { code: string } }>('/api/costing/charges/:code', async (req) => {
+    const { version, ...input } = parseCharge(req.body as Body);
+    await store.updateCharge(req.params.code, input, version, userOf(req));
+    return store.setup();
+  });
+  app.delete<{ Params: { code: string } }>('/api/costing/charges/:code', async (req) => {
+    await store.removeCharge(req.params.code, userOf(req));
+    return store.setup();
+  });
+  app.put('/api/costing/defaults', async (req) => {
+    await store.saveDefaults(parseDefaults(req.body as Body), userOf(req));
+    return store.setup();
+  });
+  app.put('/api/costing/order', async (req) => {
+    await store.saveOrder(parseOrder(req.body as Body), userOf(req));
+    return store.setup();
+  });
   app.get<{ Params: IdParams }>('/api/customers/:id/costing', async (req) => store.overview(idOf(req.params.id)));
   app.put<{ Params: IdParams }>('/api/customers/:id/costing-mode', async (req) => {
     const id = idOf(req.params.id);
@@ -26,7 +63,8 @@ export function costingRoutes(app: FastifyInstance, store: CostingStore): void {
   app.get<{ Params: IdParams }>('/api/costing-models/:id', async (req) => store.model(idOf(req.params.id)));
   app.put<{ Params: IdParams }>('/api/costing-models/:id', async (req) => {
     const id = idOf(req.params.id);
-    await store.update(id, { ...parseModel(req.body as Body), rowVersion: parseRowVersion((req.body as Body)?.['rowVersion']) }, userOf(req));
+    const known = new Set((await store.setup()).groups.flatMap((g) => g.charges.map((c) => c.code)));
+    await store.update(id, { ...parseModel(req.body as Body, known), rowVersion: parseRowVersion((req.body as Body)?.['rowVersion']) }, userOf(req));
     return store.model(id);
   });
   app.delete<{ Params: IdParams }>('/api/costing-models/:id', async (req, reply) => {

@@ -1,11 +1,36 @@
-import { CHARGES, type ChargeCode, type CostingModel, type PriceLine, type Pricing, type PricingInput, type Rate } from './types.js';
+import type { ChargeBasis, ChargeCondition, CostingModel, PriceLine, Pricing, PricingInput, Rate } from './types.js';
 
 const ZERO: Rate = { cost: 0, sellPrice: 0, adjustment: 0 };
 const r4 = (n: number): number => Math.round((n + Number.EPSILON) * 10_000) / 10_000;
-const label = (code: ChargeCode): string => CHARGES.find((c) => c.code === code)!.label;
+
+/** How many of a charge a mailpiece has. */
+const QUANTITY: Record<ChargeBasis, (i: PricingInput) => number> = {
+  MAILPIECE: () => 1,
+  PACK: (i) => i.packs,
+  MERGED_PACK: (i) => Math.max(0, i.packs - 1),
+  SHEET: (i) => i.sheets,
+  EXTRA_SHEET: (i) => Math.max(0, i.sheets - 1),
+  PAGE: (i) => i.colourPages + i.monoPages + i.blankPages,
+  COLOUR_PAGE: (i) => i.colourPages,
+  MONO_PAGE: (i) => i.monoPages,
+  BLANK_PAGE: (i) => i.blankPages,
+  INSERT: (i) => i.inserts,
+};
+/** Whether a charge applies to a mailpiece. */
+const APPLIES: Record<ChargeCondition, (i: PricingInput) => boolean> = {
+  ALWAYS: () => true,
+  MACHINE_ENCLOSED: (i) => i.enclosing === 'Machine',
+  HAND_ENCLOSED: (i) => i.enclosing === 'Hand',
+  SMALL_BATCH: (i) => i.batchMailpieces < i.smallBatchLimit,
+  LETTER: (i) => i.postalFormat === 'Letter',
+  LARGE_LETTER: (i) => i.postalFormat === 'Large Letter',
+  OVERSTICKER: (i) => i.isOversticker,
+  ADDRESS_MATCHING: (i) => i.isAddressMatching,
+};
 
 /**
- * Prices one mailpiece from a costing model. Production lines add up to the production cost and sell price; postage is
+ * Prices one mailpiece from a costing model: a line for each charge that applies, in the order set on the Costing page, with the outer
+ * envelope's line before the first sell-only adjustment. Production lines add up to the production cost and sell price; postage is
  * kept apart. Unit sell price = the charge's sell price + its adjustment. Page counts are for the whole mailpiece; sheets
  * come from the mailpiece (see PricingInput.sheets), because a pack is printed on whole sheets. Every line is rounded to four decimal places before it is added, so totals are the sum of the
  * lines shown.
@@ -13,40 +38,25 @@ const label = (code: ChargeCode): string => CHARGES.find((c) => c.code === code)
 export function priceMailpiece(model: CostingModel, input: PricingInput): Pricing {
   const lines: PriceLine[] = [];
   const warnings: string[] = [];
-  const rate = (code: ChargeCode): Rate => model.rates.get(code) ?? ZERO;
   const add = (code: string, text: string, quantity: number, r: Rate, sellOnly = false): void => {
     if (quantity === 0) return;
     const unitCost = sellOnly ? 0 : r.cost;
     const unitSell = r.sellPrice + (sellOnly ? 0 : r.adjustment);
     lines.push({ code, label: text, quantity, unitCost: r4(unitCost), unitSell: r4(unitSell), cost: r4(unitCost * quantity), sell: r4(unitSell * quantity) });
   };
-  const charge = (code: ChargeCode, quantity: number, sellOnly = false): void => add(code, label(code), quantity, rate(code), sellOnly);
 
-  const sheets = input.sheets;
-
-  charge('HPOD', 1);
-  charge('PROCESSING', 1);
-  charge('PAPER_SHEET', sheets);
-  charge('COLOUR_PAGE', input.colourPages);
-  charge('MONO_PAGE', input.monoPages);
-  charge('BLANK_PAGE', input.blankPages);
-
-  if (input.envelopeStockItemId !== null && model.envelopes.has(input.envelopeStockItemId)) add('ENVELOPE', 'Outer envelope', 1, model.envelopes.get(input.envelopeStockItemId)!);
-  else warnings.push('No price for the outer envelope in this costing model.');
-
-  charge('INSERT', input.inserts);
-  const machine = input.enclosing === 'Machine';
-  charge(machine ? 'MACHINE_ENCLOSING_SETUP' : 'HAND_ENCLOSING_SETUP', 1);
-  charge(machine ? 'MACHINE_ENCLOSING_SHEET' : 'HAND_ENCLOSING_SHEET', Math.max(0, sheets - 1));
-  charge('BAGGING', 1);
-  if (input.isAddressMatching) charge('ADDRESS_MATCHING', Math.max(0, input.packs - 1));
-  if (input.isOversticker) charge('OVERSTICKERING', 1);
-
-  // Adjustments are a sell price only: they cost nothing and are not themselves adjusted.
-  if (input.batchMailpieces < input.smallBatchLimit) charge('HAND_SMALL_BATCH_ADJUSTMENT', 1, true);
-  if (input.postalFormat === 'Letter') charge('HAND_LETTER_ADJUSTMENT', 1, true);
-  if (input.postalFormat === 'Large Letter') charge('HAND_LARGE_LETTER_ADJUSTMENT', 1, true);
-  charge('ADJUSTMENT', 1, true);
+  let envelopeDone = false;
+  const envelope = (): void => {
+    if (envelopeDone) return;
+    envelopeDone = true;
+    if (input.envelopeStockItemId !== null && model.envelopes.has(input.envelopeStockItemId)) add('ENVELOPE', 'Outer envelope', 1, model.envelopes.get(input.envelopeStockItemId)!);
+    else warnings.push('No price for the outer envelope in this costing model.');
+  };
+  for (const c of model.charges) {
+    if (c.sellOnly) envelope();
+    if (APPLIES[c.appliesWhen](input)) add(c.code, c.label, QUANTITY[c.basis](input), model.rates.get(c.code) ?? ZERO, c.sellOnly);
+  }
+  envelope();
 
   let postageCost = 0; let postageSell = 0;
   const p = input.postageRate;

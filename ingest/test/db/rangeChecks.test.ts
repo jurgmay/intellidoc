@@ -52,7 +52,7 @@ describe.skipIf(!hasDb)('range checks, never-null columns, charge list, search i
     const rows = (await run(`SELECT charge_code, sort_order FROM intellidoc.charge ORDER BY sort_order`)).recordset as { charge_code: string }[];
     expect(rows.map((r) => r.charge_code)).toContain('ENVELOPE');
     expect(rows.length).toBeGreaterThanOrEqual(19);
-    await refused(`INSERT INTO intellidoc.charge (charge_code, label, charge_group, sort_order) VALUES (N'HPOD', N'dup', N'Print', 99)`, /pk_charge/);
+    await refused(`INSERT INTO intellidoc.charge (charge_code, label, sort_order) VALUES (N'HPOD', N'dup', 99)`, /pk_charge/);
   });
 
   it('has the indexes the recipient search needs', async () => {

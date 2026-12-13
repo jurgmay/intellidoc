@@ -1,26 +1,9 @@
-/** Every charge a costing model can carry, in the order they are shown. The same list is in the intellidoc.charge table (migration 0006); a database test fails if they differ. */
-export const CHARGES = [
-  { code: 'HPOD', label: 'H-POD processing', group: 'Print' },
-  { code: 'PROCESSING', label: 'Processing', group: 'Print' },
-  { code: 'ADDRESS_MATCHING', label: 'Address matching (per merged pack)', group: 'Print' },
-  { code: 'PAPER_SHEET', label: 'Paper (per sheet)', group: 'Print' },
-  { code: 'COLOUR_PAGE', label: 'Colour page', group: 'Print' },
-  { code: 'MONO_PAGE', label: 'Mono page', group: 'Print' },
-  { code: 'BLANK_PAGE', label: 'Blank page', group: 'Print' },
-  { code: 'INSERT', label: 'Insert (each)', group: 'Enclosing and inserts' },
-  { code: 'MACHINE_ENCLOSING_SETUP', label: 'Machine enclosing: setup', group: 'Enclosing and inserts' },
-  { code: 'MACHINE_ENCLOSING_SHEET', label: 'Machine enclosing: each extra sheet', group: 'Enclosing and inserts' },
-  { code: 'HAND_ENCLOSING_SETUP', label: 'Hand enclosing: setup', group: 'Enclosing and inserts' },
-  { code: 'HAND_ENCLOSING_SHEET', label: 'Hand enclosing: each extra sheet', group: 'Enclosing and inserts' },
-  { code: 'BAGGING', label: 'Bagging', group: 'Enclosing and inserts' },
-  { code: 'OVERSTICKERING', label: 'Overstickering', group: 'Enclosing and inserts' },
-  { code: 'ADJUSTMENT', label: 'General adjustment (sell price only)', group: 'Adjustments' },
-  { code: 'HAND_SMALL_BATCH_ADJUSTMENT', label: 'Small batch adjustment (sell price only)', group: 'Adjustments' },
-  { code: 'HAND_LETTER_ADJUSTMENT', label: 'Letter format adjustment (sell price only)', group: 'Adjustments' },
-  { code: 'HAND_LARGE_LETTER_ADJUSTMENT', label: 'Large letter format adjustment (sell price only)', group: 'Adjustments' },
-] as const;
-export type ChargeCode = (typeof CHARGES)[number]['code'];
-export const CHARGE_CODES: readonly string[] = CHARGES.map((c) => c.code);
+import { BUILT_IN_CHARGES, type ChargeBasis, type ChargeCondition } from '../../../ingest/src/costing/types.js';
+export { CHARGE_BASES, CHARGE_CONDITIONS, type ChargeBasis, type ChargeCondition } from '../../../ingest/src/costing/types.js';
+
+/** The charges a new database starts with. The live list is in intellidoc.charge and is maintained on the Costing page. */
+export const CHARGES = BUILT_IN_CHARGES;
+export type ChargeCode = string;
 
 export type CostingMode = 'OWN' | 'INHERIT';
 export interface AccountRef { id: number; code: string; name: string }
@@ -43,7 +26,7 @@ export interface CostingOverview {
   /** The model that prices today's mail, if there is one. */
   inForceId: number | null;
 }
-export interface ChargeValue { code: ChargeCode; label: string; group: string; cost: number; sellPrice: number; adjustment: number }
+export interface ChargeValue { code: ChargeCode; label: string; group: string; sellOnly: boolean; cost: number; sellPrice: number; adjustment: number }
 export interface EnvelopePrice { stockItemId: number; stockCode: string | null; description: string; size: string | null; cost: number; sellPrice: number; adjustment: number }
 export interface PostagePrice { postalRateId: number; label: string; format: string; suggestedCost: number | null; suggestedSell: number | null; adjustment: number }
 export interface ModelDetail extends ModelSummary {
@@ -65,7 +48,39 @@ export interface CostingLookups {
   envelopeStock: { id: number; code: string | null; description: string; size: string | null }[];
 }
 
+/* The Costing page: the groups and charges every price list is made of, and the default costing model new price lists start from. */
+export interface DefaultPrice { cost: number; sellPrice: number; adjustment: number }
+export interface SetupCharge extends DefaultPrice {
+  code: ChargeCode; label: string; basis: ChargeBasis; appliesWhen: ChargeCondition; sellOnly: boolean;
+  /** One of the charges the system started with: it can be renamed and moved, but not deleted or counted differently. */
+  builtIn: boolean;
+  /** Sent back with a change to the charge or its default prices. Moving a charge does not change it. */
+  version: number;
+  /** Price lists that hold a price for it. */
+  priceListCount: number;
+  /** A mailpiece has been priced with it, so it cannot be deleted. */
+  onPricedMail: boolean;
+}
+export interface SetupGroup { id: number; name: string; version: number; charges: SetupCharge[] }
+export interface CostingSetup { groups: SetupGroup[] }
+export interface ChargeInput { label: string; basis: ChargeBasis; appliesWhen: ChargeCondition; sellOnly: boolean }
+export interface NewChargeInput extends ChargeInput { groupId: number }
+export interface DefaultPriceInput extends DefaultPrice { code: ChargeCode; version: number }
+/** Every group and every charge, in the order they should be shown. */
+export interface OrderInput { groups: { id: number; charges: ChargeCode[] }[] }
+
 export interface CostingStore {
+  setup(): Promise<CostingSetup>;
+  createGroup(name: string, by: string): Promise<number>;
+  renameGroup(id: number, name: string, version: number, by: string): Promise<void>;
+  /** Only an empty group can be deleted. */
+  removeGroup(id: number, by: string): Promise<void>;
+  createCharge(input: NewChargeInput, by: string): Promise<ChargeCode>;
+  updateCharge(code: ChargeCode, input: ChargeInput, version: number, by: string): Promise<void>;
+  /** Only an added charge that has never priced mail can be deleted. Its prices go from every price list. */
+  removeCharge(code: ChargeCode, by: string): Promise<void>;
+  saveDefaults(prices: DefaultPriceInput[], by: string): Promise<void>;
+  saveOrder(order: OrderInput, by: string): Promise<void>;
   overview(customerId: number): Promise<CostingOverview>;
   setMode(customerId: number, mode: CostingMode, by: string): Promise<void>;
   model(id: number): Promise<ModelDetail>;

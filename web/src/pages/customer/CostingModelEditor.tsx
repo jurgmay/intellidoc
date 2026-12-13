@@ -7,7 +7,7 @@ import { orNull, run } from './shared';
 const money = (n: number): string => (Math.round(n * 1e4) / 1e4).toFixed(4);
 type Price = { cost: number; sellPrice: number; adjustment: number };
 
-function Num({ value, onChange, error, label, allowNegative = false }: { value: number; onChange: (v: number) => void; error?: string; label: string; allowNegative?: boolean }) {
+export function Num({ value, onChange, error, label, allowNegative = false }: { value: number; onChange: (v: number) => void; error?: string; label: string; allowNegative?: boolean }) {
   // Keep what is being typed ("0." is not a number yet) and tell the page the number it means.
   const [raw, setRaw] = useState<number | string>(value);
   return <NumberInput aria-label={label} size="xs" w={110} value={raw} decimalScale={4} fixedDecimalScale min={allowNegative ? undefined : 0} hideControls error={error}
@@ -71,7 +71,6 @@ export function CostingModelEditor({ id, onBack }: Props) {
     if (!s) return;
     setEnvelopes((es) => [...es, { stockItemId: s.id, stockCode: s.code, description: s.description, size: s.size, cost: 0, sellPrice: 0, adjustment: 0 }]); touch(); setAddEnv(null);
   };
-  const sellOnly = (group: string) => group === 'Adjustments';
 
   return (
     <Stack>
@@ -107,10 +106,10 @@ export function CostingModelEditor({ id, onBack }: Props) {
               {charges.map((c, i) => c.group !== g ? null : (
                 <Table.Tr key={c.code}>
                   <Table.Td>{c.label}</Table.Td>
-                  <Table.Td>{sellOnly(g) ? <Text c="dimmed" size="sm">no cost</Text> : <Num label={`${c.label} cost`} value={c.cost} onChange={(v) => setCharge(i, { cost: v })} error={errors[`charges.${i}.cost`]} />}</Table.Td>
+                  <Table.Td>{c.sellOnly ? <Text c="dimmed" size="sm">no cost</Text> : <Num label={`${c.label} cost`} value={c.cost} onChange={(v) => setCharge(i, { cost: v })} error={errors[`charges.${i}.cost`]} />}</Table.Td>
                   <Table.Td><Num label={`${c.label} sell price`} value={c.sellPrice} onChange={(v) => setCharge(i, { sellPrice: v })} error={errors[`charges.${i}.sellPrice`]} /></Table.Td>
-                  <Table.Td>{sellOnly(g) ? <Text c="dimmed" size="sm">not adjusted</Text> : <Num allowNegative label={`${c.label} adjustment`} value={c.adjustment} onChange={(v) => setCharge(i, { adjustment: v })} error={errors[`charges.${i}.adjustment`]} />}</Table.Td>
-                  <Table.Td fw={500}>{money(c.sellPrice + (sellOnly(g) ? 0 : c.adjustment))}</Table.Td>
+                  <Table.Td>{c.sellOnly ? <Text c="dimmed" size="sm">not adjusted</Text> : <Num allowNegative label={`${c.label} adjustment`} value={c.adjustment} onChange={(v) => setCharge(i, { adjustment: v })} error={errors[`charges.${i}.adjustment`]} />}</Table.Td>
+                  <Table.Td fw={500}>{money(c.sellPrice + (c.sellOnly ? 0 : c.adjustment))}</Table.Td>
                 </Table.Tr>
               ))}
             </Table.Tbody>

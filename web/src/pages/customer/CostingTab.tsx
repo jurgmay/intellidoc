@@ -104,8 +104,8 @@ export function CostingTab({ detail }: TabProps) {
             <TextInput label="First day" type="date" value={form.validFrom} onChange={(e) => { const v = e.currentTarget.value; setForm((f) => ({ ...f, validFrom: v })); }} error={errors['validFrom']} />
             <TextInput label="Last day" type="date" description="Leave empty until replaced" value={form.validTo} onChange={(e) => { const v = e.currentTarget.value; setForm((f) => ({ ...f, validTo: v })); }} error={errors['validTo']} />
           </Group>
-          <Select label="Start from" placeholder="An empty model" clearable data={copyOptions} value={form.copyFromId} onChange={(v) => setForm((f) => ({ ...f, copyFromId: v }))} error={errors['copyFromId']}
-            description="Copy every price from an existing model, then change what is different." />
+          <Select label="Start from" placeholder="The default costing model" clearable data={copyOptions} value={form.copyFromId} onChange={(v) => setForm((f) => ({ ...f, copyFromId: v }))} error={errors['copyFromId']}
+            description="Leave empty to start from the default costing model (set on the Costing page), or copy every price from an existing model." />
           <Switch label="Switched on" checked={form.isActive} onChange={(e) => { const v = e.currentTarget.checked; setForm((f) => ({ ...f, isActive: v })); }} />
           <Group justify="flex-end"><Button variant="default" onClick={() => setAdding(false)}>Cancel</Button><Button onClick={add}>Create</Button></Group>
         </Stack>

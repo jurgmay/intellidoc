@@ -191,7 +191,7 @@ describe('what the change log says', () => {
     const n = store.audit.length;
     await put(id, full());
     expect(store.audit).toHaveLength(n);
-    expect(describeModelChange('x', full() as never, full() as never, String, String)).toBeNull();
+    expect(describeModelChange('x', full() as never, full() as never, String, String, String)).toBeNull();
   });
 });
 
@@ -211,5 +211,115 @@ describe('two people editing the same costing model', () => {
       expect(missing.json().errors.rowVersion, url).toBeTruthy();
       const malformed = await app.inject({ method: 'PUT', url, payload: { ...payload, rowVersion: 'abc' } });
       expect(malformed.statusCode, url).toBe(422);
+  });
+});
+
+describe('the Costing page', () => {
+  type C = { code: string; label: string; version: number; cost: number; sellPrice: number; adjustment: number; builtIn: boolean; priceListCount: number };
+  type G = { id: number; name: string; version: number; charges: C[] };
+  const setup = async (): Promise<G[]> => (await app.inject({ method: 'GET', url: '/api/costing/setup' })).json().groups;
+  const send = (method: 'POST' | 'PUT' | 'DELETE', url: string, payload?: object) => app.inject({ method, url, ...(payload ? { payload } : {}) });
+  const chargeOf = async (code: string): Promise<C> => (await setup()).flatMap((g) => g.charges).find((c) => c.code === code)!;
+  const order = (groups: G[]) => ({ groups: groups.map((g) => ({ id: g.id, charges: g.charges.map((c) => c.code) })) });
+  const price = async (code: string, cost: number, sellPrice: number, adjustment = 0) => send('PUT', '/api/costing/defaults', { prices: [{ code, version: (await chargeOf(code)).version, cost, sellPrice, adjustment }] });
+  const addCharge = async (label: string, over: object = {}): Promise<C> => {
+    const groups = (await send('POST', '/api/costing/charges', { groupId: (await setup())[0]!.id, label, basis: 'SHEET', appliesWhen: 'ALWAYS', sellOnly: false, ...over })).json().groups as G[];
+    return groups.flatMap((g) => g.charges).find((c) => c.label === label)!;
+  };
+
+  it('starts with the standard groups and charges', async () => {
+    const groups = await setup();
+    expect(groups.map((g) => g.name)).toEqual(['Print', 'Enclosing and inserts', 'Adjustments']);
+    expect(groups.flatMap((g) => g.charges.map((c) => c.code))).toEqual(CHARGES.map((c) => c.code));
+  });
+
+  it('creates, renames and deletes groups, keeping names unique and full groups', async () => {
+    const made = await send('POST', '/api/costing/groups', { name: ' Inserts ' });
+    expect(made.statusCode).toBe(201);
+    const g = (made.json().groups as G[]).at(-1)!;
+    expect(g).toMatchObject({ name: 'Inserts', charges: [] });
+    expect((await send('POST', '/api/costing/groups', { name: 'print' })).json().errors.name).toMatch(/already/);
+    expect((await send('PUT', `/api/costing/groups/${g.id}`, { name: 'Extras', version: g.version })).statusCode).toBe(200);
+    expect((await send('PUT', `/api/costing/groups/${g.id}`, { name: 'Old', version: g.version })).statusCode).toBe(409);
+    expect((await send('DELETE', `/api/costing/groups/${(await setup())[0]!.id}`)).statusCode).toBe(409);
+    expect((await send('DELETE', `/api/costing/groups/${g.id}`)).statusCode).toBe(200);
+    expect((await setup()).map((x) => x.name)).not.toContain('Extras');
+  });
+
+  it('adds a charge, and it appears in every price list at zero', async () => {
+    const list = (await post(ODEVO, body())).json().id;
+    const c = await addCharge('Folding');
+    expect((await setup())[0]!.charges.at(-1)).toMatchObject({ code: c.code, label: 'Folding', builtIn: false });
+    const m = (await app.inject({ method: 'GET', url: `/api/costing-models/${list}` })).json();
+    expect(m.charges.find((x: { code: string }) => x.code === c.code)).toMatchObject({ label: 'Folding', group: 'Print', sellOnly: false, cost: 0, sellPrice: 0 });
+    expect((await send('POST', '/api/costing/charges', { groupId: 1, label: 'folding', basis: 'SHEET', appliesWhen: 'ALWAYS', sellOnly: false })).statusCode).toBe(422);
+    expect((await send('POST', '/api/costing/charges', { groupId: 1, label: 'X', basis: 'WEEK', appliesWhen: 'ALWAYS', sellOnly: false })).json().errors.basis).toBeTruthy();
+  });
+
+  it('starts every new price list from the default costing model, but leaves existing lists and copies alone', async () => {
+    const before = (await post(ODEVO, body({ name: 'Before' }))).json().id;
+    expect((await price('MONO_PAGE', 0.02, 0.05, 0.01)).statusCode).toBe(200);
+    const after = (await post(TOP, body({ name: 'After' }))).json().id;
+    const mono = async (id: number) => (await app.inject({ method: 'GET', url: `/api/costing-models/${id}` })).json().charges.find((c: { code: string }) => c.code === 'MONO_PAGE');
+    expect(await mono(after)).toMatchObject({ cost: 0.02, sellPrice: 0.05, adjustment: 0.01 });
+    expect(await mono(before)).toMatchObject({ cost: 0, sellPrice: 0 });
+    const copy = (await post(ODEVO, body({ name: 'Copy', validFrom: '2027-01-01', copyFromId: before }))).json().id;
+    expect(await mono(copy)).toMatchObject({ sellPrice: 0 });
+    expect(store.audit.map((a) => a.summary)).toContain('Created costing model "After" (from the default costing model)');
+  });
+
+  it('refuses default prices read before someone else changed them, and writes none of them', async () => {
+    const hpod = await chargeOf('HPOD'); const mono = await chargeOf('MONO_PAGE');
+    await price('MONO_PAGE', 1, 2);
+    const res = await send('PUT', '/api/costing/defaults', { prices: [
+      { code: 'HPOD', version: hpod.version, cost: 5, sellPrice: 5, adjustment: 0 }, { code: 'MONO_PAGE', version: mono.version, cost: 9, sellPrice: 9, adjustment: 0 }] });
+    expect(res.statusCode).toBe(409);
+    expect(await chargeOf('HPOD')).toMatchObject({ sellPrice: 0 });
+    expect(await chargeOf('MONO_PAGE')).toMatchObject({ sellPrice: 2 });
+  });
+
+  it('saves a new order of groups and charges, moving a charge between groups', async () => {
+    const groups = await setup();
+    const [print, enclosing, adjust] = groups as [G, G, G];
+    const moved = { ...enclosing, charges: [print.charges[0]!, ...enclosing.charges] };
+    const res = await send('PUT', '/api/costing/order', order([adjust, moved, { ...print, charges: print.charges.slice(1) }]));
+    expect(res.statusCode).toBe(200);
+    const now = await setup();
+    expect(now.map((g) => g.name)).toEqual(['Adjustments', 'Enclosing and inserts', 'Print']);
+    expect(now[1]!.charges[0]!.code).toBe('HPOD');
+    expect(store.audit.at(-1)!.summary).toBe('Costing: moved "H-POD processing" to Enclosing and inserts');
+    // moving does not make someone else's price change stale
+    expect((await chargeOf('HPOD')).version).toBe(print.charges[0]!.version);
+  });
+
+  it('refuses an order that leaves out a charge added since', async () => {
+    const stale = order(await setup());
+    await addCharge('Late');
+    expect((await send('PUT', '/api/costing/order', stale)).statusCode).toBe(409);
+  });
+
+  it('renames a standard charge but will not change how it is counted or delete it', async () => {
+    const c = await chargeOf('BAGGING');
+    const as = (over: object) => send('PUT', '/api/costing/charges/BAGGING', { label: 'Bagging', basis: 'MAILPIECE', appliesWhen: 'ALWAYS', sellOnly: false, version: c.version, ...over });
+    expect((await as({ basis: 'SHEET' })).statusCode).toBe(409);
+    expect((await as({ label: 'Poly bag' })).statusCode).toBe(200);
+    expect((await send('DELETE', '/api/costing/charges/BAGGING')).statusCode).toBe(409);
+  });
+
+  it('deletes an added charge from every price list, unless it has been charged on mail', async () => {
+    const c = await addCharge('Folding');
+    await price(c.code, 0.1, 0.2);
+    const list = (await post(ODEVO, body())).json().id;
+    expect((await chargeOf(c.code)).priceListCount).toBe(1);
+    store.onPricedMail.add(c.code);
+    expect((await send('DELETE', `/api/costing/charges/${c.code}`)).statusCode).toBe(409);
+    store.onPricedMail.clear();
+    expect((await send('DELETE', `/api/costing/charges/${c.code}`)).statusCode).toBe(200);
+    expect(store.models.get(list)!.input.charges.map((x) => x.code)).not.toContain(c.code);
+  });
+
+  it('refuses a price list that names a charge that does not exist', async () => {
+    const id = (await post(ODEVO, body())).json().id;
+    expect((await put(id, full({ charges: [{ code: 'NOPE', cost: 1, sellPrice: 1, adjustment: 0 }] }))).json().errors['charges.0.code']).toBe('Unknown charge');
   });
 });

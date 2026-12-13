@@ -1,25 +1,45 @@
-/** Every charge a costing model can carry. The codes match the CHECK on intellidoc.costing_model_rate. */
-export const CHARGES = [
-  { code: 'HPOD', label: 'H-POD processing' },
-  { code: 'PROCESSING', label: 'Processing' },
-  { code: 'ADDRESS_MATCHING', label: 'Address matching (per merged pack)' },
-  { code: 'PAPER_SHEET', label: 'Paper (per sheet)' },
-  { code: 'COLOUR_PAGE', label: 'Colour page' },
-  { code: 'MONO_PAGE', label: 'Mono page' },
-  { code: 'BLANK_PAGE', label: 'Blank page' },
-  { code: 'INSERT', label: 'Insert (each)' },
-  { code: 'MACHINE_ENCLOSING_SETUP', label: 'Machine enclosing: setup' },
-  { code: 'MACHINE_ENCLOSING_SHEET', label: 'Machine enclosing: each extra sheet' },
-  { code: 'HAND_ENCLOSING_SETUP', label: 'Hand enclosing: setup' },
-  { code: 'HAND_ENCLOSING_SHEET', label: 'Hand enclosing: each extra sheet' },
-  { code: 'BAGGING', label: 'Bagging' },
-  { code: 'OVERSTICKERING', label: 'Overstickering' },
-  { code: 'ADJUSTMENT', label: 'General adjustment' },
-  { code: 'HAND_SMALL_BATCH_ADJUSTMENT', label: 'Small batch adjustment' },
-  { code: 'HAND_LETTER_ADJUSTMENT', label: 'Letter format adjustment' },
-  { code: 'HAND_LARGE_LETTER_ADJUSTMENT', label: 'Large letter format adjustment' },
+/** How a charge is counted on a mailpiece. The same values are checked by the database (ck_charge_basis). */
+export const CHARGE_BASES = ['MAILPIECE', 'PACK', 'MERGED_PACK', 'SHEET', 'EXTRA_SHEET', 'PAGE', 'COLOUR_PAGE', 'MONO_PAGE', 'BLANK_PAGE', 'INSERT'] as const;
+export type ChargeBasis = (typeof CHARGE_BASES)[number];
+/** The mailpieces a charge applies to. The same values are checked by the database (ck_charge_applies). */
+export const CHARGE_CONDITIONS = ['ALWAYS', 'MACHINE_ENCLOSED', 'HAND_ENCLOSED', 'SMALL_BATCH', 'LETTER', 'LARGE_LETTER', 'OVERSTICKER', 'ADDRESS_MATCHING'] as const;
+export type ChargeCondition = (typeof CHARGE_CONDITIONS)[number];
+
+/** A charge as pricing needs it. The list is kept in intellidoc.charge and maintained on the Costing page. */
+export interface ChargeDef {
+  code: string; label: string; basis: ChargeBasis; appliesWhen: ChargeCondition;
+  /** A sell price only: it costs nothing and is not itself adjusted. */
+  sellOnly: boolean;
+}
+
+const def = <C extends string>(code: C, label: string, group: string, basis: ChargeBasis = 'MAILPIECE', appliesWhen: ChargeCondition = 'ALWAYS', sellOnly = false) =>
+  ({ code, label, group, basis, appliesWhen, sellOnly });
+const PRINT = 'Print'; const ENCLOSING = 'Enclosing and inserts'; const ADJUST = 'Adjustments';
+/**
+ * The charges every database starts with (migrations 0006 and 0037), with the group and order they start in. They can be renamed and moved on the
+ * Costing page, but how they are counted is fixed and they cannot be deleted; a database test fails if this list and a new database differ.
+ */
+export const BUILT_IN_CHARGES = [
+  def('HPOD', 'H-POD processing', PRINT),
+  def('PROCESSING', 'Processing', PRINT),
+  def('ADDRESS_MATCHING', 'Address matching (per merged pack)', PRINT, 'MERGED_PACK', 'ADDRESS_MATCHING'),
+  def('PAPER_SHEET', 'Paper (per sheet)', PRINT, 'SHEET'),
+  def('COLOUR_PAGE', 'Colour page', PRINT, 'COLOUR_PAGE'),
+  def('MONO_PAGE', 'Mono page', PRINT, 'MONO_PAGE'),
+  def('BLANK_PAGE', 'Blank page', PRINT, 'BLANK_PAGE'),
+  def('INSERT', 'Insert (each)', ENCLOSING, 'INSERT'),
+  def('MACHINE_ENCLOSING_SETUP', 'Machine enclosing: setup', ENCLOSING, 'MAILPIECE', 'MACHINE_ENCLOSED'),
+  def('MACHINE_ENCLOSING_SHEET', 'Machine enclosing: each extra sheet', ENCLOSING, 'EXTRA_SHEET', 'MACHINE_ENCLOSED'),
+  def('HAND_ENCLOSING_SETUP', 'Hand enclosing: setup', ENCLOSING, 'MAILPIECE', 'HAND_ENCLOSED'),
+  def('HAND_ENCLOSING_SHEET', 'Hand enclosing: each extra sheet', ENCLOSING, 'EXTRA_SHEET', 'HAND_ENCLOSED'),
+  def('BAGGING', 'Bagging', ENCLOSING),
+  def('OVERSTICKERING', 'Overstickering', ENCLOSING, 'MAILPIECE', 'OVERSTICKER'),
+  def('ADJUSTMENT', 'General adjustment (sell price only)', ADJUST, 'MAILPIECE', 'ALWAYS', true),
+  def('HAND_SMALL_BATCH_ADJUSTMENT', 'Small batch adjustment (sell price only)', ADJUST, 'MAILPIECE', 'SMALL_BATCH', true),
+  def('HAND_LETTER_ADJUSTMENT', 'Letter format adjustment (sell price only)', ADJUST, 'MAILPIECE', 'LETTER', true),
+  def('HAND_LARGE_LETTER_ADJUSTMENT', 'Large letter format adjustment (sell price only)', ADJUST, 'MAILPIECE', 'LARGE_LETTER', true),
 ] as const;
-export type ChargeCode = (typeof CHARGES)[number]['code'];
+export type BuiltInChargeCode = (typeof BUILT_IN_CHARGES)[number]['code'];
 
 export interface Rate { cost: number; sellPrice: number; adjustment: number }
 
@@ -27,8 +47,10 @@ export interface Rate { cost: number; sellPrice: number; adjustment: number }
 export interface CostingModel {
   id: number;
   name: string;
-  /** A charge that is missing from the model costs nothing. */
-  rates: Map<ChargeCode, Rate>;
+  /** Every charge, in the order set on the Costing page. */
+  charges: readonly ChargeDef[];
+  /** By charge code. A charge that is missing from the model costs nothing. */
+  rates: Map<string, Rate>;
   /** Outer envelope price by stock item id. */
   envelopes: Map<number, Rate>;
   /** Adjustment to the suggested sell price of a postage rate, by postal rate id. */

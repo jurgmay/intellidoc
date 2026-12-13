@@ -1,8 +1,8 @@
-import type { ChargeCode } from '../costing/types.js';
+import type { BuiltInChargeCode } from '../costing/types.js';
 import { type Row, json, lc, num } from './mer.js';
 import type { PlanAccount, PlanEnvelope } from './plan.js';
 
-export interface PlanCharge { code: ChargeCode; cost: number; sellPrice: number; adjustment: number }
+export interface PlanCharge { code: BuiltInChargeCode; cost: number; sellPrice: number; adjustment: number }
 export interface PlanCostingEnvelope { stockLegacyId: string; cost: number; sellPrice: number; adjustment: number }
 /** One price list to add, as a switched-off draft with no dates, to the account that holds it. */
 export interface PlanCostingModel {
@@ -16,7 +16,7 @@ const at = (j: unknown, path: string[]): unknown => path.reduce<unknown>((o, k) 
 const n = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
 /** costingModelJSON path of each priced charge (cost, sellPrice and adjustment). */
-const PRICED: [ChargeCode, string[]][] = [
+const PRICED: [BuiltInChargeCode, string[]][] = [
   ['HPOD', ['processing', 'hpod']], ['PROCESSING', ['processing', 'service']], ['ADDRESS_MATCHING', ['extras', 'addressMatching']], ['PAPER_SHEET', ['printing', 'paper']],
   ['COLOUR_PAGE', ['printing', 'colourPage']], ['MONO_PAGE', ['printing', 'monoPage']], ['BLANK_PAGE', ['printing', 'blankPage']], ['INSERT', ['extras', 'inserting']],
   ['MACHINE_ENCLOSING_SETUP', ['enclosing', 'machine', 'setup']], ['MACHINE_ENCLOSING_SHEET', ['enclosing', 'machine', 'run']],
@@ -24,7 +24,7 @@ const PRICED: [ChargeCode, string[]][] = [
   ['BAGGING', ['admin', 'bagging']], ['OVERSTICKERING', ['extras', 'overstickering']],
 ];
 /** Charges that are only an adjustment. */
-const ADJUSTMENTS: [ChargeCode, string[]][] = [
+const ADJUSTMENTS: [BuiltInChargeCode, string[]][] = [
   ['ADJUSTMENT', ['adjustment']], ['HAND_SMALL_BATCH_ADJUSTMENT', ['enclosing', 'hand', 'smallBatchAdjustment']],
   ['HAND_LETTER_ADJUSTMENT', ['enclosing', 'hand', 'letterAdjustment']], ['HAND_LARGE_LETTER_ADJUSTMENT', ['enclosing', 'hand', 'largeLetterAdjustment']],
 ];
