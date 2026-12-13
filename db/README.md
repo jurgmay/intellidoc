@@ -136,3 +136,12 @@ After the address lines have gone (18 months), the name and postcode go too, onc
 - **`intellidoc.job_chunk`** has a row for each chunk of a job that was supplied as several XML+PDF pairs: its number in the job, its GUID (worked out from its packs) (unique across all jobs, so a re-sent chunk is refused), the base name and PDF file name, pack and page counts, and `page_offset` (the pages of the chunks before it, which gives the job-wide page order).
 - **`intellidoc.job_collecting`** has a row for each customer's job the watcher is holding while it waits for more chunks (chunks received, when the last arrived, when the wait ends). The watcher keeps it in step with its collecting folder; the Activity screen shows the countdown from it.
 - **`intellidoc.pack.chunk_id`** (null for an ordinary job) says which chunk a pack came from. A pack's `start_page` / `end_page` are always pages of that chunk's own PDF.
+
+## Start now for a job waiting for chunks (migration 0035)
+
+- **`intellidoc.collecting_start`** has a row for each job (by its `collect_key`) that a person pressed Start now on. The watcher imports that job at its next pass instead of waiting for the wait to end, then removes the row. Chunks still in the inbox are not part of it.
+- **`intellidoc.job_collecting.pdf_bytes`** is the total size of the PDFs of the chunks received so far, for the PDF size column of the Activity screen.
+
+## Schema gaps fixed (migration 0036)
+
+- `npm run test:db` found two gaps. `mailpiece.postal_service_id` (migration 0029) had a foreign key but no index, so migration 0036 adds `ix_mailpiece_postal_service` (a plain, offline build: apply it with the services stopped). And `intellidoc.inbox_customer` (migration 0030) was missing from `intellidoc_core_schema.sql`, so a database built from that file lacked it; it is there now.

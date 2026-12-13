@@ -2170,6 +2170,20 @@ GO
    =========================================================================== */
 ALTER TABLE intellidoc.mailpiece ADD postal_service_id INT NULL CONSTRAINT fk_mp_postal_service REFERENCES intellidoc.postal_service (postal_service_id);
 GO
+CREATE INDEX ix_mailpiece_postal_service ON intellidoc.mailpiece (postal_service_id);   -- migration 0036
+GO
+
+/* ===========================================================================
+   41A. THE CUSTOMER OF A FILE IN THE INBOX (migration 0030)
+   The watcher reads the submitting account from each XML as soon as it has finished copying and records the customer's name here, so the Activity screen can show it
+   while the file is still waiting or being imported. file_name is the XML's name, lower case.
+   =========================================================================== */
+CREATE TABLE intellidoc.inbox_customer (
+    file_name      NVARCHAR(260) NOT NULL CONSTRAINT pk_inbox_customer PRIMARY KEY,
+    customer_name  NVARCHAR(200) NOT NULL,
+    named_at       DATETIME2(0)  NOT NULL CONSTRAINT df_inbox_customer_named DEFAULT (SYSUTCDATETIME())
+);
+GO
 
 /* ===========================================================================
    42. PRODUCTION SUMMARY REPORT AND ITS SCHEDULE (migration 0031)
@@ -2276,6 +2290,18 @@ CREATE TABLE intellidoc.job_collecting (
     label         NVARCHAR(200) NOT NULL,   -- the customer's name
     chunk_count   INT           NOT NULL,   -- chunks (XML+PDF pairs) received so far
     last_chunk_at DATETIME2(0)  NOT NULL,   -- UTC
-    closes_at     DATETIME2(0)  NOT NULL    -- UTC: the job is complete (and imported) at this time unless another chunk arrives first
+    closes_at     DATETIME2(0)  NOT NULL,   -- UTC: the job is complete (and imported) at this time unless another chunk arrives first
+    pdf_bytes     BIGINT        NULL        -- total size of the PDFs of the chunks received so far (migration 0035)
+);
+GO
+
+/* ===========================================================================
+   46. START NOW FOR A JOB WAITING FOR CHUNKS (migration 0035)
+   A person pressed Start now: the watcher imports that job at its next pass instead of waiting for the wait to end, then removes the row.
+   No foreign key: the watcher replaces job_collecting wholesale each time its list changes.
+   =========================================================================== */
+CREATE TABLE intellidoc.collecting_start (
+    collect_key   NVARCHAR(60) NOT NULL CONSTRAINT pk_collecting_start PRIMARY KEY,   -- the same key as job_collecting.collect_key
+    requested_at  DATETIME2(3) NOT NULL CONSTRAINT df_collecting_start_requested DEFAULT (SYSUTCDATETIME())
 );
 GO

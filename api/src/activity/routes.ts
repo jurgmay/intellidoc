@@ -28,6 +28,14 @@ export function activityRoutes(app: FastifyInstance, { store, inbox, jobs, setti
   app.post('/api/activity/prioritise', async (req) => { await store.prioritise(stemOf(req.body)); return { ok: true }; });
   app.post('/api/activity/unprioritise', async (req) => { await store.unprioritise(stemOf(req.body)); return { ok: true }; });
 
+  /** "Start now": a job waiting for more chunks is imported at the watcher's next pass instead of when its wait ends. Chunks still in the inbox are not part of it. */
+  app.post('/api/activity/start-collecting', async (req) => {
+    const v = (req.body as { key?: unknown } | null)?.key;
+    if (typeof v !== 'string' || v.trim() === '' || v.length > 60) throw new ValidationError({ key: 'Say which waiting job to start.' });
+    if (!(await store.startCollecting(v.trim()))) throw new ConflictError('That job is no longer waiting for chunks.');
+    return { ok: true };
+  });
+
   const failedRow = async (raw: string) => {
     const id = Number(raw);
     const row = Number.isInteger(id) && id > 0 ? await store.get(id) : null;

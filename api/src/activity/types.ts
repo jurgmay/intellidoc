@@ -18,10 +18,18 @@ export interface ActivityRow {
   bytes: number | null; withPdf: boolean;
 }
 /** A customer's job still waiting for more chunks: it is complete (and imported) `secondsLeft` from now unless another chunk arrives, which starts the wait again. */
-export interface CollectingJob { key: string; label: string; chunks: number; lastChunkAt: string; secondsLeft: number }
+export interface CollectingJob {
+  key: string; label: string; chunks: number; lastChunkAt: string; secondsLeft: number;
+  /** Total size of the PDFs of the chunks received so far; null when the watcher has not said (a database not migrated to 0035). */
+  pdfBytes: number | null;
+  /** Someone pressed Start now: the watcher will import the job at its next pass. */
+  starting: boolean;
+}
 export interface ActivityStore {
   /** Jobs the watcher is holding while it waits for more chunks. [] on a database that is not migrated yet. */
   collecting(): Promise<CollectingJob[]>;
+  /** Asks the watcher to import this waiting job now. False when no job with that key is waiting (it has been imported, or the key is wrong). Asking again changes nothing. */
+  startCollecting(key: string): Promise<boolean>;
   /** Rows still Running, oldest first. */
   running(): Promise<ActivityRow[]>;
   /** Finished rows, newest first. */

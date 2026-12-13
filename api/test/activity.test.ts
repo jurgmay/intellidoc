@@ -160,9 +160,33 @@ describe('retrying a failed row', () => {
 
 describe('jobs waiting for more chunks', () => {
   it('are in the response with the time left in each wait', async () => {
-    store.waiting = [{ key: 'acme', label: 'Acme Ltd', chunks: 3, lastChunkAt: '2026-12-12T23:00:00.000Z', secondsLeft: 187 }];
+    store.waiting = [{ key: 'acme', label: 'Acme Ltd', chunks: 3, lastChunkAt: '2026-12-12T23:00:00.000Z', secondsLeft: 187, pdfBytes: 4_000_000, starting: false }];
     const r = (await app.inject({ method: 'GET', url: '/api/activity' })).json();
     expect(r.collecting).toEqual(store.waiting);
+  });
+});
+
+describe('Start now for a job waiting for chunks', () => {
+  const post = (body: unknown) => app.inject({ method: 'POST', url: '/api/activity/start-collecting', payload: body as object });
+  const waiting = (): void => { store.waiting = [{ key: 'acme', label: 'Acme Ltd', chunks: 3, lastChunkAt: '2026-12-12T23:00:00.000Z', secondsLeft: 187, pdfBytes: null, starting: false }]; };
+  it('asks for the job to be started, and says so in the next response', async () => {
+    waiting();
+    expect((await post({ key: 'acme' })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: '/api/activity' })).json().collecting[0].starting).toBe(true);
+  });
+  it('asking again is harmless', async () => {
+    waiting(); await post({ key: 'acme' });
+    expect((await post({ key: 'acme' })).statusCode).toBe(200);
+  });
+  it('says so when the job is no longer waiting', async () => {
+    const r = await post({ key: 'acme' });
+    expect(r.statusCode).toBe(409);
+    expect(r.json().message ?? r.json().error).toMatch(/no longer waiting/);
+  });
+  it('rejects a missing, blank or over-long key', async () => {
+    waiting();
+    for (const body of [{}, { key: ' ' }, { key: 3 }, { key: 'x'.repeat(61) }, null]) expect((await post(body)).statusCode).toBe(422);
+    expect(store.waiting[0]!.starting).toBe(false);
   });
 });
 

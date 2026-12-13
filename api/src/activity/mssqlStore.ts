@@ -30,11 +30,28 @@ export class MssqlActivityStore implements ActivityStore {
     } catch { return {}; } // an older database without the table: no early names, nothing else is affected
   }
   async collecting(): Promise<CollectingJob[]> {
-    try {
-      const rs = (await this.pool.request().query(`SELECT label, chunk_count, collect_key, CONVERT(VARCHAR(33), last_chunk_at, 126) + 'Z' AS last_chunk_at, DATEDIFF(SECOND, SYSUTCDATETIME(), closes_at) AS seconds_left
-        FROM intellidoc.job_collecting ORDER BY closes_at, label`)).recordset as R[];
-      return rs.map((r) => ({ key: String(r['collect_key']), label: String(r['label']), chunks: Number(r['chunk_count']), lastChunkAt: String(r['last_chunk_at']), secondsLeft: Math.max(0, Number(r['seconds_left'])) }));
-    } catch { return []; } // an older database without the table
+    const read = async (sizes: boolean): Promise<R[]> => (await this.pool.request().query(`SELECT c.label, c.chunk_count, c.collect_key, CONVERT(VARCHAR(33), c.last_chunk_at, 126) + 'Z' AS last_chunk_at, DATEDIFF(SECOND, SYSUTCDATETIME(), c.closes_at) AS seconds_left${
+      sizes ? ', c.pdf_bytes, CASE WHEN s.collect_key IS NULL THEN 0 ELSE 1 END AS starting' : ''}
+      FROM intellidoc.job_collecting AS c ${sizes ? 'LEFT JOIN intellidoc.collecting_start AS s ON s.collect_key = c.collect_key' : ''} ORDER BY c.closes_at, c.label`)).recordset as R[];
+    let rs: R[];
+    try { rs = await read(true); } catch { try { rs = await read(false); } catch { return []; } }   // 0035 not applied: no sizes and no Start now; no table at all: nothing waiting
+    return rs.map((r) => ({
+      key: String(r['collect_key']), label: String(r['label']), chunks: Number(r['chunk_count']), lastChunkAt: String(r['last_chunk_at']), secondsLeft: Math.max(0, Number(r['seconds_left'])),
+      pdfBytes: r['pdf_bytes'] === null || r['pdf_bytes'] === undefined ? null : Number(r['pdf_bytes']), starting: Number(r['starting'] ?? 0) === 1,
+    }));
+  }
+  async startCollecting(key: string): Promise<boolean> {
+    const r = await this.pool.request().input('k', sql.NVarChar(60), key).query(`
+      IF EXISTS (SELECT 1 FROM intellidoc.job_collecting WHERE collect_key = @k)
+      BEGIN
+        IF NOT EXISTS (SELECT 1 FROM intellidoc.collecting_start WHERE collect_key = @k) INSERT INTO intellidoc.collecting_start (collect_key) VALUES (@k);
+        SELECT 1 AS found;
+      END
+      ELSE
+      BEGIN
+        SELECT 0 AS found;
+      END`);
+    return Number((r.recordset as R[])[0]?.['found']) === 1;
   }
   async priorities(): Promise<string[]> {
     try {

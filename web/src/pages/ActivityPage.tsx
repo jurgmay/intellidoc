@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { notifications } from '@mantine/notifications';
 import { Link } from 'react-router-dom';
-import { ActionIcon, Alert, Anchor, Badge, Group, Loader, Paper, Progress, Stack, Table, Text, Title, Tooltip } from '@mantine/core';
-import { IconAlertCircle, IconChevronDown, IconChevronRight, IconChevronsUp, IconRefresh } from '@tabler/icons-react';
+import { ActionIcon, Alert, Anchor, Badge, Button, Group, Loader, Paper, Popover, Progress, Stack, Table, Text, Title, Tooltip } from '@mantine/core';
+import { IconAlertCircle, IconChevronDown, IconChevronRight, IconChevronsUp, IconPlayerPlay, IconRefresh } from '@tabler/icons-react';
 import { composeJob } from '../api/jobs';
-import { dismissActivity, getActivity, prioritiseWork, retryActivity, unprioritiseWork, type ActivityData } from '../api/activity';
+import { dismissActivity, getActivity, prioritiseWork, retryActivity, startCollecting, unprioritiseWork, type ActivityData } from '../api/activity';
 import { buildLines, clock, COLOUR, durationText, elapsed, ORDER, sizeText, type ActivityLine, type Stage } from './activityLines';
 
 /** Badges that always show all their text: Mantine's badge shortens its text with an ellipsis when its cell is narrow. */
@@ -86,6 +86,16 @@ export function ActivityPage({ refreshMs }: { refreshMs?: number }) {
     } catch (e) { notifications.show({ color: 'red', title: 'Could not change the order', message: (e as Error).message }); }
     finally { setAsking((a) => { const n = new Set(a); n.delete(l.key); return n; }); }
   };
+  /** The waiting job whose Start now is being confirmed. */
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const startNow = async (l: ActivityLine) => {
+    if (l.collectKey === undefined || asking.has(l.key)) return;
+    setConfirming(null);
+    setAsking((a) => new Set(a).add(l.key));
+    try { await startCollecting(l.collectKey); await refresh(); }
+    catch (e) { notifications.show({ color: 'red', title: 'Could not start the job', message: (e as Error).message }); await refresh().catch(() => undefined); }
+    finally { setAsking((a) => { const n = new Set(a); n.delete(l.key); return n; }); }
+  };
   /** One extra refresh now (after a retry), so the failed row goes at once rather than at the next tick. */
   const refresh = async () => { try { setData(await getActivity()); setNow(Date.now()); } catch { /* the next scheduled refresh shows any error */ } };
 
@@ -124,6 +134,24 @@ export function ActivityPage({ refreshMs }: { refreshMs?: number }) {
                     <Text size="sm" c={l.stalled || l.stage === 'Failed' ? 'red' : undefined}>{l.detail}</Text>
                     <Text size="xs" c="dimmed" style={{ overflowWrap: 'anywhere' }}>{l.name}</Text>
                     </div>
+                    {l.collectKey !== undefined && (
+                      <Popover opened={confirming === l.key && !l.starting} onChange={(o) => { if (!o) setConfirming(null); }} position="bottom-end" withArrow shadow="md" width={280}>
+                        <Popover.Target>
+                          <Tooltip multiline w={240} label={l.starting ? 'Starting now, as requested.' : 'Start now: do not wait for more chunks.'}>
+                            <span>
+                              <ActionIcon variant="subtle" color="violet" disabled={!!l.starting} loading={asking.has(l.key)} aria-label={`Start the job for ${l.account ?? 'this customer'} now`} onClick={() => setConfirming(confirming === l.key ? null : l.key)}><IconPlayerPlay size={16} /></ActionIcon>
+                            </span>
+                          </Tooltip>
+                        </Popover.Target>
+                        <Popover.Dropdown>
+                          <Text size="sm" mb="xs">Start this job now with the {l.name}? A chunk that arrives after this becomes a separate job.</Text>
+                          <Group justify="flex-end" gap="xs">
+                            <Button size="xs" variant="default" onClick={() => setConfirming(null)}>Cancel</Button>
+                            <Button size="xs" color="violet" onClick={() => { void startNow(l); }}>Start now</Button>
+                          </Group>
+                        </Popover.Dropdown>
+                      </Popover>
+                    )}
                     {l.stem !== undefined && (l.stage === 'Waiting' || l.stage === 'Awaiting PDF') && (
                       <Tooltip multiline w={240} label={l.prioritiseBlocked ?? (l.prioritised ? `Next in line (${l.prioritised}). Click to cancel.` : 'Do this next. Anything already running finishes first.')}>
                         <span>
