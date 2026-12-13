@@ -54,6 +54,15 @@ describe('Costing tab', () => {
     expect(screen.getByText('In force')).toBeInTheDocument();
   });
 
+  it('exports a price list as a PDF, from the list and when open but not with unsaved changes', async () => {
+    wrap(props(true));
+    expect(await screen.findByRole('link', { name: 'Export 2026 prices as PDF' })).toHaveAttribute('href', '/api/costing-models/5/price-list.pdf');
+    await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+    expect(await screen.findByRole('link', { name: 'Export PDF' })).toHaveAttribute('href', '/api/costing-models/5/price-list.pdf');
+    await userEvent.type(screen.getByLabelText('Comments'), 'x');
+    expect(screen.getByRole('button', { name: 'Export PDF' })).toBeDisabled();
+  });
+
   it('warns when nothing prices today’s mail', async () => {
     respond = ((prev) => (url, m, b) => (url === '/api/customers/7/costing' ? { status: 200, json: overview({ inForceId: null }) } : prev(url, m, b)))(respond);
     wrap(props(true));

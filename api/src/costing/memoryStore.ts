@@ -127,6 +127,11 @@ export class MemoryCostingStore implements CostingStore {
     if (line) this.note(by, line);
   }
 
+  async customer(id: number): Promise<AccountRef> {
+    const c = this.cust(id);
+    return { id: c.id, code: c.code, name: c.name };
+  }
+
   async overview(customerId: number): Promise<CostingOverview> {
     const c = this.cust(customerId); const src = this.sourceOf(c);
     const from = src.id === c.id ? null : { id: src.id, code: src.code, name: src.name };

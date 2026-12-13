@@ -60,6 +60,17 @@ describe('costing models', () => {
     expect(m.envelopes).toHaveLength(1);
     expect(m.postage.find((p: { postalRateId: number }) => p.postalRateId === 1).adjustment).toBe(0.05);
   });
+  it('exports a price list as a PDF named for the customer and the list', async () => {
+    store.postalRates[0]!.label = 'Royal Mail – 2nd Class (Letter), up to 100g';
+    const id = (await post(ODEVO, body({ name: '2026 prices / April' }))).json().id;
+    await put(id, full({ name: '2026 prices / April', comments: 'Agreed in January →\nsecond line' }));
+    const res = await app.inject({ method: 'GET', url: `/api/costing-models/${id}/price-list.pdf` });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-type']).toBe('application/pdf');
+    expect(res.headers['content-disposition']).toBe('inline; filename="price-list-ODEVO-2026_prices_April.pdf"');
+    expect((await PDFDocument.load(res.rawPayload)).getTitle()).toBe('Odevo - 2026 prices / April');
+    expect((await app.inject({ method: 'GET', url: '/api/costing-models/999/price-list.pdf' })).statusCode).toBe(404);
+  });
   it('shows every charge in order, with zero for the ones that are not set', async () => {
     const id = (await post(ODEVO, body())).json().id;
     const m = (await app.inject({ method: 'GET', url: `/api/costing-models/${id}` })).json();

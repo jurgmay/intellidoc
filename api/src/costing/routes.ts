@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { parseRowVersion } from '../db/rowVersion.js';
 import { NotFoundError } from '../errors.js';
 import { userOf } from '../settings/routes.js';
-import { defaultCostingPdf } from '../../../ingest/src/costing/pdf.js';
+import { defaultCostingPdf, priceListPdf } from '../../../ingest/src/costing/pdf.js';
 import type { CostingStore } from './types.js';
 import { parseCharge, parseDefaults, parseGroup, parseGroupName, parseMode, parseModel, parseNewCharge, parseNewModel, parseOrder } from './validate.js';
 
@@ -67,6 +67,23 @@ export function costingRoutes(app: FastifyInstance, store: CostingStore): void {
   app.post<{ Params: IdParams }>('/api/customers/:id/costing-models', async (req, reply) =>
     reply.code(201).send({ id: await store.create(idOf(req.params.id), parseNewModel(req.body as Body), userOf(req)) }));
   app.get<{ Params: IdParams }>('/api/costing-models/:id', async (req) => store.model(idOf(req.params.id)));
+  // Anyone who can open a price list can export it: the PDF holds what the screen shows.
+  app.get<{ Params: IdParams }>('/api/costing-models/:id/price-list.pdf', async (req, reply) => {
+    const model = await store.model(idOf(req.params.id));
+    const [customer, setup] = await Promise.all([store.customer(model.customerId), store.setup()]);
+    const values = new Map(model.charges.map((c) => [c.code, c]));
+    const pdf = await priceListPdf({
+      customer, name: model.name, validFrom: model.validFrom, validTo: model.validTo, isActive: model.isActive, comments: model.comments,
+      groups: setup.groups.map((g) => ({ name: g.name, charges: g.charges.map((c) => {
+        const v = values.get(c.code);
+        return { label: c.label, basis: c.basis, appliesWhen: c.appliesWhen, sellOnly: c.sellOnly, cost: v?.cost ?? 0, sellPrice: v?.sellPrice ?? 0, adjustment: v?.adjustment ?? 0 };
+      }) })),
+      envelopes: model.envelopes.map((e) => ({ label: `${e.stockCode ?? 'no code'} - ${e.description}${e.size ? ` (${e.size})` : ''}`, cost: e.cost, sellPrice: e.sellPrice, adjustment: e.adjustment })),
+      postage: model.postage.map((p) => ({ label: p.label, cost: p.suggestedCost, sellPrice: p.suggestedSell, adjustment: p.adjustment })),
+    }, new Date());
+    const file = `price-list-${customer.code}-${model.name}.pdf`.replace(/[^A-Za-z0-9._-]+/g, '_');
+    return reply.header('Content-Type', 'application/pdf').header('Content-Disposition', `inline; filename="${file}"`).send(Buffer.from(pdf));
+  });
   app.put<{ Params: IdParams }>('/api/costing-models/:id', async (req) => {
     const id = idOf(req.params.id);
     const known = new Set((await store.setup()).groups.flatMap((g) => g.charges.map((c) => c.code)));

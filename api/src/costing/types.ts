@@ -84,6 +84,8 @@ export interface CostingStore {
   overview(customerId: number): Promise<CostingOverview>;
   setMode(customerId: number, mode: CostingMode, by: string): Promise<void>;
   model(id: number): Promise<ModelDetail>;
+  /** Whose price lists these are, for the heading of an exported one. */
+  customer(id: number): Promise<AccountRef>;
   create(customerId: number, input: NewModelInput, by: string): Promise<number>;
   update(id: number, input: ModelInput, by: string): Promise<void>;
   /** Only a model that has never priced a mailpiece can be deleted; others are switched off instead. */

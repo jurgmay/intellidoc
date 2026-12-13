@@ -4,9 +4,16 @@ import fontkit from '@pdf-lib/fontkit';
 import { DEFAULT_LOGO, poppins, safe } from '../runsheet/pdf.js';
 import type { ChargeBasis, ChargeCondition } from './types.js';
 
-/** What the PDF needs of the Costing page's list: the groups in order, each with its charges in order and their default prices. */
+/** What the default model's PDF needs of the Costing page's list: the groups in order, each with its charges in order and their default prices. */
 export interface PdfCharge { label: string; basis: ChargeBasis; appliesWhen: ChargeCondition; sellOnly: boolean; cost: number; sellPrice: number; adjustment: number }
 export interface PdfSetup { groups: { name: string; charges: PdfCharge[] }[] }
+/** A customer's price list: its charges by group, then its outer envelope prices and postage adjustments. */
+export interface PdfPriceList {
+  customer: { code: string; name: string }; name: string; validFrom: string | null; validTo: string | null; isActive: boolean; comments: string | null;
+  groups: PdfSetup['groups'];
+  envelopes: { label: string; cost: number; sellPrice: number; adjustment: number }[];
+  postage: { label: string; cost: number | null; sellPrice: number | null; adjustment: number }[];
+}
 
 const W = 595.28, H = 841.89, LEFT = 30, RIGHT = W - 30, BOTTOM = H - 40;
 /** The right-hand edge of each money column; the charge's name has the room to their left. */
@@ -29,12 +36,15 @@ const CONDITION: Record<ChargeCondition, string> = {
 const money = (v: number): string => (Math.round(v * 1e4) / 1e4).toFixed(4);
 const ukDay = (d: Date): string => new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', day: '2-digit', month: '2-digit', year: 'numeric' }).format(d);
 
+/** The font has plain hyphens only, and `safe` would turn a dash in a postal rate's name into "?". */
+const plain = (s: string): string => safe(s.replace(/[–—]/g, '-'));
+
 /** Word wrap on measured width; a single word too long for the line is broken. */
 function wrap(text: string, font: PDFFont, size: number, width: number): string[] {
   const fits = (s: string): boolean => font.widthOfTextAtSize(s, size) <= width;
   const out: string[] = [];
   let line = '';
-  for (let word of safe(text).split(' ')) {
+  for (let word of plain(text).split(' ')) {
     const next = line ? `${line} ${word}` : word;
     if (fits(next)) { line = next; continue; }
     if (line) out.push(line);
@@ -49,55 +59,74 @@ function wrap(text: string, font: PDFFont, size: number, width: number): string[
   return out;
 }
 
-/** The default costing model as an A4 PDF: each group and its charges in the order set on the Costing page. Internal: it shows costs. */
-export async function defaultCostingPdf(setup: PdfSetup, generated: Date, logoPng?: Uint8Array): Promise<Uint8Array> {
+/** A block of prices under its own heading: a name (with a smaller line under it) and four money columns. */
+interface Section { name: string; first: string; sellHead: string; empty: string; rows: { label: string; note?: string; cells: [string, string, string, string] }[] }
+interface Sheet { docTitle: string; title: string; about: { text: string; size: number; bold?: boolean; muted?: boolean }[]; sections: Section[] }
+
+const chargeRow = (c: PdfCharge): Section['rows'][number] => ({
+  label: c.label, note: `${BASIS[c.basis]} · ${CONDITION[c.appliesWhen]}`,
+  cells: [c.sellOnly ? '-' : money(c.cost), money(c.sellPrice), c.sellOnly ? '-' : money(c.adjustment), money(c.sellPrice + (c.sellOnly ? 0 : c.adjustment))],
+});
+const chargeSections = (groups: PdfSetup['groups']): Section[] => groups.map((g) => ({ name: g.name, first: 'Charge', sellHead: 'Sell price (£)', empty: 'No charges', rows: g.charges.map(chargeRow) }));
+
+/** An A4 PDF of costing prices, with the logo at the top of every page. Internal: it shows costs. */
+async function render(sheet: Sheet, generated: Date, logoPng?: Uint8Array): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
-  doc.setTitle(`Default costing model - ${ukDay(generated)}`);
+  doc.setTitle(sheet.docTitle);
   doc.setProducer('IntelliDoc');
   const light = await doc.embedFont(await poppins(400), { subset: true });
   const semi = await doc.embedFont(await poppins(600), { subset: true });
   const logo = await doc.embedPng(logoPng ?? new Uint8Array(await readFile(DEFAULT_LOGO)));
 
   let page: PDFPage, y = 0;   // y is the distance of the next baseline from the top of the page
-  const put = (t: string, x: number, size: number, font: PDFFont = light, color = INK): void => { page.drawText(safe(t), { x, y: H - y, size, font, color }); };
-  const right = (t: string, xRight: number, size: number, font: PDFFont = light, color = INK): void => put(t, xRight - font.widthOfTextAtSize(safe(t), size), size, font, color);
+  const put = (t: string, x: number, size: number, font: PDFFont = light, color = INK): void => { page.drawText(plain(t), { x, y: H - y, size, font, color }); };
+  const right = (t: string, xRight: number, size: number, font: PDFFont = light, color = INK): void => put(t, xRight - font.widthOfTextAtSize(plain(t), size), size, font, color);
   const rule = (at: number, color = RULE): void => { page.drawLine({ start: { x: LEFT, y: H - at }, end: { x: RIGHT, y: H - at }, thickness: 0.5, color }); };
   const newPage = (): void => {
     page = doc.addPage([W, H]);
     const h = 36;
     page.drawImage(logo, { x: LEFT - 1, y: H - 26 - h, width: (logo.width / logo.height) * h, height: h });
-    y = 38; right('Default costing model', RIGHT, 13, semi, BLUE);
+    y = 38; right(sheet.title, RIGHT, 13, semi, BLUE);
     y = 52; right(`Produced ${ukDay(generated)}`, RIGHT, 8.5, light, MUTED);
     y = 64; right('INTERNAL - shows costs. Do not send to customers.', RIGHT, 8, semi, RED);
     y = 98;
   };
-  const heading = (name: string, continued: boolean): void => {
-    put(name, LEFT, 11.5, semi, BLUE);
-    if (continued) put('(continued)', LEFT + semi.widthOfTextAtSize(safe(name), 11.5) + 6, 8, light, MUTED);
+  const heading = (s: Section, continued: boolean): void => {
+    put(s.name, LEFT, 11.5, semi, BLUE);
+    if (continued) put('(continued)', LEFT + semi.widthOfTextAtSize(plain(s.name), 11.5) + 6, 8, light, MUTED);
     y += 16;
-    put('Charge', LEFT, 8, semi);
-    right('Cost (£)', COL.cost, 8, semi); right('Sell price (£)', COL.sell, 8, semi); right('Adjustment (£)', COL.adjustment, 8, semi); right('Customer pays (£)', COL.pays, 8, semi);
+    put(s.first, LEFT, 8, semi);
+    right('Cost (£)', COL.cost, 8, semi); right(s.sellHead, COL.sell, 8, semi); right('Adjustment (£)', COL.adjustment, 8, semi); right('Customer pays (£)', COL.pays, 8, semi);
     rule(y + 5, INK); y += 18;
   };
-  const lines = (c: PdfCharge): string[] => wrap(c.label, light, 9, NAME_WIDTH);
-  const rowHeight = (c: PdfCharge): number => lines(c).length * 11 + 17;
+  const lines = (r: Section['rows'][number]): string[] => wrap(r.label, light, 9, NAME_WIDTH);
+  const rowHeight = (r: Section['rows'][number]): number => lines(r).length * 11 + (r.note ? 17 : 9);
   newPage();
 
-  for (const g of setup.groups) {
+  // whose prices these are, on the first page
+  for (const a of sheet.about) {
+    const font = a.bold ? semi : light;
+    for (const l of wrap(a.text, font, a.size, RIGHT - LEFT)) {
+      if (y > BOTTOM) newPage();
+      put(l, LEFT, a.size, font, a.muted ? MUTED : INK); y += a.size + 5;
+    }
+  }
+  if (sheet.about.length) y += 12;
+
+  for (const s of sheet.sections) {
     // a heading is never left alone at the foot of a page
-    if (y + 34 + (g.charges[0] ? rowHeight(g.charges[0]) : 14) > BOTTOM) newPage();
-    heading(g.name, false);
-    if (!g.charges.length) { put('No charges', LEFT, 9, light, MUTED); y += 14; }
-    for (const c of g.charges) {
-      if (y + rowHeight(c) > BOTTOM) { newPage(); heading(g.name, true); }
-      right(c.sellOnly ? '-' : money(c.cost), COL.cost, 9);
-      right(money(c.sellPrice), COL.sell, 9);
-      right(c.sellOnly ? '-' : money(c.adjustment), COL.adjustment, 9);
-      right(money(c.sellPrice + (c.sellOnly ? 0 : c.adjustment)), COL.pays, 9, semi);
-      for (const l of lines(c)) { put(l, LEFT, 9); y += 11; }
-      put(`${BASIS[c.basis]} · ${CONDITION[c.appliesWhen]}`, LEFT, 7, light, MUTED);
-      rule(y + 5); y += 17;
+    if (y + 34 + (s.rows[0] ? rowHeight(s.rows[0]) : 14) > BOTTOM) newPage();
+    heading(s, false);
+    if (!s.rows.length) { put(s.empty, LEFT, 9, light, MUTED); y += 14; }
+    for (const r of s.rows) {
+      if (y + rowHeight(r) > BOTTOM) { newPage(); heading(s, true); }
+      const [cost, sell, adjustment, pays] = r.cells;
+      right(cost, COL.cost, 9); right(sell, COL.sell, 9); right(adjustment, COL.adjustment, 9); right(pays, COL.pays, 9, semi);
+      for (const l of lines(r)) { put(l, LEFT, 9); y += 11; }
+      if (r.note) put(r.note, LEFT, 7, light, MUTED);
+      const under = r.note ? 0 : -8;   // without the smaller line the row is that much shorter
+      rule(y + 5 + under); y += 17 + under;
     }
     y += 14;
   }
@@ -107,4 +136,32 @@ export async function defaultCostingPdf(setup: PdfSetup, generated: Date, logoPn
     p.drawText(t, { x: RIGHT - light.widthOfTextAtSize(t, 7), y: 22, size: 7, font: light, color: MUTED });
   });
   return doc.save();
+}
+
+/** The default costing model: each group and its charges in the order set on the Costing page. */
+export function defaultCostingPdf(setup: PdfSetup, generated: Date, logoPng?: Uint8Array): Promise<Uint8Array> {
+  return render({ docTitle: `Default costing model - ${ukDay(generated)}`, title: 'Default costing model', about: [], sections: chargeSections(setup.groups) }, generated, logoPng);
+}
+
+/** One customer's price list, with the outer envelope prices and postage adjustments that go with it. */
+export function priceListPdf(list: PdfPriceList, generated: Date, logoPng?: Uint8Array): Promise<Uint8Array> {
+  const day = (iso: string): string => iso.split('-').reverse().join('/');
+  const applies = list.validFrom === null ? 'Draft: no dates yet' : `Applies from ${day(list.validFrom)} ${list.validTo === null ? 'until replaced' : `to ${day(list.validTo)}`}`;
+  const orDash = (v: number | null): string => (v === null ? '-' : money(v));
+  return render({
+    docTitle: `${list.customer.name} - ${list.name}`, title: 'Customer price list',
+    about: [
+      { text: `${list.customer.name} (${list.customer.code})`, size: 13, bold: true },
+      { text: list.name, size: 10, bold: true },
+      { text: list.isActive || list.validFrom === null ? applies : `${applies} · Switched off`, size: 8.5, muted: true },
+      ...(list.comments ? list.comments.split('\n').map((text) => ({ text, size: 8.5 })) : []),
+    ],
+    sections: [
+      ...chargeSections(list.groups),
+      { name: 'Outer envelopes', first: 'Envelope', sellHead: 'Sell price (£)', empty: 'No envelope prices',
+        rows: list.envelopes.map((e) => ({ label: e.label, cells: [money(e.cost), money(e.sellPrice), money(e.adjustment), money(e.sellPrice + e.adjustment)] })) },
+      { name: 'Postage', first: 'Postal rate', sellHead: 'Suggested (£)', empty: 'No postal rates',
+        rows: list.postage.map((p) => ({ label: p.label, cells: [orDash(p.cost), orDash(p.sellPrice), money(p.adjustment), orDash(p.sellPrice === null ? null : p.sellPrice + p.adjustment)] })) },
+    ],
+  }, generated, logoPng);
 }
