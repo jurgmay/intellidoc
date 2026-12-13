@@ -19,6 +19,8 @@ export interface AccountView { id: number; rowVersion: string; code: string; nam
 export interface BrandView { id: number; rowVersion: string; name: string; usage: number }
 export interface EnvelopeView {
   id: number; rowVersion: string; brandId: number | null; brandName: string | null; deliveryBand: string; postalRateId: number; rateLabel: string;
+  /** The parts of the postal rate, for listing each in its own column; maxWeightG is the top of its weight band. */
+  postalProvider: string; postalService: string; postalFormat: string; maxWeightG: number;
   stockItemId: number; stockCode: string | null; stockDescription: string; reference: string | null; externalName: string | null; isOversticker: boolean;
 }
 export interface InheritedEnvelopeView extends EnvelopeView { from: ParentView }

@@ -43,9 +43,9 @@ export class MemoryCustomerStore implements CustomerStore {
     insertSizes: [{ id: 1, name: 'A4', widthMm: 210, heightMm: 297 }, { id: 2, name: 'A3', widthMm: 297, heightMm: 420 }, { id: 3, name: 'DL', widthMm: null, heightMm: null }],
     deliveryBands: ['1st Class', '2nd Class', 'Signed For'],
     postalRates: [
-      { id: 1, label: 'Royal Mail – 2nd Class (Letter), up to 100g', format: 'Letter' },
-      { id: 2, label: 'Royal Mail – 1st Class (Letter), up to 100g', format: 'Letter' },
-      { id: 3, label: 'Royal Mail – 2nd Class (Large Letter), 101–250g', format: 'Large Letter' },
+      { id: 1, label: 'Royal Mail – 2nd Class (Letter), up to 100g', format: 'Letter', provider: 'Royal Mail', service: '2nd Class', maxWeightG: 100 },
+      { id: 2, label: 'Royal Mail – 1st Class (Letter), up to 100g', format: 'Letter', provider: 'Royal Mail', service: '1st Class', maxWeightG: 100 },
+      { id: 3, label: 'Royal Mail – 2nd Class (Large Letter), 101–250g', format: 'Large Letter', provider: 'Royal Mail', service: '2nd Class', maxWeightG: 250 },
     ],
     envelopeStock: [
       { id: 10, code: 'WH0101', description: 'C5 white window envelope', size: 'C5' },
@@ -117,7 +117,7 @@ export class MemoryCustomerStore implements CustomerStore {
   private envelopeView(e: Env): EnvelopeView {
     const r = this.rate(e.postalRateId), s = this.stock(e.stockItemId);
     return {
-      id: e.id, rowVersion: this.v.token('envelope', e.id), brandId: e.brandId, brandName: this.brands.find((b) => b.id === e.brandId)?.name ?? null, deliveryBand: e.deliveryBand, postalRateId: e.postalRateId, rateLabel: r.label,
+      id: e.id, rowVersion: this.v.token('envelope', e.id), brandId: e.brandId, brandName: this.brands.find((b) => b.id === e.brandId)?.name ?? null, deliveryBand: e.deliveryBand, postalRateId: e.postalRateId, rateLabel: r.label, postalProvider: r.provider, postalService: r.service, postalFormat: r.format, maxWeightG: r.maxWeightG,
       stockItemId: e.stockItemId, stockCode: s.code, stockDescription: s.description, reference: e.reference, externalName: e.externalName, isOversticker: e.isOversticker,
     };
   }

@@ -15,7 +15,7 @@ const detail = () => ({
   parent: null, children: [{ id: 9, code: 'ACME-HL', name: 'Highline Solicitors', isDeleted: false }],
   accounts: [{ id: 8, rowVersion: '0x0000000000000008', code: 'ACME-SC', name: 'Acme Scotland', isDeleted: false }],
   brands: [{ id: 21, rowVersion: '0x0000000000000015', name: 'Home', usage: 1 }, { id: 22, rowVersion: '0x0000000000000016', name: 'Business', usage: 0 }],
-  envelopes: [{ id: 31, rowVersion: '0x000000000000001F', brandId: 21, brandName: 'Home', deliveryBand: '2nd Class', postalRateId: 1, rateLabel: 'Royal Mail – 2nd Class (Letter), up to 100g', stockItemId: 10, stockCode: 'WH0101', stockDescription: 'C5 white window', reference: null, externalName: null, isOversticker: false }],
+  envelopes: [{ id: 31, rowVersion: '0x000000000000001F', brandId: 21, brandName: 'Home', deliveryBand: '2nd Class', postalRateId: 1, rateLabel: 'Royal Mail – 2nd Class (Letter), up to 100g', postalProvider: 'Royal Mail', postalService: '2nd Class', postalFormat: 'Letter', maxWeightG: 100, stockItemId: 10, stockCode: 'WH0101', stockDescription: 'C5 white window', reference: null, externalName: null, isOversticker: false }],
   matchRules: [], sequenceRules: [], emails: ['print@acme.example'],
 });
 const lookups = {
@@ -395,7 +395,7 @@ describe('Envelope brand filter', () => {
 });
 
 describe('Envelope inheritance', () => {
-  const inherited = { id: 90, brandId: null, brandName: null, deliveryBand: '2nd Class', postalRateId: 1, rateLabel: 'Royal Mail – 2nd Class (Letter), up to 100g', stockItemId: 10, stockCode: 'WH0101', stockDescription: 'C5 white window', reference: null, externalName: null, isOversticker: false, from: { id: 5, code: 'ODEVO', name: 'Odevo' } };
+  const inherited = { id: 90, brandId: null, brandName: null, deliveryBand: '2nd Class', postalRateId: 1, rateLabel: 'Royal Mail – 2nd Class (Letter), up to 100g', postalProvider: 'Royal Mail', postalService: '2nd Class', postalFormat: 'Letter', maxWeightG: 100, stockItemId: 10, stockCode: 'WH0101', stockDescription: 'C5 white window', reference: null, externalName: null, isOversticker: false, from: { id: 5, code: 'ODEVO', name: 'Odevo' } };
   const withParent = (over: Record<string, unknown> = {}) => {
     respond = ((prev) => (url, method, body) => (url === '/api/customers/7' && method === 'GET' ? { status: 200, json: { ...detail(), parent: { id: 5, code: 'ODEVO', name: 'Odevo' }, ...over } } : prev(url, method, body)))(respond);
   };
@@ -485,7 +485,9 @@ describe('Customer page', () => {
   it('shows the envelope settings and adds one with the chosen values', async () => {
     wrap('/customers/7');
     await userEvent.click(await screen.findByRole('tab', { name: /Envelopes/ }));
-    expect(await screen.findByText(/WH0101 – C5 white window/)).toBeInTheDocument();
+    const table = await screen.findByRole('table');
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Brand', 'Delivery band', 'Postal provider', 'Postal service', 'Postal format', 'Weight band', 'Stock code', 'Description', 'Reference', '']);
+    expect(within(within(table).getAllByRole('row')[1]!).getAllByRole('cell').slice(0, 8).map((c) => c.textContent?.trim())).toEqual(['Home', '2nd Class', 'Royal Mail', '2nd Class', 'Letter', '100g', 'WH0101', 'C5 white window']);
     await userEvent.click(screen.getByRole('button', { name: 'Add envelope' }));
     const dialog = await screen.findByRole('dialog');
     const brand = within(dialog).getByLabelText(/^Brand/);
