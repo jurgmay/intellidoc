@@ -6,6 +6,6 @@
 - `api/` - web API (Fastify + SQL Server); see its README
 - `web/` - web app (React + Mantine); see its README
 - `deploy/` - installs the API and the folder watcher as Windows services; see `docs/deployment.md`
-- `dev.ps1` - development: from this folder, `.\dev.ps1` installs missing packages, applies database migrations, then starts the watcher, API and web app in their own windows (`-MigrateOnly`, `-SkipMigrate`, `-NoWatcher`, `-NoApi`, `-NoWeb`, `-Install`, `-MigrateDb`; see the top of the script)
+- `dev.ps1` and `.vscode/tasks.json` - development: in VS Code run the task **IntelliDoc: start all** (Terminal > Run Task, or Ctrl+Shift+B). It runs `dev.ps1` (installs missing packages and applies database migrations; also usable on its own) and then starts the watcher, API and web app, each in its own VS Code terminal
 
 Real customer XML/PDF files must never be committed (see `.gitignore`).
