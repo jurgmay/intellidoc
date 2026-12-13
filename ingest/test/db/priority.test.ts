@@ -15,14 +15,14 @@ describe.skipIf(!hasDb)('priority work ("Do next")', { timeout: 120_000 }, () =>
   afterAll(async () => { await pool?.close(); });
   const person = (first: string, surname: string, pages: number): PackSpec => ({ first, surname, pages, lines: [`${first} ${surname}`, '1 High Street', 'Town', 'AB1 2CD'] });
   const jobIdOf = async (base: string): Promise<number> => Number((await pool.request().query(`SELECT job_id AS n FROM intellidoc.job WHERE base_name = N'${base}'`)).recordset[0].n);
-  const make = async (base: string): Promise<number> => {
+  const make = async (base: string, pageCount = 2): Promise<number> => {
     const ref = await loadReferenceData(pool);
-    const { xml, pages } = buildXml([person('Ann', base, 2)]);
+    const { xml, pages } = buildXml([person('Ann', base, pageCount)]);
     await ingest(xml, `${base}.xml`, `${base}.pdf`, { ref, pdf: new FakePdf(pages), repo });
     return jobIdOf(base);
   };
 
-  it('lists jobs oldest first, then the ones asked for first (in the order asked), and cleans up after itself', async () => {
+  it('lists jobs smallest first (oldest first when the same size), then the ones asked for first (in the order asked), and cleans up after itself', async () => {
     const a = await make('prio-a'), b = await make('prio-b'), c = await make('prio-c');
     expect((await jobsToCompose(pool)).filter((id) => [a, b, c].includes(id))).toEqual([a, b, c]);
 
@@ -37,5 +37,13 @@ describe.skipIf(!hasDb)('priority work ("Do next")', { timeout: 120_000 }, () =>
     await pool.request().query(`UPDATE intellidoc.priority_work SET requested_at = DATEADD(day, -30, SYSUTCDATETIME())`);
     await tidyPriorities(pool, 14);
     expect(await loadPriorities(pool)).toEqual([]);
+  });
+
+  it('lists a small job before a big one that arrived earlier, and a job asked for first before both', async () => {
+    const big = await make('size-big', 40), small = await make('size-small', 2), mid = await make('size-mid', 10);
+    const mine = (ids: number[]) => ids.filter((id) => [big, small, mid].includes(id));
+    expect(mine(await jobsToCompose(pool))).toEqual([small, mid, big]);
+    await pool.request().query(`INSERT INTO intellidoc.priority_work (base_name, requested_at) VALUES (N'size-big', SYSUTCDATETIME())`);
+    expect(mine(await jobsToCompose(pool))).toEqual([big, small, mid]);
   });
 });
