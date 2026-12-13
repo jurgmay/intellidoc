@@ -217,15 +217,13 @@ export function PostalRatesTab({ onChanged }: { onChanged?: () => void }) {
   const done = () => { setDialog(null); setImporting(false); setEnding(false); load().catch((e: Error) => setError(e.message)); onChanged?.(); };
   return (
     <Stack>
-      <Group justify="space-between">
-        <Text size="sm" c="dimmed">Postage prices by provider, service and weight. To change a price, use &ldquo;Change prices from a date&rdquo;: mail already priced keeps its price. Prices that are in use cannot be deleted, so give them a last day instead.</Text>
-        <Group>
-          <Switch label="Show ended prices" checked={showEnded} onChange={(e) => setShowEnded(e.currentTarget.checked)} />
-          <Button component="a" variant="default" leftSection={<IconFileTypePdf size={16} />} href={postalRatesPdfUrl(showEnded)} target="_blank" rel="noreferrer">Export PDF</Button>
-          <Button variant="default" onClick={() => setEnding(true)}>End all prices…</Button>
-          <Button variant="default" leftSection={<IconUpload size={14} />} onClick={() => setImporting(true)}>Import prices…</Button>
-          <Button leftSection={<IconPlus size={14} />} onClick={() => setDialog({ kind: 'provider', provider: null })}>New provider</Button>
-        </Group>
+      <Text size="sm" c="dimmed">Postage prices by provider, service and weight. To change a price, use &ldquo;Change prices from a date&rdquo;: mail already priced keeps its price. Prices that are in use cannot be deleted, so give them a last day instead.</Text>
+      <Group gap="xs" justify="flex-end">
+        <Switch label="Show ended prices" checked={showEnded} onChange={(e) => setShowEnded(e.currentTarget.checked)} />
+        <Button component="a" variant="default" leftSection={<IconFileTypePdf size={16} />} href={postalRatesPdfUrl(showEnded)} target="_blank" rel="noreferrer">Export PDF</Button>
+        <Button variant="default" onClick={() => setEnding(true)}>End all prices…</Button>
+        <Button variant="default" leftSection={<IconUpload size={14} />} onClick={() => setImporting(true)}>Import prices…</Button>
+        <Button leftSection={<IconPlus size={14} />} onClick={() => setDialog({ kind: 'provider', provider: null })}>New provider</Button>
       </Group>
       {o.providers.map((p) => { const isOpen = expanded.has(p.id); return (
         <Stack key={p.id} gap="sm">
