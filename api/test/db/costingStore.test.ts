@@ -153,7 +153,7 @@ describe.skipIf(!cs)('MssqlCostingStore', { timeout: 120_000 }, () => {
     await store.saveOrder({ groups: [...now].reverse().map((g) => ({ id: g.id, charges: g.charges.map((c) => c.code) })) }, 'ann');
     expect((await store.setup()).groups[0]!.name).toBe('Finishing');
 
-    const id = await store.create(parent, { name: 'From default', validFrom: '2031-01-01', validTo: null, isActive: false, copyFromId: null }, 'ann');
+    const id = await store.create(parent, { name: 'From default', validFrom: '2040-01-01', validTo: null, isActive: false, copyFromId: null }, 'ann');
     expect((await store.model(id)).charges.find((c) => c.code === code)).toMatchObject({ group: 'Finishing', cost: 0.01, sellPrice: 0.02, adjustment: 0.001 });
 
     await expect(store.removeGroup(group, 'ann')).rejects.toThrow(ConflictError);
