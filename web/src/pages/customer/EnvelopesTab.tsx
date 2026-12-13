@@ -8,6 +8,11 @@ import { orNull, run, type TabProps } from './shared';
 interface Form { brandId: string | null; deliveryBand: string; postalRateId: string | null; stockItemId: string | null; reference: string; externalName: string; isOversticker: boolean }
 const EMPTY: Form = { brandId: null, deliveryBand: '', postalRateId: null, stockItemId: null, reference: '', externalName: '', isOversticker: false };
 
+// The envelope tables have many columns, so they may be wider than the rest of the page: as wide as their contents need on one line,
+// up to the width of the window (and scrolling sideways beyond that).
+const WIDE_TABLE = { width: 'max-content', minWidth: 'min(100%, 1100px)', maxWidth: '100%', overflowX: 'auto' } as const;
+const ONE_LINE = { whiteSpace: 'nowrap' } as const;
+
 export function EnvelopesTab({ detail, lookups, reload }: TabProps) {
   const [editing, setEditing] = useState<EnvelopeView | 'new' | null>(null);
   const [form, setForm] = useState<Form>(EMPTY);
@@ -55,25 +60,27 @@ export function EnvelopesTab({ detail, lookups, reload }: TabProps) {
 
   return (
     <Stack>
-      <ModeSelect detail={detail} setting="envelopes" label="Where the envelope list comes from" noun="list" reload={reload}
-        hint="A setting here with the same brand, delivery band, service and reference replaces the parent's.">
-        {mode === 'INHERIT' && detail.envelopes.length > 0 && <Alert color="yellow" variant="light" mt="sm">This customer's own envelope settings are kept but not used while it takes the parent's list.</Alert>}
-      </ModeSelect>
-      <Group justify="space-between" align="flex-start">
-        <Text size="sm" c="dimmed">
-          Which outer envelope is used for each brand, delivery band and postal service weight band. When a mailpiece is weighed, the importer picks the setting whose weight band covers it. A setting with no brand is used for packs that have no brand.
-        </Text>
-        <Button leftSection={<IconPlus size={16} />} onClick={() => open('new')} disabled={mode === 'INHERIT'}>Add envelope</Button>
-      </Group>
-      {(detail.brands.length > 0 || detail.inheritedEnvelopes.some((e) => e.brandName !== null)) && (
-        <Group align="flex-end">
-          <Select label="Show brand" w={260} allowDeselect={false} value={brandFilter} onChange={(v) => setBrandFilter(v ?? 'all')}
-            data={[{ value: 'all', label: 'All brands' }, { value: 'none', label: 'No brand (any brand)' }, ...detail.brands.map((b) => ({ value: String(b.id), label: b.name }))]} />
-          {filtering && <Text size="sm" c="dimmed" pb={6}>Showing {shown.length} of {detail.envelopes.length}</Text>}
+      <Stack maw={1100}>
+        <ModeSelect detail={detail} setting="envelopes" label="Where the envelope list comes from" noun="list" reload={reload}
+          hint="A setting here with the same brand, delivery band, service and reference replaces the parent's.">
+          {mode === 'INHERIT' && detail.envelopes.length > 0 && <Alert color="yellow" variant="light" mt="sm">This customer's own envelope settings are kept but not used while it takes the parent's list.</Alert>}
+        </ModeSelect>
+        <Group justify="space-between" align="flex-start">
+          <Text size="sm" c="dimmed">
+            Which outer envelope is used for each brand, delivery band and postal service weight band. When a mailpiece is weighed, the importer picks the setting whose weight band covers it. A setting with no brand is used for packs that have no brand.
+          </Text>
+          <Button leftSection={<IconPlus size={16} />} onClick={() => open('new')} disabled={mode === 'INHERIT'}>Add envelope</Button>
         </Group>
-      )}
-      <Paper withBorder>
-        <Table verticalSpacing="sm">
+        {(detail.brands.length > 0 || detail.inheritedEnvelopes.some((e) => e.brandName !== null)) && (
+          <Group align="flex-end">
+            <Select label="Show brand" w={260} allowDeselect={false} value={brandFilter} onChange={(v) => setBrandFilter(v ?? 'all')}
+              data={[{ value: 'all', label: 'All brands' }, { value: 'none', label: 'No brand (any brand)' }, ...detail.brands.map((b) => ({ value: String(b.id), label: b.name }))]} />
+            {filtering && <Text size="sm" c="dimmed" pb={6}>Showing {shown.length} of {detail.envelopes.length}</Text>}
+          </Group>
+        )}
+      </Stack>
+      <Paper withBorder style={WIDE_TABLE}>
+        <Table verticalSpacing="sm" style={ONE_LINE}>
           <Table.Thead><Table.Tr><Table.Th>Brand</Table.Th><Table.Th>Delivery band</Table.Th><Table.Th>Postal provider</Table.Th><Table.Th>Postal service</Table.Th><Table.Th>Postal format</Table.Th><Table.Th>Weight band</Table.Th><Table.Th>Stock code</Table.Th><Table.Th>Description</Table.Th><Table.Th>Reference</Table.Th><Table.Th /></Table.Tr></Table.Thead>
           <Table.Tbody>
             {shown.map((e) => (
@@ -84,7 +91,7 @@ export function EnvelopesTab({ detail, lookups, reload }: TabProps) {
                 <Table.Td>{e.stockCode ?? 'no code'}</Table.Td>
                 <Table.Td>{e.stockDescription} {e.isOversticker && <Badge ml="xs" variant="light">Oversticker</Badge>}</Table.Td>
                 <Table.Td>{e.reference ?? <Text span c="dimmed">–</Text>}</Table.Td>
-                <Table.Td><Group justify="flex-end" gap="xs"><Button size="xs" variant="default" onClick={() => open(e)}>Edit</Button><Button size="xs" variant="subtle" color="red" onClick={() => setConfirm(e)}>Remove</Button></Group></Table.Td>
+                <Table.Td><Group justify="flex-end" gap="xs" wrap="nowrap"><Button size="xs" variant="default" onClick={() => open(e)}>Edit</Button><Button size="xs" variant="subtle" color="red" onClick={() => setConfirm(e)}>Remove</Button></Group></Table.Td>
               </Table.Tr>
             ))}
             {shown.length === 0 && <Table.Tr><Table.Td colSpan={10}><Text c="dimmed" ta="center" py="md">{filtering && detail.envelopes.length > 0 ? 'No envelope settings for this brand.' : mode === 'OWN' ? 'No envelope settings. Files for this customer cannot be given an envelope until one is added.' : 'No envelope settings of its own.'}</Text></Table.Td></Table.Tr>}
@@ -92,9 +99,9 @@ export function EnvelopesTab({ detail, lookups, reload }: TabProps) {
         </Table>
       </Paper>
       {shownInherited.length > 0 && (
-        <Paper withBorder>
+        <Paper withBorder style={WIDE_TABLE}>
           <Text fw={600} px="md" pt="sm">From the parent</Text>
-          <Table verticalSpacing="sm" c="dimmed">
+          <Table verticalSpacing="sm" c="dimmed" style={ONE_LINE}>
             <Table.Thead><Table.Tr><Table.Th>Brand</Table.Th><Table.Th>Delivery band</Table.Th><Table.Th>Postal provider</Table.Th><Table.Th>Postal service</Table.Th><Table.Th>Postal format</Table.Th><Table.Th>Weight band</Table.Th><Table.Th>Stock code</Table.Th><Table.Th>Description</Table.Th><Table.Th>Reference</Table.Th><Table.Th>From</Table.Th></Table.Tr></Table.Thead>
             <Table.Tbody>
               {shownInherited.map((e) => (
