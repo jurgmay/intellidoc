@@ -1,3 +1,4 @@
+import { PDFDocument } from 'pdf-lib';
 import type { FastifyInstance } from 'fastify';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
@@ -226,6 +227,18 @@ describe('the Costing page', () => {
     const groups = (await send('POST', '/api/costing/charges', { groupId: (await setup())[0]!.id, label, basis: 'SHEET', appliesWhen: 'ALWAYS', sellOnly: false, ...over })).json().groups as G[];
     return groups.flatMap((g) => g.charges).find((c) => c.label === label)!;
   };
+
+  it('exports the default costing model as a PDF, over as many pages as it needs', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/costing/default.pdf' });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-type']).toBe('application/pdf');
+    expect(res.headers['content-disposition']).toMatch(/default-costing-model-\d{4}-\d{2}-\d{2}\.pdf/);
+    const pages = (await PDFDocument.load(res.rawPayload)).getPageCount();
+    // a name with no spaces to break at, and characters the font does not have, must not stop it
+    for (let i = 0; i < 25; i++) await addCharge(`${'W'.repeat(80)} → ✓ ${i}`);
+    const bigger = await app.inject({ method: 'GET', url: '/api/costing/default.pdf' });
+    expect((await PDFDocument.load(bigger.rawPayload)).getPageCount()).toBeGreaterThan(pages);
+  });
 
   it('starts with the standard groups and charges', async () => {
     const groups = await setup();

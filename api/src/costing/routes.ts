@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { parseRowVersion } from '../db/rowVersion.js';
 import { NotFoundError } from '../errors.js';
 import { userOf } from '../settings/routes.js';
+import { defaultCostingPdf } from '../../../ingest/src/costing/pdf.js';
 import type { CostingStore } from './types.js';
 import { parseCharge, parseDefaults, parseGroup, parseGroupName, parseMode, parseModel, parseNewCharge, parseNewModel, parseOrder } from './validate.js';
 
@@ -18,6 +19,11 @@ export function costingRoutes(app: FastifyInstance, store: CostingStore): void {
 
   // The Costing page. Every change answers with the whole list, so the page shows what is now saved.
   app.get('/api/costing/setup', async () => store.setup());
+  app.get('/api/costing/default.pdf', async (_req, reply) => {
+    const now = new Date();
+    return reply.header('Content-Type', 'application/pdf').header('Content-Disposition', `inline; filename="default-costing-model-${now.toISOString().slice(0, 10)}.pdf"`)
+      .send(Buffer.from(await defaultCostingPdf(await store.setup(), now)));
+  });
   app.post('/api/costing/groups', async (req, reply) => {
     await store.createGroup(parseGroupName(req.body as Body), userOf(req));
     return reply.code(201).send(await store.setup());

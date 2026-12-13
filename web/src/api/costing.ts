@@ -51,6 +51,8 @@ export interface CostingSetup { groups: SetupGroup[] }
 export interface ChargeInput { label: string; basis: ChargeBasis; appliesWhen: ChargeCondition; sellOnly: boolean }
 export interface OrderInput { groups: { id: number; charges: ChargeCode[] }[] }
 
+/** The saved default costing model as a PDF. */
+export const defaultCostingPdfUrl = '/api/costing/default.pdf';
 export const getSetup = () => api<CostingSetup>('/api/costing/setup');
 export const createGroup = (name: string) => api<CostingSetup>('/api/costing/groups', { method: 'POST', body: { name } });
 export const renameGroup = (id: number, name: string, version: number) => api<CostingSetup>(`/api/costing/groups/${id}`, { method: 'PUT', body: { name, version } });
