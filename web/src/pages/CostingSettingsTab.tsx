@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type DragEvent, type KeyboardEvent } from 'react';
-import { ActionIcon, Alert, Badge, Button, Group, Loader, Modal, Paper, Select, Stack, Switch, Table, Text, TextInput, Title } from '@mantine/core';
+import { ActionIcon, Alert, Badge, Button, Group, Loader, Modal, Paper, Select, Stack, Switch, Table, Text, TextInput } from '@mantine/core';
 import { IconAlertCircle, IconFileTypePdf, IconGripVertical, IconPencil, IconPlus, IconTrash } from '@tabler/icons-react';
 import {
   createCharge, createGroup, defaultCostingPdfUrl, deleteCharge, deleteGroup, getSetup, renameGroup, saveDefaults, saveOrder, updateCharge,
@@ -46,7 +46,7 @@ function Handle({ label, onStart, onEnd, onStep }: { label: string; onStart: (e:
   );
 }
 
-export function CostingPage() {
+export function CostingSettingsTab() {
   const [setup, setSetup] = useState<CostingSetup | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [edits, setEdits] = useState<Record<string, Edit>>({});
@@ -161,19 +161,16 @@ export function CostingPage() {
 
   return (
     <Stack>
-      <Group justify="space-between">
-        <Title order={2} c="brand.6">Costing</Title>
-        <Group gap="xs">
-          {/* the PDF holds what is saved, so it waits until typed prices are saved or discarded */}
-          {changed.length > 0
-            ? <Button variant="default" leftSection={<IconFileTypePdf size={16} />} disabled title="Save or discard the prices first">Export PDF</Button>
-            : <Button component="a" variant="default" leftSection={<IconFileTypePdf size={16} />} href={defaultCostingPdfUrl} target="_blank" rel="noreferrer">Export PDF</Button>}
-          <Button leftSection={<IconPlus size={16} />} onClick={() => openGroup(null)}>New group</Button>
-        </Group>
-      </Group>
       <Text size="sm" c="dimmed">
         The default costing model. Every new price list starts with these prices, unless it is copied from another one. Changing them does not change price lists that already exist; a new charge appears in those at zero. Drag the handles to change the order.
       </Text>
+      <Group gap="xs" justify="flex-end">
+        {/* the PDF holds what is saved, so it waits until typed prices are saved or discarded */}
+        {changed.length > 0
+          ? <Button variant="default" leftSection={<IconFileTypePdf size={16} />} disabled title="Save or discard the prices first">Export PDF</Button>
+          : <Button component="a" variant="default" leftSection={<IconFileTypePdf size={16} />} href={defaultCostingPdfUrl} target="_blank" rel="noreferrer">Export PDF</Button>}
+        <Button leftSection={<IconPlus size={16} />} onClick={() => openGroup(null)}>New group</Button>
+      </Group>
       {general && !modalOpen && <Alert color="red" icon={<IconAlertCircle />}>{general}</Alert>}
 
       {setup.groups.map((g, gi) => {

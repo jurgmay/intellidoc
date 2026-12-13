@@ -58,6 +58,14 @@ describe('PostalRatesTab', () => {
     expect(screen.getByText('0.50')).toBeInTheDocument();
     expect(screen.getByText(/added provider "Royal Mail"/)).toBeInTheDocument();
   });
+  it('exports the prices as a PDF, with the ended ones only when they are shown', async () => {
+    wrap();
+    const link = await screen.findByRole('link', { name: 'Export PDF' });
+    expect(link).toHaveAttribute('href', '/api/postal/rates.pdf');
+    await userEvent.click(screen.getByLabelText('Show ended prices'));
+    expect(link).toHaveAttribute('href', '/api/postal/rates.pdf?ended=1');
+  });
+
   it('will not delete a price that is in use', async () => {
     wrap(); await openAll();
     const row = screen.getByText('up to 100g').closest('tr')!;

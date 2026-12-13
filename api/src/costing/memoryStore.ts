@@ -28,7 +28,7 @@ export class MemoryCostingStore implements CostingStore {
   envelopeStock: CostingLookups['envelopeStock'] = [];
   postalRates: { id: number; label: string; format: string; cost: number | null; sell: number | null }[] = [];
   audit: { customerId: number; by: string; summary: string }[] = [];
-  /** The Costing page: groups and charges, in order. */
+  /** The Costing tab: groups and charges, in order. */
   groups: Group[] = startingGroups();
   /** Charge codes that are on a priced mailpiece. */
   onPricedMail = new Set<string>();

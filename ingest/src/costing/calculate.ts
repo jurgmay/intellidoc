@@ -29,7 +29,7 @@ const APPLIES: Record<ChargeCondition, (i: PricingInput) => boolean> = {
 };
 
 /**
- * Prices one mailpiece from a costing model: a line for each charge that applies, in the order set on the Costing page, with the outer
+ * Prices one mailpiece from a costing model: a line for each charge that applies, in the order set on the Costing tab, with the outer
  * envelope's line before the first sell-only adjustment. Production lines add up to the production cost and sell price; postage is
  * kept apart. Unit sell price = the charge's sell price + its adjustment. Page counts are for the whole mailpiece; sheets
  * come from the mailpiece (see PricingInput.sheets), because a pack is printed on whole sheets. Every line is rounded to four decimal places before it is added, so totals are the sum of the

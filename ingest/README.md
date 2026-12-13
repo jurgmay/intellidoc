@@ -244,7 +244,7 @@ Every batch gets a `Created` row in `intellidoc.batch_event` when it is made. `M
 
 ## Costing models
 
-`intellidoc.costing_model` (named price list, per customer, between two dates) with its rates, envelope prices and postage adjustments. `findCostingModel(pool, accountId, day)` (src/mssql/costing.ts) returns the model in force for an account, following the account's `costing_mode` (OWN or INHERIT). `priceMailpiece(model, input)` (src/costing) returns the price line by line. The charges themselves come from the database (`charge` and `charge_group`, maintained on the Costing page): each has a `basis` (what is counted) and an `applies_when` condition, so a charge added there is priced without a code change. A new basis or condition does need one (`src/costing/types.ts` and `calculate.ts`, plus the CHECK constraints on `charge`). See "Price at production" below for when it is used.
+`intellidoc.costing_model` (named price list, per customer, between two dates) with its rates, envelope prices and postage adjustments. `findCostingModel(pool, accountId, day)` (src/mssql/costing.ts) returns the model in force for an account, following the account's `costing_mode` (OWN or INHERIT). `priceMailpiece(model, input)` (src/costing) returns the price line by line. The charges themselves come from the database (`charge` and `charge_group`, maintained in Settings, on the Costing tab): each has a `basis` (what is counted) and an `applies_when` condition, so a charge added there is priced without a code change. A new basis or condition does need one (`src/costing/types.ts` and `calculate.ts`, plus the CHECK constraints on `charge`). See "Price at production" below for when it is used.
 
 ## Page colour analysis
 

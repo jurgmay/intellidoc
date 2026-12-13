@@ -91,7 +91,7 @@ export function parseModel(body: Body, known: ReadonlySet<string>): ModelInput {
   return { ...h, comments, charges, envelopes, postage };
 }
 
-/* The Costing page */
+/* The Costing tab */
 function nameOf(errs: Record<string, string>, key: string, v: unknown, max: number): string {
   const name = typeof v === 'string' ? v.trim() : '';
   if (!name) errs[key] = 'Name is required'; else if (name.length > max) errs[key] = `Name can be at most ${max} characters`;

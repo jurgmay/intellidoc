@@ -110,7 +110,7 @@ export function CostingTab({ detail }: TabProps) {
             <TextInput label="Last day" type="date" description="Leave empty until replaced" value={form.validTo} onChange={(e) => { const v = e.currentTarget.value; setForm((f) => ({ ...f, validTo: v })); }} error={errors['validTo']} />
           </Group>
           <Select label="Start from" placeholder="The default costing model" clearable data={copyOptions} value={form.copyFromId} onChange={(v) => setForm((f) => ({ ...f, copyFromId: v }))} error={errors['copyFromId']}
-            description="Leave empty to start from the default costing model (set on the Costing page), or copy every price from an existing model." />
+            description="Leave empty to start from the default costing model (set in Settings, on the Costing tab), or copy every price from an existing model." />
           <Switch label="Switched on" checked={form.isActive} onChange={(e) => { const v = e.currentTarget.checked; setForm((f) => ({ ...f, isActive: v })); }} />
           <Group justify="flex-end"><Button variant="default" onClick={() => setAdding(false)}>Cancel</Button><Button onClick={add}>Create</Button></Group>
         </Stack>

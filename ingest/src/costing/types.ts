@@ -5,7 +5,7 @@ export type ChargeBasis = (typeof CHARGE_BASES)[number];
 export const CHARGE_CONDITIONS = ['ALWAYS', 'MACHINE_ENCLOSED', 'HAND_ENCLOSED', 'SMALL_BATCH', 'LETTER', 'LARGE_LETTER', 'OVERSTICKER', 'ADDRESS_MATCHING'] as const;
 export type ChargeCondition = (typeof CHARGE_CONDITIONS)[number];
 
-/** A charge as pricing needs it. The list is kept in intellidoc.charge and maintained on the Costing page. */
+/** A charge as pricing needs it. The list is kept in intellidoc.charge and maintained on the Costing tab. */
 export interface ChargeDef {
   code: string; label: string; basis: ChargeBasis; appliesWhen: ChargeCondition;
   /** A sell price only: it costs nothing and is not itself adjusted. */
@@ -17,7 +17,7 @@ const def = <C extends string>(code: C, label: string, group: string, basis: Cha
 const PRINT = 'Print'; const ENCLOSING = 'Enclosing and inserts'; const ADJUST = 'Adjustments';
 /**
  * The charges every database starts with (migrations 0006 and 0037), with the group and order they start in. They can be renamed and moved on the
- * Costing page, but how they are counted is fixed and they cannot be deleted; a database test fails if this list and a new database differ.
+ * Costing tab, but how they are counted is fixed and they cannot be deleted; a database test fails if this list and a new database differ.
  */
 export const BUILT_IN_CHARGES = [
   def('HPOD', 'H-POD processing', PRINT),
@@ -47,7 +47,7 @@ export interface Rate { cost: number; sellPrice: number; adjustment: number }
 export interface CostingModel {
   id: number;
   name: string;
-  /** Every charge, in the order set on the Costing page. */
+  /** Every charge, in the order set on the Costing tab. */
   charges: readonly ChargeDef[];
   /** By charge code. A charge that is missing from the model costs nothing. */
   rates: Map<string, Rate>;

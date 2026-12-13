@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { postalRatesPdf } from '../../../ingest/src/costing/pdf.js';
 import { parseRowVersion } from '../db/rowVersion.js';
 import { ConflictError, NotFoundError, ValidationError } from '../errors.js';
 import { planEnd } from './endPrices.js';
@@ -37,6 +38,11 @@ export function postalRoutes(app: FastifyInstance, store: PostalStore): void {
   });
 
   app.get('/api/postal', async () => store.overview());
+  app.get<{ Querystring: { ended?: string } }>('/api/postal/rates.pdf', async (req, reply) => {
+    const overview = await store.overview();
+    const pdf = await postalRatesPdf({ providers: overview.providers, includesEnded: req.query.ended === '1' }, new Date());
+    return reply.header('Content-Type', 'application/pdf').header('Content-Disposition', `inline; filename="postal-rates-${overview.today}.pdf"`).send(Buffer.from(pdf));
+  });
   app.get('/api/postal/history', async (req) => {
     const n = Number((req.query as { limit?: string }).limit ?? 50);
     return { rows: await store.history(Number.isInteger(n) && n > 0 ? Math.min(n, 500) : 50) };

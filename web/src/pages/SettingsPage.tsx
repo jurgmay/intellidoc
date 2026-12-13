@@ -6,6 +6,7 @@ import { getSettings, removeSecret, saveSettings, testEmail, testHpod, type Sett
 import { ApiError } from '../api/client';
 import { SettingRow, workflowShare } from './SettingRow';
 import { BatchCodeCard } from './BatchCodeCard';
+import { CostingSettingsTab } from './CostingSettingsTab';
 import { MarksPreviewModal } from './MarksPreviewModal';
 import { TestButton } from './TestButton';
 import { ChangeLog } from './ChangeLog';
@@ -115,6 +116,7 @@ export function SettingsPage() {
           <Tabs.Tab value="network">Network</Tabs.Tab>
           <Tabs.Tab value="connectivity">Connectivity</Tabs.Tab>
           <Tabs.Tab value="docuware">DocuWare</Tabs.Tab>
+          <Tabs.Tab value="costing">Costing</Tabs.Tab>
           <Tabs.Tab value="postal">Postal rates</Tabs.Tab>
           <Tabs.Tab value="formats">Postal formats</Tabs.Tab>
           <Tabs.Tab value="papers">Paper</Tabs.Tab>
@@ -160,6 +162,7 @@ export function SettingsPage() {
             {groups((s) => DOCUWARE.test(s.key))}
           </Stack>
         </Tabs.Panel>
+        <Tabs.Panel value="costing" pt="lg">{seen.has('costing') && <CostingSettingsTab />}</Tabs.Panel>
         <Tabs.Panel value="postal" pt="lg">{seen.has('postal') && <PostalRatesTab />}</Tabs.Panel>
         <Tabs.Panel value="formats" pt="lg">{seen.has('formats') && <PostalFormatsTab />}</Tabs.Panel>
         <Tabs.Panel value="papers" pt="lg">{seen.has('papers') && <PaperTab />}</Tabs.Panel>

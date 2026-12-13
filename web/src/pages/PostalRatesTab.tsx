@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActionIcon, Alert, Badge, Button, Group, Loader, Modal, Paper, Select, Stack, Switch, Table, Text, TextInput, Title } from '@mantine/core';
-import { IconAlertCircle, IconChevronDown, IconChevronRight, IconPlus, IconUpload } from '@tabler/icons-react';
+import { IconAlertCircle, IconChevronDown, IconChevronRight, IconFileTypePdf, IconPlus, IconUpload } from '@tabler/icons-react';
 import {
-  changePrices, createProvider, createRate, createService, deleteProvider, deleteRate, deleteService, getPostal, getPostalHistory, renameProvider, saveRate, saveService,
+  changePrices, createProvider, createRate, createService, deleteProvider, deleteRate, deleteService, getPostal, getPostalHistory, postalRatesPdfUrl, renameProvider, saveRate, saveService,
   type PostalHistoryRow, type PostalOverview, type PostalProvider, type PostalRate, type PostalService, type RateInput, type ServiceInput,
 } from '../api/postal';
 import { run } from './customer/shared';
@@ -221,6 +221,7 @@ export function PostalRatesTab({ onChanged }: { onChanged?: () => void }) {
         <Text size="sm" c="dimmed">Postage prices by provider, service and weight. To change a price, use &ldquo;Change prices from a date&rdquo;: mail already priced keeps its price. Prices that are in use cannot be deleted, so give them a last day instead.</Text>
         <Group>
           <Switch label="Show ended prices" checked={showEnded} onChange={(e) => setShowEnded(e.currentTarget.checked)} />
+          <Button component="a" variant="default" leftSection={<IconFileTypePdf size={16} />} href={postalRatesPdfUrl(showEnded)} target="_blank" rel="noreferrer">Export PDF</Button>
           <Button variant="default" onClick={() => setEnding(true)}>End all prices…</Button>
           <Button variant="default" leftSection={<IconUpload size={14} />} onClick={() => setImporting(true)}>Import prices…</Button>
           <Button leftSection={<IconPlus size={14} />} onClick={() => setDialog({ kind: 'provider', provider: null })}>New provider</Button>
