@@ -15,7 +15,7 @@ import { sequenceFor, type ReferenceData, type AccountConfig } from './reference
 import type { InkCounts } from './pdfInk.js';
 import type { IngestChunk, IngestIssue, IngestPack, IngestResult, Mailpiece, ParsedPack } from './types.js';
 
-export interface IngestOptions { checkPostcodes?: boolean; progress?: Progress }
+export interface IngestOptions { checkPostcodes?: boolean; progress?: Progress; /** Lift the limit of MAX_PACKS_PER_CHUNK packs in a chunk (the Settings switch). */ allowLargeChunks?: boolean }
 
 /** Brand: the passthrough "Brand" (taken from the letter template, always right), else the brand in brackets in the envelope text,
  *  else the account's envelope config for the stock code, else a brand name found in the text. The caller keeps it only if the account has it. */
@@ -106,7 +106,7 @@ export async function ingestSources(sources: IngestSource[], jobXmlName: string,
     if (s.chunk) {
       const c = s.chunk;
       const guid = c.guid ?? chunkGuidOf(parsed.map((p) => p.guid));
-      if (parsed.length > MAX_PACKS_PER_CHUNK) issues.push({ severity: 'error', message: `${where}it has ${parsed.length} packs; a chunk holds at most ${MAX_PACKS_PER_CHUNK}` });
+      if (parsed.length > MAX_PACKS_PER_CHUNK && !opts.allowLargeChunks) issues.push({ severity: 'error', message: `${where}it has ${parsed.length} packs; a chunk holds at most ${MAX_PACKS_PER_CHUNK}` });
       if (chunks.some((x) => x.guid === guid)) issues.push({ severity: 'error', message: `${where}it holds the same packs as another chunk of the job (a chunk can only be sent once)` });
       else if (await repo.chunkExists?.(guid)) issues.push({ severity: 'error', message: `${where}it was imported before (a chunk can only be sent once)` });
       chunk = { number: i + 1, guid, name: c.name, pdfName: s.pdfPath === null ? `${c.name}.pdf` : basename(s.pdfPath), pageOffset: totalPages, pages: pdfPages, packCount: parsed.length };

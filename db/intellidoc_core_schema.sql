@@ -2361,3 +2361,9 @@ ALTER TABLE intellidoc.charge ADD CONSTRAINT ck_charge_defaults CHECK (default_c
 GO
 CREATE INDEX ix_charge_charge_group ON intellidoc.charge (charge_group_id);
 GO
+
+/* ===========================================================================
+   47. ALLOW CHUNKS OF MORE THAN 500 PACKS (migration 0038)
+   =========================================================================== */
+ALTER TABLE intellidoc.settings ADD allow_large_chunks BIT NOT NULL CONSTRAINT df_settings_allow_large_chunks DEFAULT (0);
+GO

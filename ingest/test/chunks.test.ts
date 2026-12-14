@@ -27,8 +27,8 @@ describe('ingesting a job supplied as chunks', () => {
     const { xml, pages } = buildXml(specs);
     return { pages, src: { xml, xmlName: `c${i}.xml`, pdfPath: `c${i}.pdf`, chunk: { name: `c${i}`, ...over } } };
   };
-  const go = async (srcs: IngestSource[], pages: Record<string, number>, repo = new InMemoryRepository()) =>
-    ({ repo, r: await ingestSources(srcs, 'c1.xml', { ref: fixtureReference(), pdf: new PdfByName(pages), repo }) });
+  const go = async (srcs: IngestSource[], pages: Record<string, number>, repo = new InMemoryRepository(), opts: { allowLargeChunks?: boolean } = {}) =>
+    ({ repo, r: await ingestSources(srcs, 'c1.xml', { ref: fixtureReference(), pdf: new PdfByName(pages), repo }, opts) });
 
   it('makes one job from all the chunks, and a recipient in two chunks gets one envelope', async () => {
     const a = chunkSrc(1, [person('A', 'Smith'), person('B', 'Jones')]);
@@ -61,6 +61,29 @@ describe('ingesting a job supplied as chunks', () => {
     const { r } = await go([a.src], { 'c1.pdf': a.pages });
     expect(r.persisted).toBe(false);
     expect(r.issues.some((i) => /Chunk "c1".*501 packs.*at most 500/.test(i.message))).toBe(true);
+  });
+  it('takes a chunk of more than 500 packs when the Settings switch allows it', async () => {
+    const specs = Array.from({ length: 501 }, (_, i) => person(`P${i}`, `S${i}`));
+    const a = chunkSrc(1, specs);
+    const { r } = await go([a.src], { 'c1.pdf': a.pages }, new InMemoryRepository(), { allowLargeChunks: true });
+    expect(r.issues.filter((i) => i.severity === 'error')).toEqual([]);
+    expect(r.persisted).toBe(true);
+  });
+  it('the group processor asks for the switch for every job, so it can be turned on and off without a restart', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'intellidoc-large-'));
+    try {
+      const big = buildXml(Array.from({ length: 501 }, (_, i) => person(`P${i}`, `S${i}`))), small = buildXml([person('Z', 'Zed')]);
+      await writeFile(join(dir, 'c1.xml'), big.xml); await writeFile(join(dir, 'c2.xml'), small.xml);
+      const files: GroupFiles = { key: 'k', label: 'Customer', chunks: [1, 2].map((i) => ({ xmlPath: join(dir, `c${i}.xml`), pdfPath: join(dir, `c${i}.pdf`) })) };
+      const pdfs = { [join(dir, 'c1.pdf')]: big.pages, [join(dir, 'c2.pdf')]: small.pages };
+      let allowed = false; let asked = 0;
+      const run = (repo: InMemoryRepository) => makeGroupProcessor({ loadReference: async () => fixtureReference(), repo, pdf: new PdfByName(pdfs), allowLargeChunks: async () => { asked++; return allowed; } })(files);
+      expect((await run(new InMemoryRepository())).kind).toBe('failed');
+      allowed = true;
+      const on = new InMemoryRepository();
+      expect((await run(on)).kind).toBe('processed'); expect(on.jobs).toHaveLength(1);
+      expect(asked).toBe(2);
+    } finally { await rm(dir, { recursive: true, force: true }); }
   });
   it('gives a chunk the same GUID whenever it holds the same packs, so a chunk sent twice is refused', async () => {
     expect(chunkGuidOf(['B', 'a'])).toBe(chunkGuidOf(['A', 'b']));

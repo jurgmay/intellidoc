@@ -151,3 +151,7 @@ After the address lines have gone (18 months), the name and postcode go too, onc
 - **`intellidoc.charge_group`** holds the groups of charges (name, order, `version`). The three groups that existed as text on `charge` are moved into it.
 - **`intellidoc.charge`** now points at its group (`charge_group_id`, empty only for the outer envelope line), and says how it is counted: `basis` (per mailpiece, sheet, colour page, insert and so on) and `applies_when`. It also holds the **default costing model** (`default_cost`, `default_sell_price`, `default_adjustment`), which every new price list starts from. `is_built_in` marks the standard charges, which cannot be deleted or counted differently.
 - The column `charge.charge_group` and the constraint `uq_charge_order` are dropped, so the previous version of the application cannot read the changed table. Take a backup, stop the services, run `npm run db:migrate`, then start the new version. Reset a scratch database with `npm run db:rebuild <folder>`.
+
+## Allow chunks of more than 500 packs (migration 0038)
+
+- `intellidoc.settings.allow_large_chunks` (BIT, default off) is the Settings switch "Allow chunks of more than 500 packs". The watcher reads it for every job, so it needs no restart. Safe to apply while the services run.
