@@ -155,6 +155,12 @@ export const SETTINGS: SettingDef[] = [
     appliesTo: 'The API uses it within seconds. The watcher finishes its current file and restarts itself within a minute (when it runs as a service; if you run it by hand, restart it). A folder that does not exist yet is not switched to: the watcher says so in its log and keeps the old one.',
   },
   {
+    key: 'allowLargeChunks', column: 'allow_large_chunks', group: 'Print production settings', label: 'Allow chunks of more than 500 packs', type: 'boolean',
+    description: 'Normally a chunk of a job that arrives in several chunks may hold at most 500 packs, and a bigger one fails the whole job. When on, that limit is lifted. Switch it on only for as long as you need it: a very big chunk makes the import use a lot of memory, and the watcher can run out of it.',
+    usedBy: 'Folder watcher, when it imports a job that arrived as several chunks.',
+    appliesTo: 'The next job the watcher imports (no restart). A job that has already failed for this reason needs Retry once the switch is on.',
+  },
+  {
     key: 'autoCompose', column: 'auto_compose', group: 'Print production settings', label: 'Make print files automatically', type: 'boolean',
     description: 'When on, the folder watcher makes the print PDFs of a job as soon as it is Received, and again for any job it could not do. When off, print files are made only by running the compose command. Off until the marks below have been checked on a printed proof.',
     usedBy: 'Folder watcher: after each job is Received. It also needs the COMPOSE_OUT_DIR folder in the watcher .env file; without it nothing is made, whatever this says.',

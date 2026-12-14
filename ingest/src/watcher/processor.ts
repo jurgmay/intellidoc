@@ -35,6 +35,8 @@ export interface ProcessorDeps {
   repo: Repository;
   pdf: PdfInspector;
   checkPostcodes?: boolean;
+  /** The Settings switch that lifts the limit of 500 packs per chunk; asked for each job, so it needs no restart. */
+  allowLargeChunks?: () => Promise<boolean>;
 }
 
 /** What happened to an import, for the watcher: filed as processed, a duplicate, or failed with the reasons. */
@@ -67,7 +69,7 @@ export function makeProcessor(d: ProcessorDeps): (xmlPath: string, pdfPath: stri
 /**
  * A customer's job that arrived as one or more chunks (XML+PDF pairs): they are imported as ONE job, so mailpieces and batches are made from every pack of every chunk.
  * A single pair is an ordinary job. Each chunk's PDF is read on its own (never the whole job's pages at once). Any problem in any chunk (a bad XML, pages that do not add up,
- * a chunk sent before, more than 500 packs) fails the whole job and says which chunk. The job is named after its first chunk.
+ * a chunk sent before, more than 500 packs unless Settings allows it) fails the whole job and says which chunk. The job is named after its first chunk.
  */
 export function makeGroupProcessor(d: ProcessorDeps): (group: GroupFiles, progress?: Progress) => Promise<Outcome> {
   return async (group, progress) => {
@@ -80,7 +82,7 @@ export function makeGroupProcessor(d: ProcessorDeps): (group: GroupFiles, progre
       }
       const sources: IngestSource[] = [];
       for (const c of group.chunks) sources.push({ xml: decodeXml(await readFile(c.xmlPath)), xmlName: basename(c.xmlPath), pdfPath: c.pdfPath, chunk: { name: parse(c.xmlPath).name } });
-      return outcomeOf(await ingestSources(sources, basename(group.chunks[0]!.xmlPath), deps, { checkPostcodes: d.checkPostcodes, progress }));
+      return outcomeOf(await ingestSources(sources, basename(group.chunks[0]!.xmlPath), deps, { checkPostcodes: d.checkPostcodes, progress, allowLargeChunks: await d.allowLargeChunks?.() }));
     } catch (e) {
       if (isTransient(e)) return { kind: 'retry', message: `Database not available (${(e as Error).message})` };
       return { kind: 'failed', summary: {}, message: `${(e as Error).name}: ${(e as Error).message}` };

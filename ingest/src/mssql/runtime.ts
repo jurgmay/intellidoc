@@ -19,6 +19,17 @@ export async function loadRuntimeSettings(pool: sql.ConnectionPool): Promise<Run
     bluecrestNetworkPath: t('bluecrest_network_path'), bluecrestInputFolder: t('bluecrest_input_folder'), ghostscriptPath: t('ghostscript_path'), checkPostcodes: Boolean(r['check_postcodes']) };
 }
 
+/** The Settings switch that lifts the 500-pack limit of a chunk. Read for every job; false when the column is not there yet (migration 0038 not applied). */
+export async function loadAllowLargeChunks(pool: sql.ConnectionPool): Promise<boolean> {
+  try {
+    const r = (await pool.request().query<{ v: number }>(`SELECT CAST(allow_large_chunks AS INT) AS v FROM intellidoc.settings WHERE settings_id = 1`)).recordset[0];
+    return r?.v === 1;
+  } catch (e) {
+    if ((e as { number?: number }).number === 207) return false;   // 207: invalid column name
+    throw e;
+  }
+}
+
 export interface Folders {
   inbox: string; processing: string; processed: string; duplicates: string; failed: string;
   /** Where print files are written; undefined = none are made. */
