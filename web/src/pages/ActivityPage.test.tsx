@@ -6,6 +6,7 @@ import { Notifications } from '@mantine/notifications';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ActivityData } from '../api/activity';
+import { AuthContext, type Me } from '../auth';
 import { theme } from '../theme';
 import { buildLines, durationText, elapsed, sizeText } from './activityLines';
 import { ActivityPage, ACTIVE_REFRESH_MS, IDLE_REFRESH_MS, isBusy } from './ActivityPage';
@@ -571,5 +572,54 @@ describe('Start now (jobs waiting for chunks)', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Start the job for Acme Ltd now' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Start now', hidden: true }));
     expect(await screen.findByText('Could not start the job')).toBeInTheDocument();
+  });
+});
+
+describe('Delete a waiting job (administrators)', () => {
+  let posts: unknown[];
+  const waitingJob = job(5, { baseName: 'test-5', pdfFileName: 'test-5.pdf', composedBatchCount: 0, batchCount: 1 });
+  const me = (isAdmin: boolean): Me => ({ name: 'Sam', email: 'sam@example.com', roles: [isAdmin ? 'Admin' : 'User'], isAdmin, hasAccess: true, signedInByDevelopmentBypass: false });
+  beforeEach(() => {
+    posts = [];
+    current = data({ jobs: [waitingJob, job(6)] });
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: { method?: string; body?: string }) => {
+      if (init?.method === 'POST') { posts.push({ url, body: JSON.parse(init.body ?? '{}') }); current = data({ jobs: [job(6)] }); return new Response(JSON.stringify({ ok: true, baseName: 'test-5', customer: 'Acme', packs: 1, mailpieces: 1 }), { status: 200 }); }
+      return new Response(JSON.stringify(current), { status: 200 });
+    }));
+  });
+  const page = (admin: Me | null) => render(<MantineProvider theme={theme}><Notifications /><AuthContext.Provider value={admin}><MemoryRouter><ActivityPage refreshMs={60_000} /></MemoryRouter></AuthContext.Provider></MantineProvider>);
+
+  it('puts a delete number on waiting jobs and on jobs awaiting their PDF, but not on finished or failed ones', () => {
+    const l = buildLines(data({ jobs: [waitingJob, job(6), job(7, { status: 'Awaiting PDF', composedBatchCount: 0 }), job(8, { status: 'PDF Rejected', composedBatchCount: 0 })] }), NOW);
+    expect(l.map((x) => [x.key, x.deleteJobId])).toEqual([['c5', 5], ['j7', 7], ['c8', undefined], ['c6', undefined]]);
+  });
+  it('asks first, then deletes the job and tells the user', async () => {
+    page(me(true));
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete test-5.pdf' }));
+    expect(posts).toEqual([]);                                                   // nothing yet: it asks first
+    expect(await screen.findByText(/Its packs and mailpieces are removed and cannot be brought back/)).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete job', hidden: true }));
+    await waitFor(() => expect(posts).toEqual([{ url: '/api/activity/delete-job', body: { jobId: 5 } }]));
+    expect(await screen.findByText('Job deleted')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Delete test-5.pdf' })).not.toBeInTheDocument());
+  });
+  it('does nothing when the question is cancelled', async () => {
+    page(me(true));
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete test-5.pdf' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancel', hidden: true }));
+    expect(posts).toEqual([]);
+  });
+  it('is not offered to a user who is not an administrator', async () => {
+    page(me(false));
+    expect(await screen.findByText('test-5.pdf')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Delete / })).not.toBeInTheDocument();
+  });
+  it('tells the user when the job could not be deleted', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (_u: string, init?: { method?: string }) => (init?.method === 'POST' ? new Response(JSON.stringify({ error: 'That job is being worked on right now.' }), { status: 409 }) : new Response(JSON.stringify(current), { status: 200 }))));
+    page(me(true));
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete test-5.pdf' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete job', hidden: true }));
+    expect(await screen.findByText('Could not delete the job')).toBeInTheDocument();
+    expect(await screen.findByText('That job is being worked on right now.')).toBeInTheDocument();
   });
 });

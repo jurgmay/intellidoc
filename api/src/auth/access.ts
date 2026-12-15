@@ -23,6 +23,7 @@ export const ADMIN_ONLY: Rule[] = [
   { prefix: '/api/costing', methods: WRITES },
   { prefix: '/api/postal', methods: WRITES },
   { prefix: '/api/reprice' },
+  { prefix: '/api/activity/delete-job' },
   { prefix: '/api/customers', methods: WRITES },
   { prefix: '/api/accounts', methods: WRITES },
   { prefix: '/api/brands', methods: WRITES },

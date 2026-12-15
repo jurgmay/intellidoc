@@ -16,6 +16,8 @@ export const retryActivity = (id: number): Promise<{ restored: string[] }> => ap
 export const dismissActivity = (id: number): Promise<{ ok: boolean }> => api(`/api/activity/${id}/dismiss`, { method: 'POST' });
 /** Imports a job that is waiting for more chunks now, with the chunks received so far, instead of when its wait ends. */
 export const startCollecting = (key: string): Promise<{ ok: boolean }> => api('/api/activity/start-collecting', { method: 'POST', body: { key } });
+/** Deletes a job that is still waiting (no print files made) with all its data. Administrators only. */
+export const deleteJob = (jobId: number): Promise<{ ok: boolean; baseName: string; customer: string; packs: number; mailpieces: number }> => api('/api/activity/delete-job', { method: 'POST', body: { jobId } });
 /** Asks for a waiting file or job (by its file name without the extension) to be done next. */
 export const prioritiseWork = (baseName: string): Promise<{ ok: boolean }> => api('/api/activity/prioritise', { method: 'POST', body: { baseName } });
 /** Cancels that request. */
