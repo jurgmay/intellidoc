@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Alert, Button, Group, Loader, Paper, Stack, Tabs, Text, Title } from '@mantine/core';
+import { SettingsSaveBar } from './SettingsSaveBar';
 import { notifications } from '@mantine/notifications';
 import { IconAlertCircle, IconEye } from '@tabler/icons-react';
 import { getSettings, removeSecret, saveSettings, testEmail, testHpod, type SettingsPayload, type SettingValue } from '../api/settings';
@@ -21,6 +22,8 @@ const CONNECTIVITY = /^(email|smtp|hpod)/;
 /** The settings on the DocuWare tab: the archive switch, the organisation and cabinet, the service user and the field names. */
 const DOCUWARE = /^docuware/;
 const CONTROL_MARK = /^(page|window|markSeq|markDm|markDot|mrdfDm|mrdfOcr)/;
+/** The tabs whose settings are edited on the page and saved together with Save changes. */
+const DRAFT_TABS: ReadonlySet<string> = new Set(['general', 'marks', 'network', 'connectivity', 'docuware']);
 
 export function SettingsPage() {
   const [data, setData] = useState<SettingsPayload | null>(null);
@@ -91,17 +94,10 @@ export function SettingsPage() {
       </Paper>
     );
   });
-  const saveBar = (
-          <Paper withBorder p="md" mt="lg" pos="sticky" bottom={0} style={{ zIndex: 5 }}>
-            <Group justify="space-between">
-              <Text size="sm" c={dirty.length ? undefined : 'dimmed'}>{dirty.length ? `${dirty.length} unsaved change${dirty.length === 1 ? '' : 's'}` : 'No unsaved changes'}</Text>
-              <Group>
-                <Button variant="default" disabled={!dirty.length || saving} onClick={() => apply(data)}>Discard</Button>
-                <Button disabled={!dirty.length} loading={saving} onClick={save}>Save changes</Button>
-              </Group>
-            </Group>
-          </Paper>
-  );
+  /** The bar at the foot of each tab. The Costing tab draws its own, because the prices it is holding are its own. */
+  const saveBar = tab === 'costing' ? null
+    : DRAFT_TABS.has(tab) ? <SettingsSaveBar unsaved={dirty.length} saving={saving} onDiscard={() => apply(data)} onSave={save} />
+    : <SettingsSaveBar note={tab === 'log' ? 'The change log is read only' : 'Changes on this tab are saved as you make them'} />;
 
   return (
     <Stack gap="lg">
@@ -170,7 +166,7 @@ export function SettingsPage() {
         <Tabs.Panel value="holidays" pt="lg">{seen.has('holidays') && <BankHolidaysTab />}</Tabs.Panel>
         <Tabs.Panel value="log" pt="lg"><ChangeLog version={logVersion} /></Tabs.Panel>
       </Tabs>
-      {(tab === 'general' || tab === 'marks' || tab === 'network' || tab === 'connectivity' || tab === 'docuware') && saveBar}
+      {saveBar}
       <MarksPreviewModal opened={previewing} onClose={() => setPreviewing(false)} fields={data.settings.filter((s) => CONTROL_MARK.test(s.key))}
         values={Object.fromEntries(Object.entries(draft).filter(([k]) => CONTROL_MARK.test(k)))} changed={dirty} errors={errors} onChange={(k, v) => setDraft((d) => ({ ...d, [k]: v }))} />
     </Stack>

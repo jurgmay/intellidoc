@@ -532,6 +532,28 @@ describe('DocuWare tab', () => {
     expect(screen.getByRole('button', { name: 'Discard' })).toBeEnabled();
     expect(screen.getByText('1 unsaved change')).toBeInTheDocument();
   });
+
+  it('pins the Discard and Save changes bar to every tab, switched off where the tab saves as you go', async () => {
+    const base = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: { method?: string; body?: string }) => {
+      if (url === '/api/costing/setup') return new Response(JSON.stringify({ groups: [] }), { status: 200 });
+      if (url === '/api/postal') return new Response(JSON.stringify({ providers: [], today: '2026-12-15' }), { status: 200 });
+      if (url.startsWith('/api/reference/') || url.startsWith('/api/postal/')) return new Response(JSON.stringify({ rows: [], names: [], formats: [], papers: [], sizes: [], holidays: [], providers: [] }), { status: 200 });
+      return base(url, init as RequestInit);
+    }));
+    wrap();
+    await screen.findByText('Make print files automatically');
+    const asYouGo = ['Postal rates', 'Postal formats', 'Paper', 'Insert sizes', 'Bank holidays'];
+    for (const name of [...asYouGo, 'Costing', 'Change log']) {
+      await userEvent.click(screen.getByRole('tab', { name }));
+      expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Discard' })).toBeDisabled();
+    }
+    await userEvent.click(screen.getByRole('tab', { name: 'Paper' }));
+    expect(screen.getByText('Changes on this tab are saved as you make them')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: 'Change log' }));
+    expect(screen.getByText('The change log is read only')).toBeInTheDocument();
+  });
 });
 
 describe('SettingsPage production summary schedule', () => {
