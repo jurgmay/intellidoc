@@ -8,6 +8,7 @@ import {
 import { Num } from './customer/CostingModelEditor';
 import { run } from './customer/shared';
 import { moveCharge, moveGroup, orderOf, sameOrder, stepCharge, stepGroup } from './costingOrder';
+import { SettingsSaveBar } from './SettingsSaveBar';
 
 export const BASIS_LABELS: Record<ChargeBasis, string> = {
   MAILPIECE: 'Per mailpiece', PACK: 'Per letter', MERGED_PACK: 'Per extra letter in the envelope', SHEET: 'Per sheet', EXTRA_SHEET: 'Per sheet after the first',
@@ -55,6 +56,7 @@ export function CostingSettingsTab() {
   const [dragged, setDragged] = useState<Dragged | null>(null);
   const [target, setTarget] = useState<Target | null>(null);
   const [moving, setMoving] = useState(false);
+  const [savingPrices, setSavingPrices] = useState(false);
   const [groupForm, setGroupForm] = useState<{ group: SetupGroup | null; name: string } | null>(null);
   const [chargeForm, setChargeForm] = useState<ChargeForm | null>(null);
   const [deleting, setDeleting] = useState<{ group: SetupGroup } | { charge: SetupCharge } | null>(null);
@@ -76,7 +78,8 @@ export function CostingSettingsTab() {
   const savePrices = async () => {
     let next: CostingSetup | null = null;
     const sent = changed.map((c) => ({ code: c.code, ...edits[c.code]! }));
-    const res = await run(async () => { next = await saveDefaults(sent); }, 'Default prices saved');
+    setSavingPrices(true);
+    const res = await run(async () => { next = await saveDefaults(sent); }, 'Default prices saved').finally(() => setSavingPrices(false));
     if (res.ok && next) { setSetup(next); discard(); return; }
     if (res.stale) { discard(); await load(); return; }   // show what the other person saved; the red notice says so
     // the server names the price by its place in what was sent: show it beside the charge
@@ -236,15 +239,7 @@ export function CostingSettingsTab() {
         );
       })}
 
-      {changed.length > 0 && (
-        <Paper withBorder shadow="md" p="sm" style={{ position: 'sticky', bottom: 12, zIndex: 2 }}>
-          <Group justify="flex-end">
-            <Text size="sm">{changed.length} default price{changed.length === 1 ? '' : 's'} not saved</Text>
-            <Button variant="default" onClick={discard}>Discard</Button>
-            <Button onClick={savePrices}>Save prices</Button>
-          </Group>
-        </Paper>
-      )}
+      <SettingsSaveBar unsaved={changed.length} saving={savingPrices} onDiscard={discard} onSave={savePrices} />
 
       <Modal opened={groupForm !== null} onClose={() => setGroupForm(null)} title={groupForm?.group ? 'Rename group' : 'New charge group'}>
         <Stack>
