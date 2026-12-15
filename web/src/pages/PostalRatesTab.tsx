@@ -6,6 +6,7 @@ import {
   type PostalHistoryRow, type PostalOverview, type PostalProvider, type PostalRate, type PostalService, type RateInput, type ServiceInput,
 } from '../api/postal';
 import { run } from './customer/shared';
+import { RecentChanges } from './RecentChanges';
 import { PostalEndPricesModal } from './PostalEndPricesModal';
 import { PostalImportModal } from './PostalImportModal';
 
@@ -248,18 +249,7 @@ export function PostalRatesTab({ onChanged }: { onChanged?: () => void }) {
         </Stack>
       ); })}
       {o.providers.length === 0 && <Text c="dimmed" ta="center" py="lg">No postal providers yet.</Text>}
-      {history.length > 0 && (
-        <Paper withBorder p="md" mt="md">
-          <Text fw={600} mb="xs">Recent changes</Text>
-          <Table verticalSpacing="xs">
-            <Table.Tbody>
-              {history.slice(0, 15).map((h) => (
-                <Table.Tr key={h.id}><Table.Td w={170}>{new Date(h.changedAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</Table.Td><Table.Td w={140}>{h.changedBy}</Table.Td><Table.Td>{h.summary}</Table.Td></Table.Tr>
-              ))}
-            </Table.Tbody>
-          </Table>
-        </Paper>
-      )}
+      <RecentChanges rows={history} limit={15} />
       {ending && <PostalEndPricesModal today={o.today} onClose={() => setEnding(false)} onDone={done} />}
       {importing && <PostalImportModal today={o.today} onClose={() => setImporting(false)} onDone={done} />}
       {dialog?.kind === 'provider' && <ProviderDialog d={dialog} onClose={() => setDialog(null)} onDone={done} />}

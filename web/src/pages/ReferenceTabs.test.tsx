@@ -39,7 +39,9 @@ describe('PaperTab', () => {
     expect(within(row).getByText('3 print options')).toBeInTheDocument();
     expect(within(row).getByRole('button', { name: 'Delete' })).toBeDisabled();
     expect(within(screen.getByText('A4 Plain').closest('tr')!).getByRole('button', { name: 'Delete' })).toBeEnabled();
-    expect(screen.getByText(/Anonymous addressee THETENANT added/)).toBeInTheDocument(); // the shared recent changes list
+    expect(screen.queryByText(/Anonymous addressee THETENANT added/)).toBeNull(); // the shared recent changes list starts collapsed
+    await userEvent.click(screen.getByRole('button', { name: 'Recent changes' }));
+    expect(screen.getByText(/Anonymous addressee THETENANT added/)).toBeInTheDocument();
   });
   it('saves a new batch name and an empty code as null', async () => {
     wrap(<PaperTab />);

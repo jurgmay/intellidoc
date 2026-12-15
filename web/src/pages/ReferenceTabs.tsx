@@ -6,6 +6,7 @@ import {
   type InsertSize, type Paper as PaperRow, type PostalFormat, type ReferenceHistoryRow,
 } from '../api/reference';
 import { orNull, run } from './customer/shared';
+import { RecentChanges } from './RecentChanges';
 
 /** Loads a list and its change history; `reload` after every change. */
 function useLoaded<T>(fetcher: () => Promise<T>): { data: T | null; history: ReferenceHistoryRow[]; error: string | null; reload: () => void } {
@@ -22,16 +23,7 @@ function Shell({ what, intro, state, children, history }: { what: string; intro:
     <Stack>
       <Text size="sm" c="dimmed">{intro}</Text>
       {children}
-      {history.length > 0 && (
-        <Paper withBorder p="md" mt="md">
-          <Text fw={600} mb="xs">Recent changes</Text>
-          <Table verticalSpacing="xs"><Table.Tbody>
-            {history.slice(0, 10).map((h) => (
-              <Table.Tr key={h.id}><Table.Td w={170}>{new Date(h.changedAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</Table.Td><Table.Td w={140}>{h.changedBy}</Table.Td><Table.Td>{h.summary}</Table.Td></Table.Tr>
-            ))}
-          </Table.Tbody></Table>
-        </Paper>
-      )}
+      <RecentChanges rows={history} limit={10} />
     </Stack>
   );
 }
