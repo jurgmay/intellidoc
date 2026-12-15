@@ -46,6 +46,11 @@ export interface ActivityStore {
   prioritise(baseName: string): Promise<void>;
   /** Cancels that request. */
   unprioritise(baseName: string): Promise<void>;
+  /**
+   * Deletes a job that has no print files yet, with everything made from it (its packs, mailpieces and batches), and writes that to the audit log in `by`'s name.
+   * Throws NotFound when there is no such job and Conflict (saying why) when it is being worked on now or its print files, docket or MRDF files exist.
+   */
+  deleteJob(jobId: number, by: string): Promise<{ baseName: string; customer: string; packs: number; mailpieces: number }>;
 }
 /** Reads the watcher's inbox folder. */
 export interface InboxReader {

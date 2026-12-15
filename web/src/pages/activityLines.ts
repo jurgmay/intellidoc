@@ -17,6 +17,8 @@ export interface ActivityLine {
   stem?: string; prioritised?: number; prioritiseBlocked?: string;
   /** A job waiting for more chunks: its key (what Start now is asked for), and whether Start now has been pressed. */
   collectKey?: string; starting?: boolean;
+  /** On a job that is still waiting (no print files yet, or no PDF yet): its number, which an administrator can delete it by. */
+  deleteJobId?: number;
   /** On a failed row that can be tried again: the activity row and what it was. */
   retry?: { id: number; kind: 'Import' | 'PDF check' | 'Print files'; jobId: number | null; /** Every failed row this line stands for (the newest first), so a retry can clear them all. */ ids: number[] };
   /** On a failed row that stands for several failed attempts at the same work: each attempt, newest first (shown when the row is expanded). Absent for a single failure. */
@@ -89,7 +91,7 @@ export function buildLines(d: ActivityData, now: number = Date.now()): ActivityL
     lines.push({ key: `i${f.stem}`, stem: f.stem.toLowerCase(), stage: 'Waiting', name: f.xmlName ?? f.pdfName ?? f.stem, account: jobByStem.get(f.stem.toLowerCase())?.customerName ?? early(f.xmlName) ?? null, pdfBytes: f.pdfBytes, detail: f.xmlName ? (f.pdfName ? 'Ready' : 'Waiting for the PDF') + '.' : 'Waiting for the data.', progress: null, start: null, end: null, waitingSince: f.modifiedAt, stalled: false });
   }
   for (const j of d.jobs.filter((x) => x.status === 'Awaiting PDF')) {
-    lines.push({ key: `j${j.id}`, stem: j.baseName.toLowerCase(), stage: 'Awaiting PDF', name: j.pdfFileName, account: j.customerName, pdfBytes: null, detail: 'Data imported; waiting for the PDF file.', progress: null, start: null, end: null, waitingSince: j.receivedAt, stalled: false });
+    lines.push({ key: `j${j.id}`, deleteJobId: j.id, stem: j.baseName.toLowerCase(), stage: 'Awaiting PDF', name: j.pdfFileName, account: j.customerName, pdfBytes: null, detail: 'Data imported; waiting for the PDF file.', progress: null, start: null, end: null, waitingSince: j.receivedAt, stalled: false });
   }
   // The same work can fail again and again (the automatic print file maker tries a failed job every few minutes), so every failed row for the same
   // job, or the same file, becomes one line, newest attempt first, with the earlier attempts kept under it.
@@ -118,7 +120,7 @@ export function buildLines(d: ActivityData, now: number = Date.now()): ActivityL
     // Imported but no print files yet: it is still waiting, from when its last step finished.
     const waiting = j.status !== 'PDF Rejected' && j.composedBatchCount === 0;
     const times = jobTimes(j.id, doneByStem.get(j.baseName.toLowerCase()), j.receivedAt);
-    lines.push({ key: `c${j.id}`, ...(waiting ? { stem: j.baseName.toLowerCase(), ...(d.autoCompose === false ? { prioritiseBlocked: 'Print files are not made automatically at the moment (Settings), so there is no queue to move this up.' } : {}) } : {}), stage: j.status === 'PDF Rejected' ? 'Failed' : waiting ? 'Waiting' : 'Completed', name: j.pdfFileName, account: j.customerName, pdfBytes: pdfSizeOfJob(j), detail: j.status === 'PDF Rejected' ? `PDF rejected (${j.pdfError ?? 'no reason given'}).` : made ? 'Print files created.' : j.composedBatchCount > 0 ? `Print files created for ${j.composedBatchCount} of ${j.batchCount} batches.` : 'Waiting to create print files.',
+    lines.push({ key: `c${j.id}`, ...(waiting ? { deleteJobId: j.id, stem: j.baseName.toLowerCase(), ...(d.autoCompose === false ? { prioritiseBlocked: 'Print files are not made automatically at the moment (Settings), so there is no queue to move this up.' } : {}) } : {}), stage: j.status === 'PDF Rejected' ? 'Failed' : waiting ? 'Waiting' : 'Completed', name: j.pdfFileName, account: j.customerName, pdfBytes: pdfSizeOfJob(j), detail: j.status === 'PDF Rejected' ? `PDF rejected (${j.pdfError ?? 'no reason given'}).` : made ? 'Print files created.' : j.composedBatchCount > 0 ? `Print files created for ${j.composedBatchCount} of ${j.batchCount} batches.` : 'Waiting to create print files.',
       progress: null, start: waiting ? null : times.start, end: waiting ? null : times.end, waitingSince: waiting ? times.end : null, stalled: false });
   }
   // Work someone asked to be done next goes first within its stage, in the order asked; the rest keeps the order built above (the inbox is already in the watcher's order).

@@ -257,3 +257,25 @@ describe('no time estimates', () => {
     expect(r.running[0]).not.toHaveProperty('remainingSeconds');
   });
 });
+
+describe('Delete a waiting job', () => {
+  const post = (body: unknown) => app.inject({ method: 'POST', url: '/api/activity/delete-job', payload: body as object });
+  it('deletes the job and says what went', async () => {
+    store.deletable.set(7, { baseName: 'test-job', customer: 'Acme Ltd', packs: 12, mailpieces: 11 });
+    const r = await post({ jobId: 7 });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toEqual({ ok: true, baseName: 'test-job', customer: 'Acme Ltd', packs: 12, mailpieces: 11 });
+    expect(store.deleted.map((d) => d.jobId)).toEqual([7]);
+  });
+  it('says so when the job does not exist, and when it cannot be deleted', async () => {
+    expect((await post({ jobId: 8 })).statusCode).toBe(404);
+    store.deletable.set(9, { baseName: 'busy', customer: 'Acme Ltd', packs: 1, mailpieces: 1, refuse: 'That job is being worked on right now.' });
+    const r = await post({ jobId: 9 });
+    expect(r.statusCode).toBe(409);
+    expect(store.deletable.has(9)).toBe(true);
+  });
+  it('refuses a job number that is not a whole number', async () => {
+    for (const body of [{}, { jobId: 'x' }, { jobId: 0 }, { jobId: 1.5 }, { jobId: '7' }]) expect((await post(body)).statusCode).toBe(422);
+    expect(store.deleted).toEqual([]);
+  });
+});

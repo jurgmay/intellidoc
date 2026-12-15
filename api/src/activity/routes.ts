@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { ConflictError, NotFoundError, ValidationError } from '../errors.js';
+import { userOf } from '../settings/routes.js';
 import type { ActivityDeps, ActivityResponse } from './types.js';
 
 const RECENT_POOL = 500; // most finished rows looked at to find the times of the listed jobs
@@ -34,6 +35,13 @@ export function activityRoutes(app: FastifyInstance, { store, inbox, jobs, setti
     if (typeof v !== 'string' || v.trim() === '' || v.length > 60) throw new ValidationError({ key: 'Say which waiting job to start.' });
     if (!(await store.startCollecting(v.trim()))) throw new ConflictError('That job is no longer waiting for chunks.');
     return { ok: true };
+  });
+
+  /** Deletes a job that is still waiting (no print files yet) with all its data. Administrators only (see ADMIN_ONLY); the files in the Processed folder are left alone. */
+  app.post('/api/activity/delete-job', async (req) => {
+    const v = (req.body as { jobId?: unknown } | null)?.jobId;
+    if (typeof v !== 'number' || !Number.isInteger(v) || v < 1) throw new ValidationError({ jobId: 'Say which job to delete.' });
+    return { ok: true, ...(await store.deleteJob(v, userOf(req))) };
   });
 
   const failedRow = async (raw: string) => {

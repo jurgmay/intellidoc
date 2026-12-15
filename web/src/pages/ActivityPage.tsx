@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react';
 import { notifications } from '@mantine/notifications';
 import { Link } from 'react-router-dom';
 import { ActionIcon, Alert, Anchor, Badge, Button, Group, Loader, Paper, Popover, Progress, Stack, Table, Text, Title, Tooltip } from '@mantine/core';
-import { IconAlertCircle, IconChevronDown, IconChevronRight, IconChevronsUp, IconPlayerPlay, IconRefresh } from '@tabler/icons-react';
+import { IconAlertCircle, IconChevronDown, IconChevronRight, IconChevronsUp, IconPlayerPlay, IconRefresh, IconTrash } from '@tabler/icons-react';
 import { composeJob } from '../api/jobs';
-import { dismissActivity, getActivity, prioritiseWork, retryActivity, startCollecting, unprioritiseWork, type ActivityData } from '../api/activity';
+import { useIsAdmin } from '../auth';
+import { deleteJob, dismissActivity, getActivity, prioritiseWork, retryActivity, startCollecting, unprioritiseWork, type ActivityData } from '../api/activity';
 import { buildLines, clock, COLOUR, durationText, elapsed, ORDER, sizeText, type ActivityLine, type Stage } from './activityLines';
 
 /** Badges that always show all their text: Mantine's badge shortens its text with an ellipsis when its cell is narrow. */
@@ -57,6 +58,7 @@ export function ActivityPage({ refreshMs }: { refreshMs?: number }) {
   const [data, setData] = useState<ActivityData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
+  const isAdmin = useIsAdmin();
   /** Failed rows (by line key) whose earlier attempts are showing. */
   const [open, setOpen] = useState<Set<string>>(new Set());
   const toggle = (key: string) => setOpen((o) => { const n = new Set(o); if (!n.delete(key)) n.add(key); return n; });
@@ -94,6 +96,19 @@ export function ActivityPage({ refreshMs }: { refreshMs?: number }) {
     setAsking((a) => new Set(a).add(l.key));
     try { await startCollecting(l.collectKey); await refresh(); }
     catch (e) { notifications.show({ color: 'red', title: 'Could not start the job', message: (e as Error).message }); await refresh().catch(() => undefined); }
+    finally { setAsking((a) => { const n = new Set(a); n.delete(l.key); return n; }); }
+  };
+  /** The waiting job whose Delete is being confirmed. */
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const removeJob = async (l: ActivityLine) => {
+    if (l.deleteJobId === undefined || asking.has(l.key)) return;
+    setDeleting(null);
+    setAsking((a) => new Set(a).add(l.key));
+    try {
+      const r = await deleteJob(l.deleteJobId);
+      notifications.show({ color: 'green', title: 'Job deleted', message: `${r.baseName} (${r.customer}): ${r.packs} pack${r.packs === 1 ? '' : 's'}` });
+      await refresh();
+    } catch (e) { notifications.show({ color: 'red', title: 'Could not delete the job', message: (e as Error).message, autoClose: false }); await refresh().catch(() => undefined); }
     finally { setAsking((a) => { const n = new Set(a); n.delete(l.key); return n; }); }
   };
   /** One extra refresh now (after a retry), so the failed row goes at once rather than at the next tick. */
@@ -159,6 +174,24 @@ export function ActivityPage({ refreshMs }: { refreshMs?: number }) {
                             aria-pressed={!!l.prioritised} aria-label={l.prioritised ? `Cancel doing ${l.name} next` : `Do ${l.name} next`}><IconChevronsUp size={16} /></ActionIcon>
                         </span>
                       </Tooltip>
+                    )}
+                    {isAdmin && l.deleteJobId !== undefined && (
+                      <Popover opened={deleting === l.key} onChange={(o) => { if (!o) setDeleting(null); }} position="bottom-end" withArrow shadow="md" width={300}>
+                        <Popover.Target>
+                          <Tooltip label="Delete this job (administrators only)">
+                            <span>
+                              <ActionIcon variant="subtle" color="red" loading={asking.has(l.key)} aria-label={`Delete ${l.name}`} onClick={() => setDeleting(deleting === l.key ? null : l.key)}><IconTrash size={16} /></ActionIcon>
+                            </span>
+                          </Tooltip>
+                        </Popover.Target>
+                        <Popover.Dropdown>
+                          <Text size="sm" mb="xs">Delete {l.name}{l.account ? ` (${l.account})` : ''}? Its packs and mailpieces are removed and cannot be brought back. The XML and PDF files stay in the Processed folder.</Text>
+                          <Group justify="flex-end" gap="xs">
+                            <Button size="xs" variant="default" onClick={() => setDeleting(null)}>Cancel</Button>
+                            <Button size="xs" color="red" onClick={() => { void removeJob(l); }}>Delete job</Button>
+                          </Group>
+                        </Popover.Dropdown>
+                      </Popover>
                     )}
                     </Group>
                   </Table.Td>
