@@ -7,10 +7,10 @@ import { orNull, run } from './shared';
 const money = (n: number): string => (Math.round(n * 1e4) / 1e4).toFixed(4);
 type Price = { cost: number; sellPrice: number; adjustment: number };
 
-export function Num({ value, onChange, error, label, allowNegative = false }: { value: number; onChange: (v: number) => void; error?: string; label: string; allowNegative?: boolean }) {
+export function Num({ value, onChange, error, label, allowNegative = false, disabled = false }: { value: number; onChange: (v: number) => void; error?: string; label: string; allowNegative?: boolean; disabled?: boolean }) {
   // Keep what is being typed ("0." is not a number yet) and tell the page the number it means.
   const [raw, setRaw] = useState<number | string>(value);
-  return <NumberInput aria-label={label} size="xs" w={110} value={raw} decimalScale={4} fixedDecimalScale min={allowNegative ? undefined : 0} hideControls error={error}
+  return <NumberInput aria-label={label} size="xs" w={110} value={raw} decimalScale={4} fixedDecimalScale min={allowNegative ? undefined : 0} hideControls error={error} disabled={disabled}
     onChange={(v) => { setRaw(v); onChange(typeof v === 'number' ? v : Number(v) || 0); }} />;
 }
 
@@ -43,7 +43,7 @@ export function CostingModelEditor({ id, onBack }: Props) {
   const touch = () => setDirty(true);
   const setF = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => { setForm((f) => ({ ...f!, [k]: v })); touch(); };
   const setCharge = (i: number, patch: Partial<Price>) => { setCharges((cs) => cs.map((c, j) => (j === i ? { ...c, ...patch } : c))); touch(); };
-  const setEnv = (i: number, patch: Partial<Price>) => { setEnvelopes((es) => es.map((e, j) => (j === i ? { ...e, ...patch } : e))); touch(); };
+  const setEnv = (i: number, patch: Partial<Price & { chargeable: boolean }>) => { setEnvelopes((es) => es.map((e, j) => (j === i ? { ...e, ...patch } : e))); touch(); };
   const setPost = (i: number, adjustment: number) => { setPostage((ps) => ps.map((p, j) => (j === i ? { ...p, adjustment } : p))); touch(); };
 
   const save = async () => {
@@ -51,7 +51,7 @@ export function CostingModelEditor({ id, onBack }: Props) {
       rowVersion: m.rowVersion,
       name: form.name, validFrom: orNull(form.validFrom), validTo: orNull(form.validTo), isActive: form.isActive, comments: orNull(form.comments),
       charges: charges.map((c) => ({ code: c.code, cost: c.cost, sellPrice: c.sellPrice, adjustment: c.adjustment })),
-      envelopes: envelopes.map((e) => ({ stockItemId: e.stockItemId, cost: e.cost, sellPrice: e.sellPrice, adjustment: e.adjustment })),
+      envelopes: envelopes.map((e) => ({ stockItemId: e.stockItemId, cost: e.cost, sellPrice: e.sellPrice, adjustment: e.adjustment, chargeable: e.chargeable })),
       postage: postage.map((p) => ({ postalRateId: p.postalRateId, adjustment: p.adjustment })),
     };
     let saved: ModelDetail | null = null;
@@ -69,7 +69,7 @@ export function CostingModelEditor({ id, onBack }: Props) {
   const addEnvelope = (v: string | null) => {
     const s = lookups.envelopeStock.find((x) => String(x.id) === v);
     if (!s) return;
-    setEnvelopes((es) => [...es, { stockItemId: s.id, stockCode: s.code, description: s.description, size: s.size, cost: 0, sellPrice: 0, adjustment: 0 }]); touch(); setAddEnv(null);
+    setEnvelopes((es) => [...es, { stockItemId: s.id, stockCode: s.code, description: s.description, size: s.size, cost: 0, sellPrice: 0, adjustment: 0, chargeable: true }]); touch(); setAddEnv(null);
   };
 
   return (
@@ -129,19 +129,20 @@ export function CostingModelEditor({ id, onBack }: Props) {
             data={unused.map((s) => ({ value: String(s.id), label: `${s.code ?? 'no code'} – ${s.description}${s.size ? ` (${s.size})` : ''}` }))} leftSection={<IconPlus size={14} />} />
         </Group>
         <Table verticalSpacing="xs">
-          <Table.Thead><Table.Tr><Table.Th>Envelope</Table.Th><Table.Th>Cost (£)</Table.Th><Table.Th>Sell price (£)</Table.Th><Table.Th>Adjustment (£)</Table.Th><Table.Th>Customer pays (£)</Table.Th><Table.Th /></Table.Tr></Table.Thead>
+          <Table.Thead><Table.Tr><Table.Th>Envelope</Table.Th><Table.Th>Chargeable</Table.Th><Table.Th>Cost (£)</Table.Th><Table.Th>Sell price (£)</Table.Th><Table.Th>Adjustment (£)</Table.Th><Table.Th>Customer pays (£)</Table.Th><Table.Th /></Table.Tr></Table.Thead>
           <Table.Tbody>
             {envelopes.map((e, i) => (
               <Table.Tr key={e.stockItemId}>
                 <Table.Td>{e.stockCode ?? 'no code'} – {e.description}{e.size ? ` (${e.size})` : ''}</Table.Td>
+                <Table.Td><Switch aria-label={`${e.stockCode ?? e.description} chargeable`} title={e.chargeable ? 'The customer pays the sell price for this envelope' : 'The customer is not charged for this envelope. Its cost still counts.'} checked={e.chargeable} onChange={(ev) => setEnv(i, { chargeable: ev.currentTarget.checked })} /></Table.Td>
                 <Table.Td><Num label={`${e.stockCode ?? e.description} cost`} value={e.cost} onChange={(v) => setEnv(i, { cost: v })} error={errors[`envelopes.${i}.cost`]} /></Table.Td>
-                <Table.Td><Num label={`${e.stockCode ?? e.description} sell price`} value={e.sellPrice} onChange={(v) => setEnv(i, { sellPrice: v })} error={errors[`envelopes.${i}.sellPrice`]} /></Table.Td>
-                <Table.Td><Num allowNegative label={`${e.stockCode ?? e.description} adjustment`} value={e.adjustment} onChange={(v) => setEnv(i, { adjustment: v })} error={errors[`envelopes.${i}.adjustment`]} /></Table.Td>
-                <Table.Td fw={500}>{money(e.sellPrice + e.adjustment)}</Table.Td>
+                <Table.Td><Num disabled={!e.chargeable} label={`${e.stockCode ?? e.description} sell price`} value={e.sellPrice} onChange={(v) => setEnv(i, { sellPrice: v })} error={errors[`envelopes.${i}.sellPrice`]} /></Table.Td>
+                <Table.Td><Num allowNegative disabled={!e.chargeable} label={`${e.stockCode ?? e.description} adjustment`} value={e.adjustment} onChange={(v) => setEnv(i, { adjustment: v })} error={errors[`envelopes.${i}.adjustment`]} /></Table.Td>
+                <Table.Td fw={500}>{e.chargeable ? money(e.sellPrice + e.adjustment) : <Text span c="dimmed">not charged</Text>}</Table.Td>
                 <Table.Td><Group justify="flex-end"><Button size="xs" variant="subtle" color="red" aria-label={`Remove ${e.stockCode ?? e.description}`} onClick={() => { setEnvelopes((es) => es.filter((_, j) => j !== i)); touch(); }}><IconTrash size={14} /></Button></Group></Table.Td>
               </Table.Tr>
             ))}
-            {envelopes.length === 0 && <Table.Tr><Table.Td colSpan={6}><Text c="dimmed" ta="center" py="md">No envelope prices. Mail in an envelope without a price is priced without it, and says so.</Text></Table.Td></Table.Tr>}
+            {envelopes.length === 0 && <Table.Tr><Table.Td colSpan={7}><Text c="dimmed" ta="center" py="md">No envelope prices. Mail in an envelope without a price is priced without it, and says so.</Text></Table.Td></Table.Tr>}
           </Table.Tbody>
         </Table>
       </Paper>

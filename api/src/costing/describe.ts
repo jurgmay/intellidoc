@@ -20,8 +20,12 @@ export function describeModelChange(name: string, before: ModelInput, after: Mod
   for (const id of [...new Set([...be.keys(), ...ae.keys()])]) {
     const b = be.get(id); const a = ae.get(id);
     if (!a) parts.push(`envelope ${envName(id)} removed`);
-    else if (!b) parts.push(`envelope ${envName(id)} added (cost ${n(a.cost)}, sell ${n(a.sellPrice)})`);
-    else if (b.cost !== a.cost || b.sellPrice !== a.sellPrice || b.adjustment !== a.adjustment) parts.push(`envelope ${envName(id)}: cost ${n(b.cost)} → ${n(a.cost)}, sell ${n(b.sellPrice)} → ${n(a.sellPrice)}, adjustment ${n(b.adjustment)} → ${n(a.adjustment)}`);
+    else if (!b) parts.push(`envelope ${envName(id)} added (cost ${n(a.cost)}, sell ${n(a.sellPrice)}${a.chargeable ? '' : ', not chargeable'})`);
+    else {
+      const d = (['cost', 'sellPrice', 'adjustment'] as const).filter((f) => b[f] !== a[f]).map((f) => `${f === 'sellPrice' ? 'sell' : f} ${n(b[f])} → ${n(a[f])}`);
+      if (b.chargeable !== a.chargeable) d.push(`chargeable ${b.chargeable ? 'yes' : 'no'} → ${a.chargeable ? 'yes' : 'no'}`);
+      if (d.length) parts.push(`envelope ${envName(id)}: ${d.join(', ')}`);
+    }
   }
   const bp = new Map(before.postage.map((p) => [p.postalRateId, p.adjustment])); const ap = new Map(after.postage.map((p) => [p.postalRateId, p.adjustment]));
   for (const id of [...new Set([...bp.keys(), ...ap.keys()])]) {

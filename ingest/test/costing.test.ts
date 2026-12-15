@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { priceMailpiece } from '../src/costing/calculate.js';
-import { BUILT_IN_CHARGES, type ChargeDef, type CostingModel, type PricingInput, type Rate } from '../src/costing/types.js';
+import { BUILT_IN_CHARGES, type ChargeDef, type CostingModel, type EnvelopeRate, type PricingInput, type Rate } from '../src/costing/types.js';
 
 const r = (cost: number, sellPrice: number, adjustment = 0): Rate => ({ cost, sellPrice, adjustment });
+const env = (cost: number, sellPrice: number, adjustment = 0, chargeable = true): EnvelopeRate => ({ cost, sellPrice, adjustment, chargeable });
 const model = (): CostingModel => ({
   id: 1, name: 'Standard', charges: BUILT_IN_CHARGES,
   rates: new Map<string, Rate>([
@@ -11,7 +12,7 @@ const model = (): CostingModel => ({
     ['MACHINE_ENCLOSING_SETUP', r(0.10, 0.20)], ['MACHINE_ENCLOSING_SHEET', r(0.02, 0.04)], ['ADDRESS_MATCHING', r(0.01, 0.03)], ['OVERSTICKERING', r(0.04, 0.09)],
     ['HAND_SMALL_BATCH_ADJUSTMENT', r(0, 0.50)], ['HAND_LETTER_ADJUSTMENT', r(0, 0.07)], ['ADJUSTMENT', r(0, 0.02)],
   ]),
-  envelopes: new Map([[7, r(0.04, 0.08, 0.01)]]),
+  envelopes: new Map([[7, env(0.04, 0.08, 0.01)], [8, env(0.04, 0.08, 0.01, false)]]),
   postageAdjustments: new Map([[3, 0.05]]),
 });
 /** `sheets` is the mailpiece's own count; unless a test says otherwise it is one sheet to two pages in one pack. */
@@ -75,6 +76,18 @@ describe('priceMailpiece', () => {
     expect(line(noEnv, 'ENVELOPE')).toBeUndefined();
     expect(noEnv.warnings).toEqual(['No price for the outer envelope in this costing model.']);
     expect(priceMailpiece(model(), input({ envelopeStockItemId: null })).warnings).toHaveLength(1);
+  });
+
+  it('an envelope that is not chargeable keeps its cost and sells for nothing, adjustment included', () => {
+    const on = priceMailpiece(model(), input({ envelopeStockItemId: 7 }));
+    const off = priceMailpiece(model(), input({ envelopeStockItemId: 8 }));
+    expect(line(on, 'ENVELOPE')).toMatchObject({ label: 'Outer envelope', unitCost: 0.04, unitSell: 0.09, cost: 0.04, sell: 0.09 });
+    expect(line(off, 'ENVELOPE')).toMatchObject({ label: 'Outer envelope (not chargeable)', quantity: 1, unitCost: 0.04, unitSell: 0, cost: 0.04, sell: 0 });
+    expect(off.warnings).toEqual([]);
+    // only the envelope's sell price differs: the cost, the other lines and the postage are the same
+    expect(off.productionCost).toBe(on.productionCost);
+    expect(off.productionSell).toBe(Math.round((on.productionSell - 0.09) * 1e4) / 1e4);
+    expect(off.postageSell).toBe(on.postageSell);
   });
 
   it('a postage rate with no adjustment in the model is charged at its suggested sell price', () => {

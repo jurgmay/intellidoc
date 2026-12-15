@@ -213,14 +213,14 @@ export class MssqlCostingStore implements CostingStore {
     const h = (await this.req(t).input('m', sql.Int, id).query('SELECT account_id, name, valid_from, valid_to, is_active, comments FROM intellidoc.costing_model WHERE costing_model_id = @m')).recordset[0] as R | undefined;
     if (!h) return null;
     const rates = (await this.req(t).input('m', sql.Int, id).query('SELECT charge_code, cost, sell_price, adjustment FROM intellidoc.costing_model_rate WHERE costing_model_id = @m')).recordset as R[];
-    const envs = (await this.req(t).input('m', sql.Int, id).query('SELECT stock_item_id, cost, sell_price, adjustment FROM intellidoc.costing_model_envelope WHERE costing_model_id = @m')).recordset as R[];
+    const envs = (await this.req(t).input('m', sql.Int, id).query('SELECT stock_item_id, cost, sell_price, adjustment, is_chargeable FROM intellidoc.costing_model_envelope WHERE costing_model_id = @m')).recordset as R[];
     const post = (await this.req(t).input('m', sql.Int, id).query('SELECT postal_rate_id, adjustment FROM intellidoc.costing_model_postage WHERE costing_model_id = @m')).recordset as R[];
     return {
       customerId: h.account_id,
       detail: {
         name: h.name, validFrom: day(h.valid_from), validTo: day(h.valid_to), isActive: !!h.is_active, comments: h.comments,
         charges: rates.map((r) => ({ code: r.charge_code as ChargeCode, cost: num(r.cost), sellPrice: num(r.sell_price), adjustment: num(r.adjustment) })),
-        envelopes: envs.map((r) => ({ stockItemId: r.stock_item_id, cost: num(r.cost), sellPrice: num(r.sell_price), adjustment: num(r.adjustment) })),
+        envelopes: envs.map((r) => ({ stockItemId: r.stock_item_id, cost: num(r.cost), sellPrice: num(r.sell_price), adjustment: num(r.adjustment), chargeable: !!r.is_chargeable })),
         postage: post.map((r) => ({ postalRateId: r.postal_rate_id, adjustment: num(r.adjustment) })),
       },
     };
@@ -233,7 +233,7 @@ export class MssqlCostingStore implements CostingStore {
       SELECT m.row_version, m.copied_from_id, c.name AS copied_name, (SELECT COUNT(*) FROM intellidoc.mailpiece AS p WHERE p.costing_model_id = m.costing_model_id) AS used
       FROM intellidoc.costing_model AS m LEFT JOIN intellidoc.costing_model AS c ON c.costing_model_id = m.copied_from_id WHERE m.costing_model_id = @m`)).recordset[0] as R;
     const envs = (await this.pool.request().input('m', sql.Int, id).query(`
-      SELECT e.stock_item_id, s.stock_code, s.description, z.code AS size, e.cost, e.sell_price, e.adjustment
+      SELECT e.stock_item_id, s.stock_code, s.description, z.code AS size, e.cost, e.sell_price, e.adjustment, e.is_chargeable
       FROM intellidoc.costing_model_envelope AS e INNER JOIN intellidoc.stock_item AS s ON s.stock_item_id = e.stock_item_id
       LEFT JOIN intellidoc.envelope_size AS z ON z.envelope_size_id = s.envelope_size_id WHERE e.costing_model_id = @m ORDER BY s.description`)).recordset as R[];
     const rates = (await this.pool.request().input('m', sql.Int, id).query(`
@@ -252,7 +252,7 @@ export class MssqlCostingStore implements CostingStore {
       id, name: cur.detail.name, validFrom: cur.detail.validFrom, validTo: cur.detail.validTo, isActive: cur.detail.isActive, mailpieceCount: meta.used,
       rowVersion: rowVersionToken(meta.row_version), customerId: cur.customerId, comments: cur.detail.comments, copiedFrom: meta.copied_from_id ? { id: meta.copied_from_id, name: meta.copied_name } : null,
       charges: setup.groups.flatMap((g) => g.charges.map((c) => ({ g, c }))).map(({ g, c }) => ({ code: c.code, label: c.label, group: g.name, sellOnly: c.sellOnly, cost: ch.get(c.code)?.cost ?? 0, sellPrice: ch.get(c.code)?.sellPrice ?? 0, adjustment: ch.get(c.code)?.adjustment ?? 0 })),
-      envelopes: envs.map((r) => ({ stockItemId: r.stock_item_id, stockCode: r.stock_code, description: r.description, size: r.size, cost: num(r.cost), sellPrice: num(r.sell_price), adjustment: num(r.adjustment) })),
+      envelopes: envs.map((r) => ({ stockItemId: r.stock_item_id, stockCode: r.stock_code, description: r.description, size: r.size, cost: num(r.cost), sellPrice: num(r.sell_price), adjustment: num(r.adjustment), chargeable: !!r.is_chargeable })),
       postage: rates.map((r) => ({ postalRateId: r.postal_rate_id, label: rateLabel(r), format: r.format, suggestedCost: r.cost === null ? null : num(r.cost), suggestedSell: r.sell_price === null ? null : num(r.sell_price), adjustment: num(r.adjustment) })),
     };
   }
@@ -282,7 +282,7 @@ export class MssqlCostingStore implements CostingStore {
         } else {
           const q = (text: string) => this.req(t).input('new', sql.Int, id).input('old', sql.Int, input.copyFromId).query(text);
           await q('INSERT INTO intellidoc.costing_model_rate (costing_model_id, charge_code, cost, sell_price, adjustment) SELECT @new, charge_code, cost, sell_price, adjustment FROM intellidoc.costing_model_rate WHERE costing_model_id = @old');
-          await q('INSERT INTO intellidoc.costing_model_envelope (costing_model_id, stock_item_id, cost, sell_price, adjustment) SELECT @new, stock_item_id, cost, sell_price, adjustment FROM intellidoc.costing_model_envelope WHERE costing_model_id = @old');
+          await q('INSERT INTO intellidoc.costing_model_envelope (costing_model_id, stock_item_id, cost, sell_price, adjustment, is_chargeable) SELECT @new, stock_item_id, cost, sell_price, adjustment, is_chargeable FROM intellidoc.costing_model_envelope WHERE costing_model_id = @old');
           await q('INSERT INTO intellidoc.costing_model_postage (costing_model_id, postal_rate_id, adjustment) SELECT @new, postal_rate_id, adjustment FROM intellidoc.costing_model_postage WHERE costing_model_id = @old');
         }
         await this.audit(t, customerId, by, describeModelCreated(input.name, copyName, fromDefault));
@@ -325,8 +325,8 @@ export class MssqlCostingStore implements CostingStore {
           INSERT INTO intellidoc.costing_model_rate (costing_model_id, charge_code, cost, sell_price, adjustment)
           SELECT @m, code, cost, sellPrice, adjustment FROM OPENJSON(@j) WITH (code NVARCHAR(50) '$.code', cost DECIMAL(12,4) '$.cost', sellPrice DECIMAL(12,4) '$.sellPrice', adjustment DECIMAL(12,4) '$.adjustment')`);
         if (kept.envelopes.length) await this.req(t).input('m', sql.Int, id).input('j', sql.NVarChar(sql.MAX), json(kept.envelopes)).query(`
-          INSERT INTO intellidoc.costing_model_envelope (costing_model_id, stock_item_id, cost, sell_price, adjustment)
-          SELECT @m, stockItemId, cost, sellPrice, adjustment FROM OPENJSON(@j) WITH (stockItemId INT '$.stockItemId', cost DECIMAL(12,4) '$.cost', sellPrice DECIMAL(12,4) '$.sellPrice', adjustment DECIMAL(12,4) '$.adjustment')`);
+          INSERT INTO intellidoc.costing_model_envelope (costing_model_id, stock_item_id, cost, sell_price, adjustment, is_chargeable)
+          SELECT @m, stockItemId, cost, sellPrice, adjustment, chargeable FROM OPENJSON(@j) WITH (stockItemId INT '$.stockItemId', cost DECIMAL(12,4) '$.cost', sellPrice DECIMAL(12,4) '$.sellPrice', adjustment DECIMAL(12,4) '$.adjustment', chargeable BIT '$.chargeable')`);
         if (kept.postage.length) await this.req(t).input('m', sql.Int, id).input('j', sql.NVarChar(sql.MAX), json(kept.postage)).query(`
           INSERT INTO intellidoc.costing_model_postage (costing_model_id, postal_rate_id, adjustment)
           SELECT @m, postalRateId, adjustment FROM OPENJSON(@j) WITH (postalRateId INT '$.postalRateId', adjustment DECIMAL(12,4) '$.adjustment')`);

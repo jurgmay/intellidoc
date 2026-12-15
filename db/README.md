@@ -155,3 +155,7 @@ After the address lines have gone (18 months), the name and postcode go too, onc
 ## Allow chunks of more than 500 packs (migration 0038)
 
 - `intellidoc.settings.allow_large_chunks` (BIT, default off) is the Settings switch "Allow chunks of more than 500 packs". The watcher reads it for every job, so it needs no restart. Safe to apply while the services run.
+
+## Outer envelope chargeable on a price list (migration 0039)
+
+- `intellidoc.costing_model_envelope.is_chargeable` (BIT, default 1). An envelope marked not chargeable is still on the mailpiece's price with its cost, but the customer is charged nothing for it (its sell price and adjustment are not used). Every existing envelope price stays chargeable. Apply it before starting the new version, which reads the column when it prices mail.

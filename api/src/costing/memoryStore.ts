@@ -156,7 +156,7 @@ export class MemoryCostingStore implements CostingStore {
     return {
       ...this.summary(m), rowVersion: this.v.token('costing_model', id), customerId: m.customerId, comments: m.input.comments, copiedFrom: copied ? { id: copied.id, name: copied.input.name } : null,
       charges: this.allCharges().map(({ g, c }) => ({ code: c.code, label: c.label, group: g.name, sellOnly: c.sellOnly, cost: ch.get(c.code)?.cost ?? 0, sellPrice: ch.get(c.code)?.sellPrice ?? 0, adjustment: ch.get(c.code)?.adjustment ?? 0 })),
-      envelopes: m.input.envelopes.map((e) => { const s = this.envelopeStock.find((x) => x.id === e.stockItemId); return { stockItemId: e.stockItemId, stockCode: s?.code ?? null, description: s?.description ?? '', size: s?.size ?? null, cost: e.cost, sellPrice: e.sellPrice, adjustment: e.adjustment }; }),
+      envelopes: m.input.envelopes.map((e) => { const s = this.envelopeStock.find((x) => x.id === e.stockItemId); return { stockItemId: e.stockItemId, stockCode: s?.code ?? null, description: s?.description ?? '', size: s?.size ?? null, cost: e.cost, sellPrice: e.sellPrice, adjustment: e.adjustment, chargeable: e.chargeable }; }),
       postage: this.postalRates.map((r) => ({ postalRateId: r.id, label: r.label, format: r.format, suggestedCost: r.cost, suggestedSell: r.sell, adjustment: adj.get(r.id) ?? 0 })),
     };
   }

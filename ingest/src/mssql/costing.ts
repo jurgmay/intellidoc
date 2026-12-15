@@ -1,5 +1,5 @@
 import sql from 'mssql';
-import type { ChargeDef, CostingModel, Rate } from '../costing/types.js';
+import type { ChargeDef, CostingModel, EnvelopeRate, Rate } from '../costing/types.js';
 
 /**
  * The costing model that prices an account's mail on a day: the model of the account that holds the costing setting
@@ -24,8 +24,8 @@ export async function findCostingModel(pool: sql.ConnectionPool, accountId: numb
     .map((r): ChargeDef => ({ code: r.charge_code, label: r.label, basis: r.basis, appliesWhen: r.applies_when, sellOnly: !!r.is_sell_only }));
   const rates = new Map<string, Rate>((await q('SELECT charge_code, cost, sell_price, adjustment FROM intellidoc.costing_model_rate WHERE costing_model_id = @m')).recordset
     .map((r) => [r.charge_code as string, rate(r)]));
-  const envelopes = new Map<number, Rate>((await q('SELECT stock_item_id, cost, sell_price, adjustment FROM intellidoc.costing_model_envelope WHERE costing_model_id = @m')).recordset
-    .map((r) => [Number(r.stock_item_id), rate(r)]));
+  const envelopes = new Map<number, EnvelopeRate>((await q('SELECT stock_item_id, cost, sell_price, adjustment, is_chargeable FROM intellidoc.costing_model_envelope WHERE costing_model_id = @m')).recordset
+    .map((r) => [Number(r.stock_item_id), { ...rate(r), chargeable: !!r.is_chargeable }]));
   const postageAdjustments = new Map<number, number>((await q('SELECT postal_rate_id, adjustment FROM intellidoc.costing_model_postage WHERE costing_model_id = @m')).recordset
     .map((r) => [Number(r.postal_rate_id), Number(r.adjustment)]));
   return { id: head.id, name: head.name, charges, rates, envelopes, postageAdjustments };

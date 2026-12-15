@@ -18,7 +18,7 @@ const model = (over: Partial<ModelDetail> = {}): ModelDetail => ({
     { code: 'MONO_PAGE', label: 'Mono page', group: 'Print', sellOnly: false, cost: 0.02, sellPrice: 0.04, adjustment: 0.01 },
     { code: 'ADJUSTMENT', label: 'General adjustment (sell price only)', group: 'Adjustments', sellOnly: true, cost: 0, sellPrice: 0.5, adjustment: 0 },
   ],
-  envelopes: [{ stockItemId: 10, stockCode: 'C5', description: 'C5 window', size: 'C5', cost: 0.02, sellPrice: 0.04, adjustment: 0 }],
+  envelopes: [{ stockItemId: 10, stockCode: 'C5', description: 'C5 window', size: 'C5', cost: 0.02, sellPrice: 0.04, adjustment: 0, chargeable: true }],
   postage: [{ postalRateId: 1, label: 'RM 2nd letter', format: 'Letter', suggestedCost: 0.6, suggestedSell: 0.65, adjustment: 0.05 }],
 });
 const props = (parent: boolean): TabProps => ({
@@ -133,6 +133,21 @@ describe('Costing model editor', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
   });
 
+  it('an envelope can be switched to not chargeable: its price is not used and the change is saved', async () => {
+    respond = ((prev) => (url, m, b) => (url === '/api/costing-models/5' && m === 'PUT' ? { status: 200, json: model() } : prev(url, m, b)))(respond);
+    await open();
+    const sw = screen.getByRole('switch', { name: 'C5 chargeable' });
+    expect(sw).toBeChecked();
+    await userEvent.click(sw);
+    expect(sw).not.toBeChecked();
+    expect(screen.getByLabelText('C5 sell price')).toBeDisabled();
+    expect(screen.getByText('not charged')).toBeInTheDocument();
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT')).toBeTruthy());
+    expect(calls.find((c) => c.method === 'PUT')!.body.envelopes).toEqual([{ stockItemId: 10, cost: 0.02, sellPrice: 0.04, adjustment: 0, chargeable: false }]);
+  });
+
   it('saves changed prices in one request and marks nothing as unsaved afterwards', async () => {
     respond = ((prev) => (url, m, b) => (url === '/api/costing-models/5' && m === 'PUT' ? { status: 200, json: model({ name: 'Revised' }) } : prev(url, m, b)))(respond);
     await open();
@@ -143,7 +158,7 @@ describe('Costing model editor', () => {
     await waitFor(() => expect(calls.find((c) => c.method === 'PUT')).toBeTruthy());
     const body = calls.find((c) => c.method === 'PUT')!.body;
     expect(body.charges.find((c: { code: string }) => c.code === 'HPOD')).toEqual({ code: 'HPOD', cost: 0.1, sellPrice: 0.25, adjustment: 0 });
-    expect(body.envelopes).toEqual([{ stockItemId: 10, cost: 0.02, sellPrice: 0.04, adjustment: 0 }]);
+    expect(body.envelopes).toEqual([{ stockItemId: 10, cost: 0.02, sellPrice: 0.04, adjustment: 0, chargeable: true }]);
     expect(body.postage).toEqual([{ postalRateId: 1, adjustment: 0.05 }]);
     await waitFor(() => expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument());
   });

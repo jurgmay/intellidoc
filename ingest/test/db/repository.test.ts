@@ -255,7 +255,7 @@ describe.skipIf(!hasDb)('MssqlRepository', { timeout: 120_000 }, () => {
     expect(loaded).toMatchObject({ id: m2, name: 'Second' });
     expect(loaded.rates.get('MONO_PAGE')).toEqual({ cost: 0.0212, sellPrice: 0.0431, adjustment: 0.005 });
     expect(loaded.rates.size).toBe(2);
-    expect(loaded.envelopes.get(stock)).toEqual({ cost: 0.04, sellPrice: 0.08, adjustment: 0.01 });
+    expect(loaded.envelopes.get(stock)).toEqual({ cost: 0.04, sellPrice: 0.08, adjustment: 0.01, chargeable: true });
     expect(loaded.postageAdjustments.get(rate)).toBe(0.05);
 
     // the database refuses what makes no sense

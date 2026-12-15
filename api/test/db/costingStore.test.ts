@@ -25,7 +25,7 @@ describe.skipIf(!cs)('MssqlCostingStore', { timeout: 120_000 }, () => {
   const input = (over: Partial<ModelInput> = {}): ModelInput => ({
     name: 'Prices', validFrom: '2026-01-01', validTo: null, isActive: true, comments: null,
     charges: [{ code: 'HPOD', cost: 0.1, sellPrice: 0.2, adjustment: 0 }, { code: 'MONO_PAGE', cost: 0.0212, sellPrice: 0.0431, adjustment: -0.005 }],
-    envelopes: [{ stockItemId: stock, cost: 0.04, sellPrice: 0.08, adjustment: 0.01 }], postage: [{ postalRateId: rate1, adjustment: 0.05 }, { postalRateId: rate2, adjustment: 0 }], ...over,
+    envelopes: [{ stockItemId: stock, cost: 0.04, sellPrice: 0.08, adjustment: 0.01, chargeable: true }], postage: [{ postalRateId: rate1, adjustment: 0.05 }, { postalRateId: rate2, adjustment: 0 }], ...over,
   });
 
   beforeAll(async () => {
@@ -48,7 +48,7 @@ describe.skipIf(!cs)('MssqlCostingStore', { timeout: 120_000 }, () => {
     expect(detail.charges.map((c) => c.code)).toEqual(CHARGES.map((c) => c.code));
     expect(detail.charges.find((c) => c.code === 'MONO_PAGE')).toMatchObject({ cost: 0.0212, sellPrice: 0.0431, adjustment: -0.005 });
     expect(detail.charges.find((c) => c.code === 'BAGGING')).toMatchObject({ cost: 0, sellPrice: 0 });
-    expect(detail.envelopes).toEqual([expect.objectContaining({ stockItemId: stock, cost: 0.04, sellPrice: 0.08, adjustment: 0.01 })]);
+    expect(detail.envelopes).toEqual([expect.objectContaining({ stockItemId: stock, cost: 0.04, sellPrice: 0.08, adjustment: 0.01, chargeable: true })]);
     expect(detail.postage.find((p) => p.postalRateId === rate1)!.adjustment).toBe(0.05);
     expect((await history(parent)).at(-1)).toMatch(/^Costing model "Prices" changed: .*H-POD processing: cost 0 → 0.1, sell 0 → 0.2.*postage .*adjustment 0 → 0.05/);
   });
@@ -81,11 +81,20 @@ describe.skipIf(!cs)('MssqlCostingStore', { timeout: 120_000 }, () => {
     await expect(store.create(parent, { name: 'x', validFrom: '2028-06-01', validTo: null, isActive: true, copyFromId: 99999 }, 'ann')).rejects.toBeInstanceOf(ValidationError);
   });
 
+  it('an envelope that is not chargeable is saved, copied and written in the history', async () => {
+    const a = await store.create(parent, { name: 'Own envelopes', validFrom: '2030-01-01', validTo: null, isActive: true, copyFromId: null }, 'ann');
+    await store.update(a, input({ name: 'Own envelopes', validFrom: '2030-01-01', envelopes: [{ stockItemId: stock, cost: 0.04, sellPrice: 0.08, adjustment: 0.01, chargeable: false }] }), 'ann');
+    expect((await store.model(a)).envelopes).toEqual([expect.objectContaining({ stockItemId: stock, cost: 0.04, chargeable: false })]);
+    expect((await history(parent)).at(-1)).toMatch(/envelope .*: chargeable yes → no|envelope .* added \(.*not chargeable\)/);
+    const b = await store.create(parent, { name: 'Own envelopes copy', validFrom: '2031-01-01', validTo: null, isActive: true, copyFromId: a }, 'ann');
+    expect((await store.model(b)).envelopes[0]).toMatchObject({ stockItemId: stock, chargeable: false });
+  });
+
   it('refuses a second model on the same start day, and a missing envelope or rate', async () => {
     await expect(store.create(parent, { name: 'Dup', validFrom: '2026-01-01', validTo: null, isActive: true, copyFromId: null }, 'ann')).rejects.toBeInstanceOf(ConflictError);
     const id = await store.create(parent, { name: 'Other', validFrom: '2029-01-01', validTo: null, isActive: true, copyFromId: null }, 'ann');
     await expect(store.update(id, input({ name: 'Other', validFrom: '2026-01-01' }), 'ann')).rejects.toBeInstanceOf(ConflictError);
-    await expect(store.update(id, input({ name: 'Other', validFrom: '2029-01-01', envelopes: [{ stockItemId: 999999, cost: 0, sellPrice: 0, adjustment: 0 }] }), 'ann')).rejects.toBeInstanceOf(ValidationError);
+    await expect(store.update(id, input({ name: 'Other', validFrom: '2029-01-01', envelopes: [{ stockItemId: 999999, cost: 0, sellPrice: 0, adjustment: 0, chargeable: true }] }), 'ann')).rejects.toBeInstanceOf(ValidationError);
     await expect(store.update(id, input({ name: 'Other', validFrom: '2029-01-01', postage: [{ postalRateId: 999999, adjustment: 1 }] }), 'ann')).rejects.toBeInstanceOf(ValidationError);
     await expect(store.model(999999)).rejects.toBeInstanceOf(NotFoundError);
   });

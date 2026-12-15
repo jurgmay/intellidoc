@@ -2367,3 +2367,10 @@ GO
    =========================================================================== */
 ALTER TABLE intellidoc.settings ADD allow_large_chunks BIT NOT NULL CONSTRAINT df_settings_allow_large_chunks DEFAULT (0);
 GO
+
+/* ===========================================================================
+   48. OUTER ENVELOPE CHARGEABLE ON A PRICE LIST (migration 0039)
+   =========================================================================== */
+ALTER TABLE intellidoc.costing_model_envelope ADD
+    is_chargeable BIT NOT NULL CONSTRAINT df_cme_chargeable DEFAULT (1);
+GO

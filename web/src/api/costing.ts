@@ -9,7 +9,7 @@ export interface CostingOverview {
   models: ModelSummary[]; sourceModels: ModelSummary[]; inForceId: number | null;
 }
 export interface ChargeValue { code: ChargeCode; label: string; group: string; sellOnly: boolean; cost: number; sellPrice: number; adjustment: number }
-export interface EnvelopePrice { stockItemId: number; stockCode: string | null; description: string; size: string | null; cost: number; sellPrice: number; adjustment: number }
+export interface EnvelopePrice { stockItemId: number; stockCode: string | null; description: string; size: string | null; cost: number; sellPrice: number; adjustment: number; chargeable: boolean }
 export interface PostagePrice { postalRateId: number; label: string; format: string; suggestedCost: number | null; suggestedSell: number | null; adjustment: number }
 export interface ModelDetail extends ModelSummary {
   customerId: number; rowVersion: string; comments: string | null; copiedFrom: { id: number; name: string } | null;
@@ -19,7 +19,7 @@ export interface ModelInput {
   rowVersion: string;
   name: string; validFrom: string | null; validTo: string | null; isActive: boolean; comments: string | null;
   charges: { code: ChargeCode; cost: number; sellPrice: number; adjustment: number }[];
-  envelopes: { stockItemId: number; cost: number; sellPrice: number; adjustment: number }[];
+  envelopes: { stockItemId: number; cost: number; sellPrice: number; adjustment: number; chargeable: boolean }[];
   postage: { postalRateId: number; adjustment: number }[];
 }
 export interface NewModelInput { name: string; validFrom: string; validTo: string | null; isActive: boolean; copyFromId: number | null }

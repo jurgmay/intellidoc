@@ -11,7 +11,7 @@ export interface PdfSetup { groups: { name: string; charges: PdfCharge[] }[] }
 export interface PdfPriceList {
   customer: { code: string; name: string }; name: string; validFrom: string | null; validTo: string | null; isActive: boolean; comments: string | null;
   groups: PdfSetup['groups'];
-  envelopes: { label: string; cost: number; sellPrice: number; adjustment: number }[];
+  envelopes: { label: string; cost: number; sellPrice: number; adjustment: number; chargeable: boolean }[];
   postage: { label: string; cost: number | null; sellPrice: number | null; adjustment: number }[];
 }
 
@@ -161,7 +161,7 @@ export function priceListPdf(list: PdfPriceList, generated: Date, logoPng?: Uint
     sections: [
       ...chargeSections(list.groups),
       { name: 'Outer envelopes', first: 'Envelope', heads: priceHeads('Sell price (£)'), empty: 'No envelope prices',
-        rows: list.envelopes.map((e) => ({ label: e.label, cells: [money(e.cost), money(e.sellPrice), money(e.adjustment), money(e.sellPrice + e.adjustment)] })) },
+        rows: list.envelopes.map((e) => ({ label: e.chargeable ? e.label : `${e.label} (not chargeable)`, cells: [money(e.cost), money(e.sellPrice), money(e.adjustment), money(e.chargeable ? e.sellPrice + e.adjustment : 0)] })) },
       { name: 'Postage', first: 'Postal rate', heads: priceHeads('Suggested (£)'), empty: 'No postal rates',
         rows: list.postage.map((p) => ({ label: p.label, cells: [orDash(p.cost), orDash(p.sellPrice), money(p.adjustment), orDash(p.sellPrice === null ? null : p.sellPrice + p.adjustment)] })) },
     ],
