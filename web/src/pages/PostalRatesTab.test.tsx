@@ -56,6 +56,8 @@ describe('PostalRatesTab', () => {
     expect(screen.queryByText('0.50')).not.toBeInTheDocument();
     await userEvent.click(screen.getByLabelText('Show ended prices'));
     expect(screen.getByText('0.50')).toBeInTheDocument();
+    expect(screen.queryByText(/added provider "Royal Mail"/)).toBeNull();   // the recent changes start collapsed
+    await userEvent.click(screen.getByRole('button', { name: 'Recent changes' }));
     expect(screen.getByText(/added provider "Royal Mail"/)).toBeInTheDocument();
   });
   it('exports the prices as a PDF, with the ended ones only when they are shown', async () => {
