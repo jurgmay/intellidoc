@@ -78,7 +78,7 @@ export function costingRoutes(app: FastifyInstance, store: CostingStore): void {
         const v = values.get(c.code);
         return { label: c.label, basis: c.basis, appliesWhen: c.appliesWhen, sellOnly: c.sellOnly, cost: v?.cost ?? 0, sellPrice: v?.sellPrice ?? 0, adjustment: v?.adjustment ?? 0 };
       }) })),
-      envelopes: model.envelopes.map((e) => ({ label: `${e.stockCode ?? 'no code'} - ${e.description}${e.size ? ` (${e.size})` : ''}`, cost: e.cost, sellPrice: e.sellPrice, adjustment: e.adjustment })),
+      envelopes: model.envelopes.map((e) => ({ label: `${e.stockCode ?? 'no code'} - ${e.description}${e.size ? ` (${e.size})` : ''}`, cost: e.cost, sellPrice: e.sellPrice, adjustment: e.adjustment, chargeable: e.chargeable })),
       postage: model.postage.map((p) => ({ label: p.label, cost: p.suggestedCost, sellPrice: p.suggestedSell, adjustment: p.adjustment })),
     }, new Date());
     const file = `price-list-${customer.code}-${model.name}.pdf`.replace(/[^A-Za-z0-9._-]+/g, '_');

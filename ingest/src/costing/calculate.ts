@@ -30,7 +30,7 @@ const APPLIES: Record<ChargeCondition, (i: PricingInput) => boolean> = {
 
 /**
  * Prices one mailpiece from a costing model: a line for each charge that applies, in the order set on the Costing tab, with the outer
- * envelope's line before the first sell-only adjustment. Production lines add up to the production cost and sell price; postage is
+ * envelope's line before the first sell-only adjustment. An outer envelope marked not chargeable keeps its cost but sells for nothing. Production lines add up to the production cost and sell price; postage is
  * kept apart. Unit sell price = the charge's sell price + its adjustment. Page counts are for the whole mailpiece; sheets
  * come from the mailpiece (see PricingInput.sheets), because a pack is printed on whole sheets. Every line is rounded to four decimal places before it is added, so totals are the sum of the
  * lines shown.
@@ -49,8 +49,11 @@ export function priceMailpiece(model: CostingModel, input: PricingInput): Pricin
   const envelope = (): void => {
     if (envelopeDone) return;
     envelopeDone = true;
-    if (input.envelopeStockItemId !== null && model.envelopes.has(input.envelopeStockItemId)) add('ENVELOPE', 'Outer envelope', 1, model.envelopes.get(input.envelopeStockItemId)!);
-    else warnings.push('No price for the outer envelope in this costing model.');
+    const e = input.envelopeStockItemId === null ? undefined : model.envelopes.get(input.envelopeStockItemId);
+    if (!e) warnings.push('No price for the outer envelope in this costing model.');
+    // An envelope that is not chargeable is still a cost to us, so its line stays; the customer pays nothing for it.
+    else if (e.chargeable) add('ENVELOPE', 'Outer envelope', 1, e);
+    else add('ENVELOPE', 'Outer envelope (not chargeable)', 1, { cost: e.cost, sellPrice: 0, adjustment: 0 });
   };
   for (const c of model.charges) {
     if (c.sellOnly) envelope();

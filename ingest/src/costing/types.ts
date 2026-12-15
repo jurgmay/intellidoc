@@ -42,6 +42,8 @@ export const BUILT_IN_CHARGES = [
 export type BuiltInChargeCode = (typeof BUILT_IN_CHARGES)[number]['code'];
 
 export interface Rate { cost: number; sellPrice: number; adjustment: number }
+/** An outer envelope's price. When it is not chargeable the customer pays nothing for it: the cost still counts, the sell price and adjustment do not. */
+export interface EnvelopeRate extends Rate { chargeable: boolean }
 
 /** One costing model, as loaded for pricing. */
 export interface CostingModel {
@@ -52,7 +54,7 @@ export interface CostingModel {
   /** By charge code. A charge that is missing from the model costs nothing. */
   rates: Map<string, Rate>;
   /** Outer envelope price by stock item id. */
-  envelopes: Map<number, Rate>;
+  envelopes: Map<number, EnvelopeRate>;
   /** Adjustment to the suggested sell price of a postage rate, by postal rate id. */
   postageAdjustments: Map<number, number>;
 }

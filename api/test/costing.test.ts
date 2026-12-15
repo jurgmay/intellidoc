@@ -116,6 +116,14 @@ describe('costing models', () => {
     expect(r.json().envelopes[0]).toMatchObject({ stockItemId: 10, stockCode: 'C5', sellPrice: 0.04 });
     expect(store.models.get(id)!.input.postage).toEqual([{ postalRateId: 1, adjustment: 0.05 }]);
   });
+  it('an envelope is chargeable unless it is saved as not chargeable', async () => {
+    const id = (await post(ODEVO, body())).json().id;
+    const env = (extra: Record<string, unknown>) => full({ envelopes: [{ stockItemId: 10, cost: 0.02, sellPrice: 0.04, adjustment: 0, ...extra }] });
+    expect((await put(id, env({}))).json().envelopes[0].chargeable).toBe(true);
+    expect((await put(id, env({ chargeable: false }))).json().envelopes[0].chargeable).toBe(false);
+    expect(store.audit.at(-1)!.summary).toMatch(/chargeable yes → no/);
+    expect((await put(id, env({ chargeable: 'no' }))).json().errors['envelopes.0.chargeable']).toMatch(/yes or no/);
+  });
   it('rejects prices that make no sense, naming the field', async () => {
     const id = (await post(ODEVO, body())).json().id;
     const r = await put(id, full({

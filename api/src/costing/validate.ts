@@ -76,7 +76,10 @@ export function parseModel(body: Body, known: ReadonlySet<string>): ModelInput {
     if (!Number.isInteger(id) || (id as number) < 1) errs[`${k}.stockItemId`] = 'Choose an envelope';
     else if (stock.has(id as number)) errs[`${k}.stockItemId`] = 'Each envelope can only be priced once';
     else stock.add(id as number);
-    return { stockItemId: id as number, cost: money(errs, `${k}.cost`, 'Cost', r['cost'], false), sellPrice: money(errs, `${k}.sellPrice`, 'Sell price', r['sellPrice'], false), adjustment: money(errs, `${k}.adjustment`, 'Adjustment', r['adjustment'], true) };
+    // Left out, an envelope is chargeable (as every envelope price was before the switch existed).
+    const chargeable = r['chargeable'] ?? true;
+    if (typeof chargeable !== 'boolean') errs[`${k}.chargeable`] = 'Chargeable must be yes or no';
+    return { stockItemId: id as number, cost: money(errs, `${k}.cost`, 'Cost', r['cost'], false), sellPrice: money(errs, `${k}.sellPrice`, 'Sell price', r['sellPrice'], false), adjustment: money(errs, `${k}.adjustment`, 'Adjustment', r['adjustment'], true), chargeable: chargeable !== false };
   });
   const rates = new Set<number>();
   const postage = list('postage').map((raw, i) => {
